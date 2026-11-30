@@ -1,0 +1,124 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="新浪热点高并发考点总结：顶流官宣，千万级评论转发一小时内涌入、所有人刷同一页面，系统按日常峰值配容量、事先无信号，如何保证不崩。先认清热点流量的特点是「偏」不是「大」；分析全站扩容为什么救不了单条热点（冷缓存回源、热点 Key 仍落同一分片、扩容有预热窗口）；再讲滑动窗口热点探测与阈值权衡；读侧本地缓存/CDN/Key 打散/线程池隔离，写侧 MQ 排队匀速消费、限流异步化；最后给出按用户感知排序的降级清单与分层防御链，核心取舍是核心链路优先、非核心可牺牲。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="千万级热点瞬间涌入怎么不崩：热点探测、资源隔离、读写拆分与降级取舍"><meta property="og:description" content="新浪热点高并发考点总结：顶流官宣，千万级评论转发一小时内涌入、所有人刷同一页面，系统按日常峰值配容量、事先无信号，如何保证不崩。先认清热点流量的特点是「偏」不是「大」；分析全站扩容为什么救不了单条热点（冷缓存回源、热点 Key 仍落同一分片、扩容有预热窗口）；再讲滑动窗口热点探测与阈值权衡；读侧本地缓存/CDN/Key 打散/线程池隔离，写侧 MQ 排队匀速消费、限流异步化；最后给出按用户感知排序的降级清单与分层防御链，核心取舍是核心链路优先、非核心可牺牲。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/summary-hot-event-surge/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>千万级热点瞬间涌入怎么不崩：热点探测、资源隔离、读写拆分与降级取舍</title><link rel="stylesheet" href="/_astro/about.BCs8kJGe.css"></head> <body> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/">⚡ zane</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <span class="icon-dark" data-astro-cid-x3pjskd3>🌙</span> <span class="icon-light" data-astro-cid-x3pjskd3>☀️</span> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false">☰</button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/java/">Java 总结</a>  <span class="sep">/</span> <span class="current">千万级热点瞬间涌入怎么不崩：热点探测、资源隔离、读写拆分与降级取舍</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>千万级热点瞬间涌入怎么不崩：热点探测、资源隔离、读写拆分与降级取舍</h1> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026年11月30日</time>  <span>· 约 6 分钟</span> <span>· 1914 字</span> <span class="meta-tags"> <a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/25f9c7fa/">#总结</a><a class="tag" href="/tags/ebe7e5b0/">#系统设计</a><a class="tag" href="/tags/2353e633/">#高并发</a><a class="tag" href="/tags/2981d4c8/">#降级</a> </span> </div> </header>   <p>题目场景：周五晚 8 点顶流突然官宣恋情，十分钟内评论转发以万为单位跳，一小时涌入千万级；热搜前十被同一件事占满，几乎所有用户都在刷新同一个页面。系统容量按日常峰值配置，热点何时来、落在哪条内容上事先没有信号。这类流量的特点不是「大」，而是「偏」：日常晚高峰几亿人各看各的，负载摊在成千上万个内容 ID 上；官宣类增量集中在一条内容、一个话题、几个用户 ID 上，其他部分还很闲，唯独这几个点被挤爆。题目考点不是「怎么扛住所有流量」，而是「保什么、放弃什么」。代码与参数均为示例。</p>
+<h2 id="一全站扩容为什么救不了单条热点">一、全站扩容为什么救不了单条热点</h2>
+<p>遇到暴涨第一反应是扩容：应用无状态，加机器挂到负载均衡后面。这个方案能解决「整体水位高」，解决不了「局部被打穿」。</p>
+<ol>
+<li><strong>新节点缓存是冷的</strong>：请求一进来，本地缓存没有、连接池要重建，大量请求落到 Redis 和数据库，扩容头几分钟新机器反而是回源主力；</li>
+<li><strong>热点 Key 不会因加应用机器被分摊</strong>：同一条微博详情、同一个计数 Key，在 Redis 上仍落在同一个分片；加一百台应用服务器，最终都去读同一个 Key；</li>
+<li><strong>扩容需要时间</strong>：申请资源、启动实例、预热缓存、同步热数据、切换流量，每一步都是分钟级；而官宣峰值往往前几分钟就冲顶，新实例注册到负载均衡前还有预热窗口，这段时间流量仍可能打到未就绪或已过载节点。</li>
+</ol>
+<blockquote>
+<p>扩容是必要兜底，但不是第一道防线——先加机器，等于等洪水到了才开始修堤。</p>
+</blockquote>
+<h2 id="二先把热找出来探测要跑在扩容前面">二、先把「热」找出来：探测要跑在扩容前面</h2>
+<p>热点探测目标很简单：秒级时间内发现某个内容 ID、用户 ID 或搜索词的访问量突然偏离基线。常见做法是在应用进程里维护滑动窗口，按内容 ID 统计最近 N 秒访问次数，定期聚合上报。窗口太短会抖动，太长反应慢，通常取几十秒。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 单线程简化版：线上 record() 会被多线程并发调用，存在竞态，直接照搬会漏计</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SlidingWindowCounter</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#D73A49;--shiki-dark:#F97583"> long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] counts </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#D73A49;--shiki-dark:#F97583"> long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">60</span><span style="color:#24292E;--shiki-dark:#E1E4E8">];</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#D73A49;--shiki-dark:#F97583"> long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] stamps </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#D73A49;--shiki-dark:#F97583"> long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">60</span><span style="color:#24292E;--shiki-dark:#E1E4E8">];</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> record</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#E36209;--shiki-dark:#FFAB70"> nowSec</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> slot </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) (nowSec </span><span style="color:#D73A49;--shiki-dark:#F97583">%</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 60</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (stamps[slot] </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> nowSec) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            stamps[slot] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> nowSec;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            counts[slot] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        counts[slot]</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    long</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> last60s</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#E36209;--shiki-dark:#FFAB70"> nowSec</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> sum </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; i </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 60</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; i</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (stamps[i] </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> nowSec </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 60</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                sum </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> counts[i];</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> sum;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<blockquote>
+<p>生产实现要点：<code>record()</code> 并发调用时，<code>stamps</code> 检查和 <code>counts[slot]++</code> 都有竞态。可按秒分桶（如 <code>ConcurrentHashMap&#x3C;Long, LongAdder></code>），读取时汇总最近 60 秒并定期清理过期桶；按内容 ID 建窗口还要用有界 Map 加淘汰，避免长尾内容把内存撑爆。</p>
+</blockquote>
+<p>单机统计只是局部视角，还要把各实例数字汇聚起来判断全站是否异常。<strong>阈值也不能拍脑袋</strong>：低于它会把正常大 V 误判成热点，高于它又会漏掉真正爆发。探测解决「知道敌人在哪」，但知道之后，热点请求若仍和普通请求抢同一批连接、同一个缓存实例、同一个线程池，照样能把整条链路拖慢。</p>
+<p><img src="/blog/summary-hot-event-surge/summary-hot-event-surge-01.png" alt="局部热点：一条内容被几百倍流量打穿，其余系统仍空闲"></p>
+<h2 id="三给热点单独划战场隔离资源而不是和所有人抢">三、给热点单独划战场：隔离资源，而不是和所有人抢</h2>
+<p>隔离思路：热点内容不跟普通内容共用资源。</p>
+<ul>
+<li><strong>读侧缓存</strong>：热点内容详情放本地缓存，评论首页、热搜榜做成静态页推 CDN；</li>
+<li><strong>Key 打散</strong>：同一热点内容写成多个不同 Key，用多个 Key 分担单 Key 压力；</li>
+<li><strong>线程池/额度隔离</strong>：给热点内容单独分配线程池或限流额度，避免它占满公共池。</li>
+</ul>
+<p>需要区分：Redis 主从副本解决的是高可用和读扩展，<strong>不能分摊同一个 Key 的写热点</strong>；要分摊写压力，必须把同一内容拆成多个 Key。</p>
+<blockquote>
+<p>容易忽略的点：本地缓存不是「加了就快」，它需要失效机制。热点缓存在每个实例各存一份，更新时要么接受短时间不一致，要么做广播失效；前者伤害体验，后者在实例多的时候本身又是一次小洪峰。</p>
+</blockquote>
+<p>读到这一步基本能稳住，但评论区才是主战场——千万条评论、转发要写进来，还要审核、计数、推送。<strong>读可以静态化，写没法静态化。</strong></p>
+<p><img src="/blog/summary-hot-event-surge/summary-hot-event-surge-02.png" alt="滑动窗口探测访问量偏离基线"></p>
+<h2 id="四读的尽头是静态化写的尽头是排队和降级">四、读的尽头是静态化，写的尽头是排队和降级</h2>
+<p>读写拆开看。</p>
+<p><strong>读侧目标</strong>是「不让请求到达后端」：热搜榜、评论第一页、内容详情页做静态化，短 TTL 刷新，能走 CDN 的全部走 CDN；页面晚几十秒更新，用户几乎无感。</p>
+<p><strong>写侧目标</strong>是「不让写请求同时到达数据库」：评论和转发先进消息队列，按下游能力匀速消费；入口按内容 ID 限流；审核、计数、推送异步化；非核心字段先不写。</p>
+<p>更关键的是<strong>降级</strong>：降级不是出事时临时想的，而是平时就排好顺序、配好开关的。</p>
+<table>
+<thead>
+<tr>
+<th>功能</th>
+<th>处理方式</th>
+<th>用户感知</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>信息流、发布</td>
+<td>优先保障</td>
+<td>核心功能，不能停</td>
+</tr>
+<tr>
+<td>热搜榜</td>
+<td>静态化 + 短 TTL 刷新</td>
+<td>最多延迟几十秒</td>
+</tr>
+<tr>
+<td>评论</td>
+<td>排队写入，先展示部分</td>
+<td>评论可能延迟出现</td>
+</tr>
+<tr>
+<td>转发明细</td>
+<td>只计总数，不展开列表</td>
+<td>数字还在，列表打不开</td>
+</tr>
+<tr>
+<td>装扮、等级、推荐</td>
+<td>直接关闭</td>
+<td>几乎无感</td>
+</tr>
+</tbody>
+</table>
+<p>这张表的顺序就是取舍：<strong>先砍「用户感知弱、资源占用大」的功能，保住「停下来就会被骂」的核心链路。</strong> 公开报道里平台的做法也是这个逻辑——扩容的同时对非核心业务降级。</p>
+<p>降级会带来后遗症：计数可能短暂不准、评论延迟、列表打不开，这些都要在恢复后补；补的过程本身也可能形成第二波流量。所以终局方案不是「永不崩」，而是「崩得可控」。</p>
+<p><img src="/blog/summary-hot-event-surge/summary-hot-event-surge-03.png" alt="分层防御：静态化、缓存隔离、排队削峰、逐级降级"></p>
+<h2 id="五终局不是零故障而是把故障关进笼子">五、终局不是零故障，而是把故障关进笼子</h2>
+<p>把前面的手段串起来，是一条分层防御链：热点探测 → 资源隔离 → 读静态化 / 写排队 → 按需降级 → 恢复后补偿。</p>
+<p>容量侧也要配合：按日常峰值做基线，预留一档缓冲，准备可临时租用的备勤资源，把扩容做成自动化流程。但这些只能缩短恢复时间——<strong>面对不可预测的全民级热点，没有任何架构能保证零故障。</strong> 真正的能力不是「算准峰值」，而是「峰值超出预期时，知道先放弃什么」。</p>
+<h2 id="六小结">六、小结</h2>
+<ol>
+<li><strong>认清热点是「偏」不是「大」</strong>：全站扩容救不了局部打穿，冷缓存、热点 Key 同分片、预热窗口三重限制决定扩容只是兜底；</li>
+<li><strong>探测先于扩容</strong>：滑动窗口按内容 ID 统计偏离基线，汇聚各实例后定阈值识别热点；</li>
+<li><strong>隔离单独成战场</strong>：本地缓存 + CDN 静态化、Key 打散、独立线程池/额度；主从副本不分摊写热点；</li>
+<li><strong>读写拆分</strong>：读尽量静态化不到后端，写进 MQ 排队匀速消费、限流异步化；</li>
+<li><strong>降级是预先排好的取舍</strong>：保信息流与发布，先砍感知弱、占用大的非核心功能，恢复后补偿；核心链路优先，非核心可牺牲。</li>
+</ol>
+<blockquote>
+<p>备注：本篇为个人学习整理，内容基于公开学习资料归纳；窗口大小、阈值、降级顺序与缓存 TTL 需结合自身业务的 SLA 与压测结果配置。</p>
+</blockquote> <div class="post-copyright"> <p><strong>本文标题：</strong>千万级热点瞬间涌入怎么不崩：热点探测、资源隔离、读写拆分与降级取舍</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/summary-hot-event-surge/">https://zhanzhenguan.github.io/blog/summary-hot-event-surge/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title">🔗 相关文章</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-anti-fraud/">防刷单/刷优惠券系统设计：四层纵深防御、算法收敛与存储兜底</a> <p>梳理电商风控系统设计考点总结：先认清黑产产业链与「攻击成本 &gt; 收益」的风控本质；再展开接入层（多维度设备指纹、令牌桶限流）、验证层（关键节点验证码、陀螺仪/按压面积/操作间隔/滑动轨迹生物探针）、算法层（基于获客成本的用户权重分档、芝诺悖论收敛、单位置换）、存储层（Long 微单位金额、Lua 原子领券、数据库唯一索引、幽灵路由），并给出 Redis 脑裂/锁超时/MQ 失败/探针被模拟等场景兜底，以及拼多多社交裂变、低客单价、下沉市场的特殊性。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-like-counter/">百万级 QPS 点赞计数器设计：Redis Hash 分片、异步落库与三级缓存</a> <p>梳理高并发计数系统设计题：量级换算与「Redis 扛写、异步落库」核心思路；Redis String 每视频一 key 与 Hash 分片的对比、为何分片 256 个及 Cluster slot 分布；写入链路网关限流鉴权→Set 幂等→HINCRBY 原子自增→Kafka 攒批落库，Lua 防止取消点赞减成负数；读取三级缓存 Caffeine/Redis/MySQL、热 key 与 singleflight 请求合并；最终一致性、AOF+RDB、计数表与明细表分离，以及 Redis 宕机降级、防刷、点赞列表查询等追问。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-qps-surge/">QPS 暴涨 10 倍的四层保命链路：限流降级、多级缓存、MQ 削峰与存储兜底</a> <p>梳理高并发应急系统设计题：先追问流量形状（脉冲/持续、单点/全站、真实/攻击）并按监控指标定位瓶颈；扩容为何是最后一步（分钟级追不上秒级、冷启动反压下游）；四层链路——限流降级（粒度、令牌桶 SmoothBursty/WarmingUp、Redis+Lua 集群固定/滑动窗口、排队/兜底/拒绝三类降级、Sentinel blockHandler、阈值靠压测）、多级缓存（Caffeine+Redis、穿透/击穿/雪崩、热 key 本地缓存与打散）、MQ 削峰（Redis 预扣+异步落库、摊平非提速、积压三招、幂等）、存储兜底（连接池参数、条件 UPDATE、库存分桶三代价、读写分离与慢 SQL 熔断），以及 HPA 预热渐进放量、客户端重试放大、功能取舍等追问。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/summary-distributed-tx/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">分布式事务 6 种方案选型：2PC/3PC、TCC、Saga、可靠消息、最大努力通知与 Seata</div> </a> <a class="next" href="/blog/summary-bloom-filter-dedup/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">40 亿号码 1GB 内存去重：BitMap 为什么是答案，布隆过滤器为何不适用</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"千万级热点瞬间涌入怎么不崩：热点探测、资源隔离、读写拆分与降级取舍","description":"新浪热点高并发考点总结：顶流官宣，千万级评论转发一小时内涌入、所有人刷同一页面，系统按日常峰值配容量、事先无信号，如何保证不崩。先认清热点流量的特点是「偏」不是「大」；分析全站扩容为什么救不了单条热点（冷缓存回源、热点 Key 仍落同一分片、扩容有预热窗口）；再讲滑动窗口热点探测与阈值权衡；读侧本地缓存/CDN/Key 打散/线程池隔离，写侧 MQ 排队匀速消费、限流异步化；最后给出按用户感知排序的降级清单与分层防御链，核心取舍是核心链路优先、非核心可牺牲。","datePublished":"2026-11-30T00:00:00.000Z","dateModified":"2026-11-30T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/summary-hot-event-surge/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module">(function(){var o=document.getElementById("progress-bar"),n=document.getElementById("back-top");function e(){var t=document.documentElement,r=t.scrollHeight-t.clientHeight,i=r>0?t.scrollTop/r*100:0;o&&(o.style.width=i+"%"),n&&n.classList.toggle("visible",t.scrollTop>400)}window.addEventListener("scroll",e,{passive:!0}),e(),n?.addEventListener("click",function(){window.scrollTo({top:0,behavior:"smooth"})})})();(function(){document.querySelectorAll("pre").forEach(function(o){var n=o.dataset.language;if(n){var e=document.createElement("span");e.className="code-lang",e.textContent=n,o.appendChild(e)}var t=document.createElement("button");t.className="code-copy",t.type="button",t.textContent="复制",t.addEventListener("click",function(){var r=o.querySelector("code"),i=r?r.innerText:o.innerText;navigator.clipboard.writeText(i).then(function(){t.textContent="已复制",setTimeout(function(){t.textContent="复制"},1500)})}),o.appendChild(t)})})();(function(){var o=document.querySelector(".post-article"),n=document.getElementById("toc");if(!o||!n)return;var e=o.querySelectorAll("h2, h3");if(e.length===0){n.style.display="none";return}var t=document.createElement("ul");e.forEach(function(a,c){a.id||(a.id="heading-"+c);var l=document.createElement("li");l.className=a.tagName==="H3"?"lvl-3":"";var s=document.createElement("a");s.href="#"+a.id,s.textContent=a.textContent,s.addEventListener("click",function(d){d.preventDefault(),a.scrollIntoView({behavior:"smooth",block:"start"}),history.replaceState(null,"","#"+a.id)}),l.appendChild(s),t.appendChild(l)}),n.appendChild(t);var r=Array.prototype.slice.call(n.querySelectorAll("a"));function i(){var a=window.scrollY+120,c=null;e.forEach(function(l){l.offsetTop<=a&&(c=l.id)}),r.forEach(function(l){l.classList.toggle("active",l.getAttribute("href")==="#"+c)})}window.addEventListener("scroll",i,{passive:!0}),i()})();(function(){var o={NOTE:"📝 提示",TIP:"💡 建议",WARNING:"⚠️ 注意",IMPORTANT:"❗ 重要",CAUTION:"🚫 警告"};document.querySelectorAll(".post-article blockquote").forEach(function(n){var e=n.querySelector("p");if(e){var t=(e.textContent||"").match(/^\s*\[\!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]/i);if(t){var r=t[1].toLowerCase();n.classList.add("callout","callout-"+r),e.textContent=e.textContent.replace(/^\s*\[\![^\]]*\]\s*/,"").trim(),e.textContent||e.remove();var i=document.createElement("div");i.className="callout-title",i.textContent=o[r.toUpperCase()]||o.NOTE,n.insertBefore(i,n.firstChild)}}})})();(function(){var o=document.querySelector(".post-article");o&&o.querySelectorAll("img").forEach(function(n){n.style.cursor="zoom-in",n.addEventListener("click",function(){var e=document.createElement("div");e.className="lightbox";var t=new Image;t.src=n.src,t.alt=n.alt||"",e.appendChild(t);function r(){e.remove()}e.addEventListener("click",r),document.addEventListener("keydown",function i(a){a.key==="Escape"&&(r(),document.removeEventListener("keydown",i))}),document.body.appendChild(e)})})})();(function(){var o=document.getElementById("nav-toggle"),n=document.getElementById("nav-links");o?.addEventListener("click",function(){var e=n.classList.toggle("open");o.setAttribute("aria-expanded",String(e))})})();(function(){var o=document.getElementById("cursor-glow");if(!o||window.matchMedia&&window.matchMedia("(pointer: coarse)").matches)return;var n=260,e=window.innerWidth/2,t=window.innerHeight/2,r=e,i=t,a=null;function c(){e+=(r-e)*.12,t+=(i-t)*.12,o.style.transform="translate("+(e-n/2)+"px,"+(t-n/2)+"px)",a=requestAnimationFrame(c)}window.addEventListener("mousemove",function(l){r=l.clientX,i=l.clientY,o.classList.add("visible"),a||c()}),document.addEventListener("mouseleave",function(){o.classList.remove("visible")})})();</script> </body> </html>

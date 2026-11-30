@@ -1,0 +1,257 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="梳理库存不超卖系统设计题：先掰正线性一致性定义与「宁可少卖不可超卖」取舍；四层定位——Redis Lua 预扣减扛流量、DB 条件更新（stock >= n）作一致性底线、分布式锁/分段库存减压、对账补偿闭环；讲清 Lua 原子性与主从异步丢数据、条件 UPDATE 三要点（判断写入同原子、单行串行化、失败回滚）、应用层算新值丢失更新、SELECT FOR UPDATE 与条件 UPDATE 的锁起点差异、Redisson 看门狗与丢锁窗口、分段库存天然不超卖但可能少卖、本地消息表/事务消息/唯一键幂等/定时对账以 DB 为准，以及分库分表分片键、先扣库存还是先建订单等追问。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="分布式库存扣减一致性：四层防线、DB 条件更新裁决与对账补偿"><meta property="og:description" content="梳理库存不超卖系统设计题：先掰正线性一致性定义与「宁可少卖不可超卖」取舍；四层定位——Redis Lua 预扣减扛流量、DB 条件更新（stock >= n）作一致性底线、分布式锁/分段库存减压、对账补偿闭环；讲清 Lua 原子性与主从异步丢数据、条件 UPDATE 三要点（判断写入同原子、单行串行化、失败回滚）、应用层算新值丢失更新、SELECT FOR UPDATE 与条件 UPDATE 的锁起点差异、Redisson 看门狗与丢锁窗口、分段库存天然不超卖但可能少卖、本地消息表/事务消息/唯一键幂等/定时对账以 DB 为准，以及分库分表分片键、先扣库存还是先建订单等追问。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/summary-inventory-consistency/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>分布式库存扣减一致性：四层防线、DB 条件更新裁决与对账补偿</title><link rel="stylesheet" href="/_astro/about.BCs8kJGe.css"></head> <body> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/">⚡ zane</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <span class="icon-dark" data-astro-cid-x3pjskd3>🌙</span> <span class="icon-light" data-astro-cid-x3pjskd3>☀️</span> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false">☰</button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/java/">Java 总结</a>  <span class="sep">/</span> <span class="current">分布式库存扣减一致性：四层防线、DB 条件更新裁决与对账补偿</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>分布式库存扣减一致性：四层防线、DB 条件更新裁决与对账补偿</h1> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026年11月30日</time>  <span>· 约 9 分钟</span> <span>· 3111 字</span> <span class="meta-tags"> <a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/25f9c7fa/">#总结</a><a class="tag" href="/tags/ebe7e5b0/">#系统设计</a><a class="tag" href="/tags/00ea564d/">#分布式</a><a class="tag" href="/tags/0eac8802/">#库存</a> </span> </div> </header>   <p>这篇梳理分布式库存扣减的强一致性设计：多个实例、多个分片同时抢一个热门 SKU，如何保证不超卖。结论先行——从头到尾真正兜住「不超卖」的只有数据库里那条带条件的 <code>UPDATE</code>，其余三层分别解决流量、竞争和跨服务收尾。代码与 SQL 为通用示例。</p>
+<h2 id="一先掰正强一致性">一、先掰正「强一致性」</h2>
+<p>「强一致性」在分布式系统里有严格定义，学名<strong>线性一致性（Linearizability）</strong>：所有操作看起来像在某个瞬时点原子发生，顺序与真实时间一致。系统里必须存在一个「裁决点」，所有人排队听它的；只要数据复制到多个节点，要么付共识协议（Raft/Paxos）的延迟代价，要么接受最终一致。Redis 主从、分库分表都不是裁决点。</p>
+<p>库存扣减真正要的约束翻译成大白话是：<strong>余额永远不能为负</strong>。这个约束只落在某一行上，而单行恰恰是分布式系统里最容易造出来的裁决点。</p>
+<h3 id="超卖与少卖的取舍">超卖与少卖的取舍</h3>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>后果</th>
+<th>排查难度</th>
+<th>工程取舍</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>超卖</td>
+<td>多卖要赔付、口碑受损，属线上事故</td>
+<td>低，对账立刻暴露</td>
+<td><strong>必须杜绝，任何方案不能突破</strong></td>
+</tr>
+<tr>
+<td>少卖</td>
+<td>有货卖不出去，损失 GMV</td>
+<td>高，不告警难发现</td>
+<td>可容忍，但必须靠对账补回</td>
+</tr>
+</tbody>
+</table>
+<p><strong>宁可少卖，不可超卖</strong>，后面每层防线都为这条服务。</p>
+<h2 id="二四层防线总览">二、四层防线总览</h2>
+<table>
+<thead>
+<tr>
+<th>层</th>
+<th>手段</th>
+<th>解决什么</th>
+<th>定位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一层</td>
+<td>Redis Lua 预扣减</td>
+<td>扛住瞬时高并发流量</td>
+<td>性能层（快，但不是真相）</td>
+</tr>
+<tr>
+<td>第二层</td>
+<td>DB 条件更新（<code>stock >= n</code>）</td>
+<td>保证不超卖</td>
+<td>一致性底线（唯一裁决点）</td>
+</tr>
+<tr>
+<td>第三层</td>
+<td>分布式锁 / 分段库存</td>
+<td>热点行竞争、跨资源操作</td>
+<td>减压层（不是强一致手段）</td>
+</tr>
+<tr>
+<td>第四层</td>
+<td>对账与补偿</td>
+<td>跨服务链路、失败回补</td>
+<td>闭环层（最终一致）</td>
+</tr>
+</tbody>
+</table>
+<p><img src="/blog/summary-inventory-consistency/summary-inventory-consistency-01.png" alt="库存扣减四层防线"></p>
+<h2 id="三第一层redis-lua-预扣减先挡住洪水">三、第一层：Redis Lua 预扣减，先挡住洪水</h2>
+<p>秒杀第一件事不是扣得准，而是让 99% 请求根本走不到数据库。同一 SKU 热点行若几万请求直打 MySQL，InnoDB 行锁会把它们排成一队。预扣减必须保证「判断库存够不够」和「扣减」两步之间不被插队，写进一个 Lua 脚本：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="lua"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- KEYS[1]: 库存 key，如 stock:10086；ARGV[1]: 本次扣减数量</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">local</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> stock </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> tonumber</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(redis.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">call</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'GET'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, KEYS[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]))</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> stock </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> nil</span><span style="color:#D73A49;--shiki-dark:#F97583"> then</span><span style="color:#D73A49;--shiki-dark:#F97583"> return</span><span style="color:#D73A49;--shiki-dark:#F97583"> -</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#D73A49;--shiki-dark:#F97583"> end</span><span style="color:#6A737D;--shiki-dark:#6A737D">            -- 库存未预热，按配置异常处理</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> stock </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> tonumber</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ARGV[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]) </span><span style="color:#D73A49;--shiki-dark:#F97583">then</span><span style="color:#D73A49;--shiki-dark:#F97583"> return</span><span style="color:#D73A49;--shiki-dark:#F97583"> -</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#D73A49;--shiki-dark:#F97583"> end</span><span style="color:#6A737D;--shiki-dark:#6A737D"> -- 库存不足</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">call</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'DECRBY'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, KEYS[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">], ARGV[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])  </span><span style="color:#6A737D;--shiki-dark:#6A737D">-- 返回扣减后余量，>=0 即成功</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String DEDUCT_SCRIPT </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        "local stock = tonumber(redis.call('GET', KEYS[1])) "</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        "if stock == nil then return -2 end "</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        "if stock &#x3C; tonumber(ARGV[1]) then return -1 end "</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        "return redis.call('DECRBY', KEYS[1], ARGV[1])"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> long</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> preDeduct</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String skuId, </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> quantity) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Long remaining </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> stringRedisTemplate.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">execute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> DefaultRedisScript&#x3C;>(DEDUCT_SCRIPT, Long.class),</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            Collections.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">singletonList</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"stock:"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> skuId),</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            String.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">valueOf</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(quantity));</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> remaining </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ?</span><span style="color:#D73A49;--shiki-dark:#F97583"> -</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2L</span><span style="color:#D73A49;--shiki-dark:#F97583"> :</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> remaining;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><strong>为什么必须是 Lua 而不是两条命令</strong>：Redis 执行脚本期间单线程，脚本内部不会被其他命令打断，<code>GET</code> 和 <code>DECRBY</code> 之间没有窗口；拆成两次调用，两个请求可能同时读到 <code>stock = 1</code> 各扣一次，直接超卖。</p>
+<blockquote>
+<p>细节：Redis 的 <code>lua-time-limit</code>（默认 5 秒，7.0 改名 <code>busy-reply-threshold</code>，旧名保留别名）并<strong>不会</strong>中断正在执行的脚本，超时后只是对其他客户端返回 <code>BUSY</code> 错误。脚本里绝不能写死循环，否则整个实例被一个脚本卡住。</p>
+</blockquote>
+<p><strong>定位是「预」扣减，不是真相</strong>：Redis 主从异步复制，主节点写完就返回，从节点还没同步主节点就宕机；Sentinel 提升从节点为新主后，刚扣掉的库存原地复活。订单已建、库存回来，超卖就是这么发生的。所以第一层解决性能，不解决正确性。</p>
+<h2 id="四第二层db-条件更新真正的一致性底线">四、第二层：DB 条件更新，真正的一致性底线</h2>
+<p>Redis 扣成功、DB 扣失败，或 Redis 挂了丢了——这两个问题的答案相同：<strong>数据库那一层必须自己再判断一次，谁都替不了它</strong>。写法朴素，但它是整道题的核心：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Mapper</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SkuStockMapper</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Update</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"UPDATE sku_stock SET stock = stock - #{quantity}, update_time = NOW() "</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            "WHERE sku_id = #{skuId} AND stock >= #{quantity}"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> deduct</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(@</span><span style="color:#D73A49;--shiki-dark:#F97583">Param</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"skuId"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) Long </span><span style="color:#E36209;--shiki-dark:#FFAB70">skuId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, @</span><span style="color:#D73A49;--shiki-dark:#F97583">Param</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"quantity"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#E36209;--shiki-dark:#FFAB70"> quantity</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>调用方只认影响行数：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Transactional</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">rollbackFor</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Exception.class)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> deductStock</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Long skuId, </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> quantity, String bizNo) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 1) 先落库存流水，biz_no 唯一键保证同一笔业务只扣一次</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        stockFlowMapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">insert</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(skuId, quantity, bizNo);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (DuplicateKeyException </span><span style="color:#E36209;--shiki-dark:#FFAB70">e</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 这笔业务已处理过，按成功返回，不能把异常抛出去</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 2) 条件更新：影响行数为 0 说明余量不足，抛异常回滚</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> affected </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> skuStockMapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">deduct</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(skuId, quantity);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (affected </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> StockNotEnoughException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(skuId);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>这个 catch 不能省：<code>biz_no</code> 撞唯一键说明业务已处理，语义上就该当成功返回；异常一旦外抛，事务回滚、上游收到失败，MQ 不停重投同一笔消息，幂等退化成毒消息。</p>
+<h3 id="41-为什么这条-sql-就是强一致的支点">4.1 为什么这条 SQL 就是强一致的支点</h3>
+<p>三条理由叠加：</p>
+<ol>
+<li><strong>判断和写入在同一原子操作里</strong>：<code>stock >= n</code> 是写语句自带的过滤条件，不是先查后写，中间没有窗口；</li>
+<li><strong>单行被串行化</strong>：InnoDB 对这条记录加排他锁，并发扣减同一行排队执行；</li>
+<li><strong>失败即回滚</strong>：影响行数为 0 时业务层抛异常，整个事务连同流水一起回滚，不留中间态。</li>
+</ol>
+<p>这三点构成了裁决点，且不依赖 Redis 是否可靠、不依赖时钟是否准确——这也是它能做底线而 Redis 不能的原因。</p>
+<h3 id="42-两个易踩的坑">4.2 两个易踩的坑</h3>
+<p><strong>坑一：让应用层自己算新值。</strong> 两段式 CAS：先 <code>SELECT stock</code> 读出 7，应用算出 6，再 <code>UPDATE ... SET stock = 6 WHERE stock = 7</code>。问题在于这次写依赖读到的旧值，读和写之间隔了一整次网络往返，别的写入者（并发扣减、取消回补）中途插进来，写入就覆盖别人结果，造成丢失更新。窗口不在 SQL 里，而在两次网络往返之间。正确姿势是把判断交给数据库：相对扣减 <code>stock = stock - n</code> 加阈值 <code>stock >= n</code>，新值由 InnoDB 当前读自己算出。这也是库存场景不需要版本号的原因——<code>stock >= n</code> 已把「够不够」写进条件。</p>
+<p><strong>坑二：用 <code>SELECT ... FOR UPDATE</code> 硬扛。</strong></p>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>加锁起点</th>
+<th>锁持有到</th>
+<th>适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SELECT ... FOR UPDATE</code> 悲观锁</td>
+<td>事务一开始、读的那一刻</td>
+<td>事务提交</td>
+<td>扣减前有复杂校验，必须锁住再算</td>
+</tr>
+<tr>
+<td>条件 <code>UPDATE</code>（业务层乐观锁）</td>
+<td>写入那一刻</td>
+<td>事务提交</td>
+<td>秒杀纯扣减，无前置逻辑</td>
+</tr>
+</tbody>
+</table>
+<p>两行锁持有到一样：InnoDB 行锁都遵循两阶段锁协议，持有到事务提交才释放。真正差别在起点：悲观锁从读那一刻锁住整行，后续校验全在锁内；条件 UPDATE 拖到写入才加锁，锁窗口压缩成「写语句 → 事务提交」。临界区活儿越少，窗口越短，冲突越少。</p>
+<blockquote>
+<p>把条件 UPDATE 叫「乐观锁」是业务层说法：不提前显式占锁，把冲突检测写进写语句条件；引擎层它仍是悲观锁，真切加了行锁。被追问时把这两层分开答即可。</p>
+</blockquote>
+<p><img src="/blog/summary-inventory-consistency/summary-inventory-consistency-02.png" alt="DB 单行条件更新裁决"></p>
+<h2 id="五第三层分布式锁与分段库存把竞争拦在上游">五、第三层：分布式锁与分段库存，把竞争拦在上游</h2>
+<p>这一层最容易被答错——很多人把它当成强一致保证，其实不是。</p>
+<h3 id="51-分布式锁">5.1 分布式锁</h3>
+<p>标准写法是 Redis <code>SET key value NX PX 30000</code> 加锁、Lua 比对 value 后释放；生产更常用 Redisson，带<strong>看门狗机制</strong>：<code>lockWatchdogTimeout</code> 默认 30 秒，调用无参 <code>lock()</code> 时看门狗每隔超时时间的 1/3（默认 10 秒）续期一次，把过期时间刷回 30 秒，防止业务没执行完锁就没了。一旦用带 <code>leaseTime</code> 的 <code>lock(leaseTime, unit)</code>，看门狗就不再续期，锁到期直接释放。</p>
+<p>它的失效窗口真实存在：</p>
+<ol>
+<li><strong>主从切换丢锁</strong>：客户端 A 在 master 加锁成功，key 还没同步到 slave 就宕机，Sentinel 提升 slave 为新主；客户端 B 在新 master 对同一资源加锁也成功——A、B 同时持锁；</li>
+<li><strong>客户端被暂停</strong>：A 拿到锁后长时间 GC 停顿（或 swap），30 秒 TTL 到期锁被释放，B 拿到锁开始写；A 恢复后并不知道已失锁，继续写共享资源。</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>手段</th>
+<th>一致性保证</th>
+<th>性能</th>
+<th>定位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Redis 分布式锁（<code>SET NX</code> / Redisson）</td>
+<td>主从切换、GC 停顿下存在丢锁窗口</td>
+<td>高</td>
+<td>降低竞争、串行化跨资源操作</td>
+</tr>
+<tr>
+<td>ZooKeeper / etcd 锁</td>
+<td>基于共识，无丢锁窗口</td>
+<td>中（每次加解锁写共识日志）</td>
+<td>正确性要求极高的临界区</td>
+</tr>
+<tr>
+<td>DB 条件更新</td>
+<td>单行串行化，裁决点唯一</td>
+<td>受单行吞吐限制</td>
+<td><strong>库存不超卖的底线</strong></td>
+</tr>
+</tbody>
+</table>
+<p>锁最合理的用法是处理「跨资源」操作：如从 A 仓调拨到 B 仓，先扣 A 再加 B，中间不能让别人看到两边都少了的中间态——这种跨两行临界区，锁是合适的。</p>
+<h3 id="52-分段库存解决热点行">5.2 分段库存：解决热点行</h3>
+<p>把 1000 件库存拆成 10 段、每段 100 件，并发度提升一个数量级。</p>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>并发度</th>
+<th>是否天然不超卖</th>
+<th>主要代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>单行库存</td>
+<td>低（同一行强制串行）</td>
+<td>是</td>
+<td>热点行，吞吐上不去</td>
+</tr>
+<tr>
+<td>分段库存（拆 N 段）</td>
+<td>提升约 N 倍</td>
+<td><strong>是</strong>（每段各自 <code>stock >= n</code>，各段不为负，总量自然不为负）</td>
+<td>某段扣完、别段还有货 → <strong>少卖</strong>，需换段重试或段间调度</td>
+</tr>
+</tbody>
+</table>
+<p>分段库存天然不超卖，代价是少卖——回到第一节取舍：用它换吞吐可以；正确性换不来，那份正确性本就属于第二层 DB。</p>
+<h2 id="六第四层对账与补偿把跨服务的账算平">六、第四层：对账与补偿，把跨服务的账算平</h2>
+<p>前三层解决「怎么扣得对」，解决不了「扣了之后链路断了」。真实链路：下单扣库存、支付扣库存、超时未支付回补、退款再回补，跨订单/库存/支付三个服务，任何一步网络抖动都会留下不一致中间态——Redis 预扣了 DB 没扣、DB 扣了订单没建成、订单取消库存没回来。收尾三件事：</p>
+<p><strong>一是让扣减和发消息原子化</strong>：用本地消息表（待发消息与业务数据写在同一本地事务，定时任务投递）或 RocketMQ 事务消息（半消息 + 回查），避免「扣了库存却没人知道」的孤儿数据。</p>
+<p><strong>二是消费端必须幂等</strong>：消息重复投递是常态，靠库存流水表唯一键（业务单号 <code>biz_no</code>）。唯一键冲突要捕获后按成功返回，而不是抛出去——异常外抛会让事务回滚、消费者上报失败，MQ 一直重投，幂等沦落成毒消息。没有幂等，MQ 重试就是在制造超卖。</p>
+<p><strong>三是定时对账，以 DB 为准</strong>：这是整个架构里唯一能发现「少卖」的手段。前面三层都是事前防御，只有对账是事后兜底。拿 DB 库存当基准，和 Redis 预扣余量比对，差值超阈值就告警并按 DB 回补 Redis；同时修掉两类问题——Redis 丢数据导致的虚高库存（会超卖）和异常链路残留的僵尸预扣（会少卖）。</p>
+<p><img src="/blog/summary-inventory-consistency/summary-inventory-consistency-03.png" alt="跨服务对账补偿闭环"></p>
+<h2 id="七常见追问">七、常见追问</h2>
+<ul>
+<li><strong>Redis 预扣成功、DB 扣失败怎么收场</strong>：事务回滚，再把 Redis 预扣部分加回去并打告警；回补本身也可能失败，要有机制盯着。不能破的原则：<strong>永远以 DB 为准</strong>。Redis 只是缓存视图，数值偏低只是少卖、对账补得回；一旦偏高就是超卖，赔出去的钱回不来。</li>
+<li><strong>分库分表后库存怎么分</strong>：同一个 SKU 库存必须落在同一分片（按 <code>sku_id</code> 分片），没有商量余地。单行裁决点是第二层防线的全部依据，库存拆到两个分片上，<code>stock >= n</code> 就不再原子，只能退化成跨分片分布式事务。库存和订单不能用同一个分片键：订单按 <code>user_id</code> 分是为了让用户查得到，库存按 <code>sku_id</code> 分是为了让同一商品扣得动。</li>
+<li><strong>为什么不干脆全用 ZooKeeper 锁一次到位</strong>：ZK 的 CP 特性更可靠，代价是每次加解锁都写一次共识日志，性能远不如 Redis。库存扣减是短临界区、超高并发——临界区里只有一条 <code>UPDATE</code>，却要承接每秒几十万请求，把正确性押在这么重的锁上是拿性能换重复保障，交给第二层 DB 兜底就够。</li>
+<li><strong>先扣库存还是先创建订单</strong>：先扣库存（少卖，用户看到明确失败）比先建订单再扣库存（超卖，要赔付）更可控，前提是对账机制兜得住中间态。</li>
+</ul>
+<h2 id="八小结">八、小结</h2>
+<ol>
+<li><strong>四层各司其职</strong>：Redis Lua 挡流量、分段库存降竞争、分布式锁管跨资源，这三层都不提供强一致；</li>
+<li><strong>DB 条件更新是唯一裁决点</strong>：<code>stock = stock - n WHERE stock >= n</code>，判断与写入同原子、单行串行化、失败即回滚，是不超卖的最终保证；</li>
+<li><strong>闭环靠消息可靠 + 幂等 + 对账</strong>：本地消息表/事务消息保证扣减与发消息原子，唯一键幂等防重投，定时对账以 DB 为准找回少卖；全程坚持宁可少卖、不可超卖。</li>
+</ol>
+<blockquote>
+<p>备注：本篇为个人学习整理，内容基于公开学习资料归纳；锁策略、分段数与对账阈值需结合实际并发压测与业务容灾要求落地。</p>
+</blockquote> <div class="post-copyright"> <p><strong>本文标题：</strong>分布式库存扣减一致性：四层防线、DB 条件更新裁决与对账补偿</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/summary-inventory-consistency/">https://zhanzhenguan.github.io/blog/summary-inventory-consistency/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title">🔗 相关文章</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-distributed-tx/">分布式事务 6 种方案选型：2PC/3PC、TCC、Saga、可靠消息、最大努力通知与 Seata</a> <p>梳理阿里高频考点总结：分布式事务主流方案与适用场景。先从 CAP 理解为什么没有通吃方案，再分强一致派（2PC/3PC）与最终一致派（TCC/Saga/可靠消息/最大努力通知）逐条拆解一致性强度、吞吐、业务侵入与短板；讲清 TCC 的空回滚、幂等、悬挂三个坑，本地消息表与 RocketMQ 事务消息的区别，以及 Seata 的 TC/TM/RM 三角色与 AT/TCC/Saga/XA 四模式、AT 的 undo_log + 全局锁原理，最后给出场景选型表。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-hot-event-surge/">千万级热点瞬间涌入怎么不崩：热点探测、资源隔离、读写拆分与降级取舍</a> <p>新浪热点高并发考点总结：顶流官宣，千万级评论转发一小时内涌入、所有人刷同一页面，系统按日常峰值配容量、事先无信号，如何保证不崩。先认清热点流量的特点是「偏」不是「大」；分析全站扩容为什么救不了单条热点（冷缓存回源、热点 Key 仍落同一分片、扩容有预热窗口）；再讲滑动窗口热点探测与阈值权衡；读侧本地缓存/CDN/Key 打散/线程池隔离，写侧 MQ 排队匀速消费、限流异步化；最后给出按用户感知排序的降级清单与分层防御链，核心取舍是核心链路优先、非核心可牺牲。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-dispatch-algo/">1000 人抢 50 辆车：派单算法设计——就近匹配、批量最优、分片调度与公平策略</a> <p>滴滴派单考点总结：早高峰地铁口 1000 个打车请求、3 公里内仅 50 辆空车，供需比 20:1，怎么派单。题目本质是资源分配而非找最近距离：先到先得为什么把打车变成抢红包；就近派单的 GeoHash 邻格检索、直线距离≠到达时间、局部最优问题与双派单事故的 Redis Lua 原子占车解法；批量匹配用二部图 + KM 算法求最大权匹配但 O(n³) 只能小窗口小区域；再到城市分片网格匹配、边界借车；最后说明公平是产品规则而非算法属性，对比等待时长加权、调度费、拼车、预约等策略的效率/公平/成本取舍。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/summary-dispatch-algo/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">1000 人抢 50 辆车：派单算法设计——就近匹配、批量最优、分片调度与公平策略</div> </a> <a class="next" href="/blog/summary-gray-release/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">灰度发布体系设计：分流规则、双层切流、全链路标签透传与动态回滚</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"分布式库存扣减一致性：四层防线、DB 条件更新裁决与对账补偿","description":"梳理库存不超卖系统设计题：先掰正线性一致性定义与「宁可少卖不可超卖」取舍；四层定位——Redis Lua 预扣减扛流量、DB 条件更新（stock >= n）作一致性底线、分布式锁/分段库存减压、对账补偿闭环；讲清 Lua 原子性与主从异步丢数据、条件 UPDATE 三要点（判断写入同原子、单行串行化、失败回滚）、应用层算新值丢失更新、SELECT FOR UPDATE 与条件 UPDATE 的锁起点差异、Redisson 看门狗与丢锁窗口、分段库存天然不超卖但可能少卖、本地消息表/事务消息/唯一键幂等/定时对账以 DB 为准，以及分库分表分片键、先扣库存还是先建订单等追问。","datePublished":"2026-11-30T00:00:00.000Z","dateModified":"2026-11-30T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/summary-inventory-consistency/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module">(function(){var o=document.getElementById("progress-bar"),n=document.getElementById("back-top");function e(){var t=document.documentElement,r=t.scrollHeight-t.clientHeight,i=r>0?t.scrollTop/r*100:0;o&&(o.style.width=i+"%"),n&&n.classList.toggle("visible",t.scrollTop>400)}window.addEventListener("scroll",e,{passive:!0}),e(),n?.addEventListener("click",function(){window.scrollTo({top:0,behavior:"smooth"})})})();(function(){document.querySelectorAll("pre").forEach(function(o){var n=o.dataset.language;if(n){var e=document.createElement("span");e.className="code-lang",e.textContent=n,o.appendChild(e)}var t=document.createElement("button");t.className="code-copy",t.type="button",t.textContent="复制",t.addEventListener("click",function(){var r=o.querySelector("code"),i=r?r.innerText:o.innerText;navigator.clipboard.writeText(i).then(function(){t.textContent="已复制",setTimeout(function(){t.textContent="复制"},1500)})}),o.appendChild(t)})})();(function(){var o=document.querySelector(".post-article"),n=document.getElementById("toc");if(!o||!n)return;var e=o.querySelectorAll("h2, h3");if(e.length===0){n.style.display="none";return}var t=document.createElement("ul");e.forEach(function(a,c){a.id||(a.id="heading-"+c);var l=document.createElement("li");l.className=a.tagName==="H3"?"lvl-3":"";var s=document.createElement("a");s.href="#"+a.id,s.textContent=a.textContent,s.addEventListener("click",function(d){d.preventDefault(),a.scrollIntoView({behavior:"smooth",block:"start"}),history.replaceState(null,"","#"+a.id)}),l.appendChild(s),t.appendChild(l)}),n.appendChild(t);var r=Array.prototype.slice.call(n.querySelectorAll("a"));function i(){var a=window.scrollY+120,c=null;e.forEach(function(l){l.offsetTop<=a&&(c=l.id)}),r.forEach(function(l){l.classList.toggle("active",l.getAttribute("href")==="#"+c)})}window.addEventListener("scroll",i,{passive:!0}),i()})();(function(){var o={NOTE:"📝 提示",TIP:"💡 建议",WARNING:"⚠️ 注意",IMPORTANT:"❗ 重要",CAUTION:"🚫 警告"};document.querySelectorAll(".post-article blockquote").forEach(function(n){var e=n.querySelector("p");if(e){var t=(e.textContent||"").match(/^\s*\[\!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]/i);if(t){var r=t[1].toLowerCase();n.classList.add("callout","callout-"+r),e.textContent=e.textContent.replace(/^\s*\[\![^\]]*\]\s*/,"").trim(),e.textContent||e.remove();var i=document.createElement("div");i.className="callout-title",i.textContent=o[r.toUpperCase()]||o.NOTE,n.insertBefore(i,n.firstChild)}}})})();(function(){var o=document.querySelector(".post-article");o&&o.querySelectorAll("img").forEach(function(n){n.style.cursor="zoom-in",n.addEventListener("click",function(){var e=document.createElement("div");e.className="lightbox";var t=new Image;t.src=n.src,t.alt=n.alt||"",e.appendChild(t);function r(){e.remove()}e.addEventListener("click",r),document.addEventListener("keydown",function i(a){a.key==="Escape"&&(r(),document.removeEventListener("keydown",i))}),document.body.appendChild(e)})})})();(function(){var o=document.getElementById("nav-toggle"),n=document.getElementById("nav-links");o?.addEventListener("click",function(){var e=n.classList.toggle("open");o.setAttribute("aria-expanded",String(e))})})();(function(){var o=document.getElementById("cursor-glow");if(!o||window.matchMedia&&window.matchMedia("(pointer: coarse)").matches)return;var n=260,e=window.innerWidth/2,t=window.innerHeight/2,r=e,i=t,a=null;function c(){e+=(r-e)*.12,t+=(i-t)*.12,o.style.transform="translate("+(e-n/2)+"px,"+(t-n/2)+"px)",a=requestAnimationFrame(c)}window.addEventListener("mousemove",function(l){r=l.clientX,i=l.clientY,o.classList.add("visible"),a||c()}),document.addEventListener("mouseleave",function(){o.classList.remove("visible")})})();</script> </body> </html>
