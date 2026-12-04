@@ -1,0 +1,548 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="整理 Spring Boot 方法级异步执行：@EnableAsync 启用方式与属性、默认执行器解析顺序、异步方法签名约束（void / Future / CompletableFuture）、指定线程池、同类自调用失效与修复、并行编排与阻塞注意、spring.task.execution 配置项与无界队列 max-size 不生效问题、自定义 ThreadPoolTaskExecutor 参数建议与拒绝策略、优雅停机与虚拟线程、void 与 Future 两类异常处理、TaskDecorator 上下文传播，以及代理失效排查清单与最小落地步骤。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="Spring Boot 第三十四部分：@Async 异步方法、线程池配置、异常处理与上下文传播"><meta property="og:description" content="整理 Spring Boot 方法级异步执行：@EnableAsync 启用方式与属性、默认执行器解析顺序、异步方法签名约束（void / Future / CompletableFuture）、指定线程池、同类自调用失效与修复、并行编排与阻塞注意、spring.task.execution 配置项与无界队列 max-size 不生效问题、自定义 ThreadPoolTaskExecutor 参数建议与拒绝策略、优雅停机与虚拟线程、void 与 Future 两类异常处理、TaskDecorator 上下文传播，以及代理失效排查清单与最小落地步骤。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/spring-boot-async/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>Spring Boot 第三十四部分：@Async 异步方法、线程池配置、异常处理与上下文传播</title><link rel="stylesheet" href="/_astro/about.BCs8kJGe.css"></head> <body> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/">⚡ zane</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <span class="icon-dark" data-astro-cid-x3pjskd3>🌙</span> <span class="icon-light" data-astro-cid-x3pjskd3>☀️</span> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false">☰</button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/spring-boot/">Spring Boot</a>  <span class="sep">/</span> <span class="current">Spring Boot 第三十四部分：@Async 异步方法、线程池配置、异常处理与上下文传播</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>Spring Boot 第三十四部分：@Async 异步方法、线程池配置、异常处理与上下文传播</h1> <div class="meta"> <time datetime="2026-12-04T00:00:00.000Z">2026年12月4日</time>  <span>· 约 13 分钟</span> <span>· 4233 字</span> <span class="meta-tags"> <a class="tag" href="/tags/spring-boot/">#Spring Boot</a><a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/8a471486/">#异步任务</a><a class="tag" href="/tags/async/">#@Async</a><a class="tag" href="/tags/46dc5c2e/">#线程池</a><a class="tag" href="/tags/e778d61a/">#后端</a> </span> </div> </header>  <div class="series-box"> <div class="series-name">📖 系列：Spring Boot 学习笔记</div> <ol> <li><a href="/blog/spring-boot-basics/">Spring Boot 基础与核心：概念、配置、Starter 原理与启动流程</a></li><li><a href="/blog/spring-boot-web/">Spring Boot Web 开发：模板引擎、Web 自动配置、内嵌容器与 HTTPS</a></li><li><a href="/blog/spring-boot-actuator/">Spring Boot 3 整合 Actuator：健康检查、自定义指标/端点、Prometheus 接入与生产端口隔离</a></li><li><a href="/blog/spring-boot-admin/">Spring Boot 3 整合 Spring Boot Admin：Server/Client 注册、健康联动与日志动态调级</a></li><li><a href="/blog/spring-boot-cors/">Spring Boot 解决跨域问题：@CrossOrigin、WebMvcConfigurer、Security CORS、Filter 与预检/Cookie 全梳理</a></li><li><a href="/blog/spring-boot-data/">Spring Boot 数据访问：整合 H2 内存库与 Druid 数据源</a></li><li><a href="/blog/spring-boot-flowable/">Spring Boot 3 整合 Flowable 7.2：请假审批流程、BPMN 部署、幂等发起与历史轨迹</a></li><li><a href="/blog/spring-boot-jwt/">Spring Boot 3 整合 JWT：无状态认证链、401/403 统一响应与 Token 生命周期</a></li><li><a href="/blog/spring-boot-kafka/">Spring Boot 3 整合 Kafka：KRaft 启动、可靠性配置、重试死信队列与消费幂等</a></li><li><a href="/blog/spring-boot-minio/">Spring Boot 3 整合 MinIO：私有桶预签名外链、上传下载删除与对象名校验</a></li><li><a href="/blog/spring-boot-mongodb/">Spring Boot 数据访问：整合 MongoDB 文档数据库</a></li><li><a href="/blog/spring-boot-mqtt5/">Spring Boot 3 整合 MQTT 5：Spring Integration 共享连接、订阅发布与 Retained/LWT 状态闭环</a></li><li><a href="/blog/spring-boot-mybatis/">Spring Boot 数据访问：整合 MyBatis、MyBatis-Plus 与动态数据源</a></li><li><a href="/blog/spring-boot-netty/">Spring Boot 3 整合 Netty 4.2：TCP 长度帧协议、SmartLifecycle 启停与心跳检测</a></li><li><a href="/blog/spring-boot-prometheus/">Spring Boot 3 整合 Prometheus：Micrometer 指标暴露、抓取入库、PromQL 与 Grafana 面板</a></li><li><a href="/blog/spring-boot-rabbitmq/">Spring Boot 整合 RabbitMQ：生产者消费者、Topic 路由与消息可靠性</a></li><li><a href="/blog/spring-boot-redisson/">Spring Boot 整合 Redisson：分布式对象、分布式锁与看门狗</a></li><li><a href="/blog/spring-boot-security/">Spring Boot 3 整合 Spring Security：RBAC 模型、JWT 无状态认证与方法级权限</a></li><li><a href="/blog/spring-boot-rocketmq4/">Spring Boot 2.7 整合 RocketMQ 4.x：版本选型、五种发送方式、事务消息与幂等消费</a></li><li><a href="/blog/spring-boot-redis/">Spring Boot 整合 Redis：Template、缓存抽象、Lua 限流与序列化</a></li><li><a href="/blog/spring-boot-rocketmq5/">Spring Boot 3 整合 RocketMQ 5.x：四类消息、幂等消费与事务消息</a></li><li><a href="/blog/spring-boot-sharding/">Spring Boot 分库分表：ShardingSphere-JDBC 概念、分片策略与接入</a></li><li><a href="/blog/spring-boot-shiro/">Spring Boot 3 整合 Shiro 2.x：Jakarta 适配、Realm 认证授权与过滤器链</a></li><li><a href="/blog/spring-boot-sso/">Spring Boot 整合 SSO 单点登录：Keycloak + OIDC 授权码流程与 Resource Server 验签</a></li><li><a href="/blog/spring-boot-swagger/">Spring Boot 3 整合 Springdoc OpenAPI 2.10：接口文档、JWT 调试、分组隔离与生产关闭</a></li><li><a href="/blog/spring-boot-websocket/">Spring Boot 整合 WebSocket：STOMP 广播/点对点聊天室与连接生命周期</a></li><li class="current">Spring Boot 第三十四部分：@Async 异步方法、线程池配置、异常处理与上下文传播（本文）</li><li><a href="/blog/spring-boot-excel-export/">Spring Boot 3 导出 Excel：EasyExcel 注解建模、单/多 Sheet 与分页流式下载实战</a></li><li><a href="/blog/spring-boot-excel-import/">Spring Boot 3 导入 Excel：POI 解析、字段校验、三层重复检查与事务批量入库实战</a></li><li><a href="/blog/spring-boot-exception-handler/">Spring Boot 第三十三部分：分层异常处理、全局 Advice、ProblemDetail 与异步/事务/过滤器边界</a></li><li><a href="/blog/spring-boot-kkfileview/">Spring Boot 第二十八部分：MinIO + kkFileView 不写代码实现文件在线预览</a></li><li><a href="/blog/spring-boot-minio-intro/">Spring Boot 学习 MinIO：对象存储定位、优缺点、核心组件与 Docker / 本机两种部署方式</a></li><li><a href="/blog/spring-boot-transaction/">Spring Boot 第三十二部分：声明式事务原理、@Transactional 属性、失效场景与多数据源边界</a></li><li><a href="/blog/spring-boot-xss/">Spring Boot 第三十一部分：XSS 防护的注解模式与过滤器模式（转义工具、请求体清理与二次转义规避）</a></li> </ol> </div> <p>这篇是 Spring Boot 系列第三十四部分，梳理如何在 Spring Boot 中基于 <code>@EnableAsync</code> + <code>@Async</code> 实现方法级异步执行，涵盖启用方式、方法定义与调用、线程池配置、异常处理、常见陷阱与验证手段。判断标准：任务失败可接受、主流程不依赖其结果、且不需要跨进程可靠投递，才考虑 <code>@Async</code>。代码为通用示例，线程池参数按业务压测校准。</p>
+<h2 id="一适用范围与场景">一、适用范围与场景</h2>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>是否适合 @Async</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>发送短信 / 邮件 / 站内通知</td>
+<td>适合</td>
+<td>调用方无需等待结果，典型「即发即忘」</td>
+</tr>
+<tr>
+<td>写操作日志、埋点上报</td>
+<td>适合</td>
+<td>与主流程解耦，失败不应影响主流程</td>
+</tr>
+<tr>
+<td>报表导出、大文件处理</td>
+<td>适合</td>
+<td>耗时任务放到后台线程，接口先返回任务 ID</td>
+</tr>
+<tr>
+<td>多个互不依赖的远程接口并行调用</td>
+<td>适合</td>
+<td>配合 CompletableFuture 汇总，压缩总耗时</td>
+</tr>
+<tr>
+<td>缓存预热、异步刷新</td>
+<td>适合</td>
+<td>允许短暂数据不一致</td>
+</tr>
+<tr>
+<td>需要强一致、强事务保证的写操作</td>
+<td>不适合</td>
+<td>异步线程无事务上下文，失败后主流程已返回，补偿困难</td>
+</tr>
+<tr>
+<td>需要严格顺序执行的任务</td>
+<td>不适合</td>
+<td>异步任务完成顺序不确定，需用返回值编排</td>
+</tr>
+<tr>
+<td>需要可靠投递、失败重试、削峰</td>
+<td>不适合</td>
+<td>进程内线程池不具备持久化和重试能力，应改用消息队列或任务调度平台</td>
+</tr>
+<tr>
+<td>高并发流量下的削峰填谷</td>
+<td>不适合</td>
+<td>线程池只做并发控制与隔离，不做持久化排队</td>
+</tr>
+</tbody>
+</table>
+<h2 id="二启用异步能力">二、启用异步能力</h2>
+<h3 id="21-操作步骤">2.1 操作步骤</h3>
+<ol>
+<li>确认 <code>spring-context</code> 在依赖中（<code>spring-boot-starter</code> 或 <code>spring-boot-starter-web</code> 已自带）；</li>
+<li>在启动类或独立配置类上添加 <code>@EnableAsync</code>；</li>
+<li>如需自定义线程池与全局异常处理，实现 <code>AsyncConfigurer</code>；</li>
+<li>在业务 Bean 的方法上添加 <code>@Async</code>。</li>
+</ol>
+<p>推荐做法：把 <code>@EnableAsync</code> 单独放在异步配置类上，避免启动类被无关注解堆砌。</p>
+<h3 id="22-enableasync-属性说明">2.2 <code>@EnableAsync</code> 属性说明</h3>
+<table>
+<thead>
+<tr>
+<th>属性</th>
+<th>类型</th>
+<th>默认值</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mode</code></td>
+<td>AdviceMode</td>
+<td>PROXY</td>
+<td>增强方式。PROXY 只能拦截经过代理的调用，同类内部调用不生效；ASPECTJ 需引入 spring-aspects 并做编译期或加载期织入，可拦截内部调用</td>
+</tr>
+<tr>
+<td><code>proxyTargetClass</code></td>
+<td>boolean</td>
+<td>false</td>
+<td>是否使用 CGLIB 子类代理；仅在 mode=PROXY 时有效，Spring Boot 全局默认已使用 CGLIB</td>
+</tr>
+<tr>
+<td><code>order</code></td>
+<td>int</td>
+<td>MAX_VALUE</td>
+<td>异步 BeanPostProcessor 的执行顺序，默认最后执行，以便挂到已有代理上而不产生二次代理</td>
+</tr>
+<tr>
+<td><code>annotation</code></td>
+<td>类</td>
+<td>Annotation.class</td>
+<td>自定义要被识别为异步的注解类型，默认已识别 <code>@Async</code> 与 EJB 的 <code>@Asynchronous</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="23-默认执行器的解析顺序">2.3 默认执行器的解析顺序</h3>
+<p><code>@Async</code> 未指定 value 时，执行器按下列顺序确定：</p>
+<table>
+<thead>
+<tr>
+<th>优先级</th>
+<th>来源</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>AsyncConfigurer#getAsyncExecutor()</code></td>
+<td>显式实现 AsyncConfigurer 时优先级最高</td>
+</tr>
+<tr>
+<td>2</td>
+<td>容器中唯一的 TaskExecutor Bean</td>
+<td>Boot 自动配置的 <code>applicationTaskExecutor</code> 命中这一条</td>
+</tr>
+<tr>
+<td>3</td>
+<td>名为 <code>taskExecutor</code> 的 Executor Bean</td>
+<td>Spring Framework 的兜底约定</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>SimpleAsyncTaskExecutor</code></td>
+<td>每次调用新建线程，不复用、无队列，仅作兜底</td>
+</tr>
+</tbody>
+</table>
+<p>在纯 Spring Framework 环境中找不到任何执行器时会退化为 SimpleAsyncTaskExecutor；在 Spring Boot 环境中，只要容器内没有自定义 Executor Bean，自动配置会提供一个 ThreadPoolTaskExecutor（默认 8 核心线程），默认不是每次新建线程。注册自定义 Executor Bean 后，自动配置退让，<code>@EnableAsync</code> 会改用你定义的执行器。</p>
+<h2 id="三定义异步方法">三、定义异步方法</h2>
+<h3 id="31-方法签名约束">3.1 方法签名约束</h3>
+<table>
+<thead>
+<tr>
+<th>约束项</th>
+<th>要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>返回类型</td>
+<td>只能是 <code>void</code> 或 <code>Future</code>（含 <code>CompletableFuture</code>），其他返回类型无法以异步方式返回结果</td>
+</tr>
+<tr>
+<td>参数</td>
+<td>支持任意参数类型</td>
+</tr>
+<tr>
+<td>方法可见性</td>
+<td>需可被代理拦截；PROXY 模式下非 public 方法可能无法被代理，实践上一律声明为 public</td>
+</tr>
+<tr>
+<td>所在类</td>
+<td>不能是 <code>@Configuration</code> 类（该类内的 <code>@Async</code> 不支持）</td>
+</tr>
+<tr>
+<td>调用方</td>
+<td>必须是其他 Bean 通过代理调用，同类内部 <code>this.xxx()</code> 调用不生效</td>
+</tr>
+</tbody>
+</table>
+<h3 id="32-无返回值即发即忘">3.2 无返回值：即发即忘</h3>
+<p>适用通知、日志、埋点等主流程不关心结果的场景。异常不会传回调用方，需配置 <code>AsyncUncaughtExceptionHandler</code>。</p>
+<h3 id="33-有返回值completablefuture">3.3 有返回值：CompletableFuture</h3>
+<p>有返回值时，方法内部应返回一个「临时句柄」，常用 <code>CompletableFuture.completedFuture(...)</code>；Spring 会把它包装成真正的异步句柄交给调用方。不要写成 <code>return null</code>，也不要让异步方法直接抛异常后又没有返回值——异常会被封装在句柄中，调用方 <code>get()</code> / <code>join()</code> 时才抛出。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Async</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"asyncTaskExecutor"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> CompletableFuture</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">String</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#6F42C1;--shiki-dark:#B392F0"> doTask</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String input) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 异步处理</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> CompletableFuture.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">completedFuture</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(result);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="34-指定线程池">3.4 指定线程池</h3>
+<ul>
+<li><code>value</code> 可以是 Executor / TaskExecutor Bean 的名称，也可以是 <code>@Qualifier</code> 限定符名称；</li>
+<li>支持属性占位符与 SpEL，例如 <code>@Async("${app.async.executor}")</code>，便于按环境切换线程池；</li>
+<li>指定名称在容器中找不到对应 Bean 时，启动或调用阶段会抛出异常，不会静默降级。</li>
+</ul>
+<h3 id="35-类级注解">3.5 类级注解</h3>
+<p><code>@Async</code> 可标注在类上，该类所有方法都被视为异步方法；方法级 value 优先级高于类级。类级注解会放大影响范围，建议仅在职责单一、全部方法都需要异步的类上使用。</p>
+<h2 id="四调用异步方法">四、调用异步方法</h2>
+<h3 id="41-跨-bean-调用正常生效">4.1 跨 Bean 调用（正常生效）</h3>
+<p>把异步方法放在独立 Service，由调用方通过注入的 Bean 调用，调用经过代理，异步生效。</p>
+<h3 id="42-同类自调用失效与修复">4.2 同类自调用失效与修复</h3>
+<p>PROXY 模式下，同一个类内部调用不经过代理，<code>@Async</code> 被忽略。三种修复方式，按推荐顺序：</p>
+<ol>
+<li><strong>拆分到独立 Bean（推荐）</strong>：把异步方法移到单独的 Service，通过构造器注入调用；</li>
+<li><strong>注入自身代理</strong>：注入自身 Bean 后通过代理对象调用；</li>
+<li><strong>改用 ASPECTJ 模式</strong>：<code>@EnableAsync(mode = AdviceMode.ASPECTJ)</code>，需额外引入 spring-aspects 并配置织入，成本最高，一般不用于常规业务。</li>
+</ol>
+<h3 id="43-并行编排与汇总">4.3 并行编排与汇总</h3>
+<p>多个互不依赖的任务并行执行后汇总，是 <code>@Async</code> 收益最明显的用法。注意：<code>join()</code> 与 <code>get()</code> 都会阻塞当前线程，因此不要在已经异步的线程里再阻塞等待另一个异步结果，否则线程池线程会被互相占满，形成死锁式饥饿。需要串行依赖时用 <code>thenCompose</code>，需要组合结果时用 <code>thenCombine</code>。</p>
+<blockquote>
+<p>配图：@Async 代理拦截与线程池任务流转流程（待补充）</p>
+</blockquote>
+<h2 id="五线程池配置要点">五、线程池配置要点</h2>
+<h3 id="51-配置文件调优自动配置线程池">5.1 配置文件调优自动配置线程池</h3>
+<p>容器内没有自定义 Executor Bean 时，Spring Boot 自动配置 ThreadPoolTaskExecutor，可用 <code>spring.task.execution.*</code> 调优。关键项：</p>
+<table>
+<thead>
+<tr>
+<th>配置项</th>
+<th>默认值</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pool.core-size</code></td>
+<td>8</td>
+<td>核心线程数；启用虚拟线程时无效</td>
+</tr>
+<tr>
+<td><code>pool.max-size</code></td>
+<td>MAX_VALUE</td>
+<td>最大线程数；队列无界时该值被忽略</td>
+</tr>
+<tr>
+<td><code>pool.queue-capacity</code></td>
+<td>MAX_VALUE</td>
+<td>队列容量。默认无界，无界队列不会触发扩容，因此 max-size 不生效</td>
+</tr>
+<tr>
+<td><code>pool.keep-alive</code></td>
+<td>60s</td>
+<td>空闲线程回收时间</td>
+</tr>
+<tr>
+<td><code>thread-name-prefix</code></td>
+<td>task-</td>
+<td>线程名前缀，强烈建议按业务命名，便于日志排查</td>
+</tr>
+<tr>
+<td><code>shutdown.await-termination</code></td>
+<td>false</td>
+<td>关闭时是否等待任务执行完</td>
+</tr>
+<tr>
+<td><code>shutdown.await-termination-period</code></td>
+<td>无</td>
+<td>关闭时最长等待时间，需与上一项配合</td>
+</tr>
+</tbody>
+</table>
+<p>关键结论：默认配置是「8 核心线程 + 无界队列」，max-size 实际不生效，任务只会在无界队列里排队。生产环境必须显式设置 <code>queue-capacity</code> 与 <code>max-size</code>，否则要么线程数恒定为 8，要么一旦队列无界又调大 max-size，内存被任务对象撑爆。</p>
+<h3 id="52-自定义-threadpooltaskexecutor推荐">5.2 自定义 ThreadPoolTaskExecutor（推荐）</h3>
+<p>需要多线程池隔离或精细控制时，自建 ThreadPoolTaskExecutor，并通过 AsyncConfigurer 指定默认执行器与全局异常处理器：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Configuration</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">EnableAsync</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AsyncConfig</span><span style="color:#D73A49;--shiki-dark:#F97583"> implements</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AsyncConfigurer</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Bean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"asyncTaskExecutor"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ThreadPoolTaskExecutor </span><span style="color:#6F42C1;--shiki-dark:#B392F0">asyncTaskExecutor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        ThreadPoolTaskExecutor executor </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ThreadPoolTaskExecutor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        executor.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setCorePoolSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        executor.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setMaxPoolSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">16</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        executor.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setQueueCapacity</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">500</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        executor.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setKeepAliveSeconds</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">60</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        executor.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setThreadNamePrefix</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"async-task-"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        executor.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setRejectedExecutionHandler</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ThreadPoolExecutor.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">CallerRunsPolicy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        executor.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setWaitForTasksToCompleteOnShutdown</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        executor.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAwaitTerminationSeconds</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">30</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> executor;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Executor </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAsyncExecutor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> asyncTaskExecutor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>要点：</p>
+<ul>
+<li>在 <code>@Bean</code> 方法中创建 ThreadPoolTaskExecutor 时，不要手动调用 <code>initialize()</code>，Spring 会随 Bean 生命周期自动初始化；</li>
+<li><code>getAsyncExecutor()</code> 返回的 Bean 若需要完整生命周期管理（优雅停机等），必须加 <code>@Bean</code> 注解；</li>
+<li>AsyncConfigurer 配置类在容器引导早期初始化，其依赖的其他 Bean 尽量声明为 <code>@Lazy</code>；</li>
+<li>自定义执行器 Bean 注册后，Boot 自动配置的 AsyncTaskExecutor 会退让；若应用同时使用 MVC / WebFlux / GraphQL 的异步特性，它们仍需要名为 <code>applicationTaskExecutor</code> 的 Bean，此时应额外定义该 Bean，或设置 <code>spring.task.execution.mode=force</code>。</li>
+</ul>
+<h3 id="53-参数取值建议">5.3 参数取值建议</h3>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>建议</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>corePoolSize</td>
+<td>CPU 密集：N+1；IO 密集：N×(1+等待时间/计算时间)，通常落在 2N~8N</td>
+<td>不要照搬别人的数值，先按业务压测校准</td>
+</tr>
+<tr>
+<td>maxPoolSize</td>
+<td>略高于 corePoolSize，建议 ≤ 2× corePoolSize 且不超过 50</td>
+<td>线程过多只会增加上下文切换开销</td>
+</tr>
+<tr>
+<td>queueCapacity</td>
+<td>必须设为有限值，按「允许排队时长 × 峰值 QPS」估算</td>
+<td>无界队列等于把压力转成内存占用，是 OOM 常见来源</td>
+</tr>
+<tr>
+<td>keepAliveSeconds</td>
+<td>60~120</td>
+<td>配合 allowCoreThreadTimeout 可让低峰期回收线程</td>
+</tr>
+<tr>
+<td>threadNamePrefix</td>
+<td>按业务命名，如 <code>async-sms-</code></td>
+<td>排查线上问题时能直接从线程名定位业务</td>
+</tr>
+</tbody>
+</table>
+<h3 id="54-拒绝策略对比">5.4 拒绝策略对比</h3>
+<table>
+<thead>
+<tr>
+<th>策略</th>
+<th>行为</th>
+<th>适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AbortPolicy（线程池默认）</td>
+<td>抛出 RejectedExecutionException，任务丢失</td>
+<td>需要上层感知并补偿的场景</td>
+</tr>
+<tr>
+<td>CallerRunsPolicy</td>
+<td>由调用线程同步执行该任务</td>
+<td>希望不丢任务、可接受调用方被拖慢（推荐优先评估）</td>
+</tr>
+<tr>
+<td>DiscardPolicy</td>
+<td>静默丢弃任务</td>
+<td>允许丢失的埋点、日志上报</td>
+</tr>
+<tr>
+<td>DiscardOldestPolicy</td>
+<td>丢弃队列中最旧任务后重试提交</td>
+<td>任务价值随时间衰减的场景</td>
+</tr>
+</tbody>
+</table>
+<p>CallerRunsPolicy 有两个必须注意的副作用：调用线程（可能是 Tomcat 请求线程）会被占用，接口响应时间变长；在线程池已满且调用方也在等待异步结果时，可能形成阻塞链。</p>
+<h3 id="55-优雅停机">5.5 优雅停机</h3>
+<p>默认 <code>await-termination=false</code>，应用关闭时线程池直接销毁，队列中未执行的任务会丢失。配置方式：配置文件设置 <code>spring.task.execution.shutdown.await-termination=true</code> + <code>await-termination-period=30s</code>（作用于自动配置线程池）；代码侧 <code>setWaitForTasksToCompleteOnShutdown(true)</code> + <code>setAwaitTerminationSeconds(30)</code>（作用于自定义线程池）。仅当任务可在超时时间内完成时才建议开启；可能长期卡死的任务应配合超时控制或持久化队列。</p>
+<h3 id="56-虚拟线程jdk-21">5.6 虚拟线程（JDK 21+）</h3>
+<p>开启后，<code>@Async</code> 使用基于虚拟线程的 SimpleAsyncTaskExecutor，<code>spring.task.execution.pool.*</code> 全部失效。虚拟线程适合 IO 密集型任务，不适合 CPU 密集型任务（会争抢载体线程）；且虚拟线程下 ThreadLocal 数量可能急剧增长，需谨慎使用。</p>
+<h2 id="六异常处理">六、异常处理</h2>
+<h3 id="61-void-方法全局未捕获异常处理器">6.1 void 方法：全局未捕获异常处理器</h3>
+<p>void 返回类型的异步方法抛出的异常无法传回调用方，Spring 默认只记录日志，必须实现 <code>AsyncUncaughtExceptionHandler</code> 统一处理：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> AsyncUncaughtExceptionHandler </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAsyncUncaughtExceptionHandler</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (ex, method, params) </span><span style="color:#D73A49;--shiki-dark:#F97583">-></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 记录日志、打异常计数指标；不要再抛异常</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    };</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>要点：该处理器只对 void 返回类型生效；返回 Future / CompletableFuture 的方法异常会被封装进句柄，不走这里；处理器内不要再抛异常，否则异常会被吞掉且难以排查；建议同时打指标（如异常计数），否则线上异步失败是「静默」的。</p>
+<h3 id="62-future--completablefuture-方法调用方处理">6.2 Future / CompletableFuture 方法：调用方处理</h3>
+<p>有返回值的方法在调用侧用 <code>exceptionally</code> / <code>handle</code> 处理。注意 <code>get()</code> 抛 <code>ExecutionException</code>（原始异常在 <code>getCause()</code>），<code>join()</code> 抛 <code>CompletionException</code>，两者都需要从 cause 中取真实异常。</p>
+<h3 id="63-选择建议">6.3 选择建议</h3>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>推荐做法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>即发即忘、不关心结果</td>
+<td>void + AsyncUncaughtExceptionHandler + 方法内 try-catch 兜底</td>
+</tr>
+<tr>
+<td>需要结果或需要感知失败</td>
+<td>返回 CompletableFuture，调用方 exceptionally / handle 处理</td>
+</tr>
+<tr>
+<td>失败必须可靠补偿</td>
+<td>不要用 @Async，改用消息队列或任务表 + 定时补偿</td>
+</tr>
+<tr>
+<td>批量任务部分失败可接受</td>
+<td>CompletableFuture.allOf + 逐个 handle，不要让单个失败拖垮整体</td>
+</tr>
+</tbody>
+</table>
+<h2 id="七关键注解与配置项速查">七、关键注解与配置项速查</h2>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>位置</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@EnableAsync</code></td>
+<td>配置类 / 启动类</td>
+<td>开启异步方法执行能力</td>
+</tr>
+<tr>
+<td><code>@Async</code></td>
+<td>方法 / 类</td>
+<td>标记方法异步执行；类级表示该类所有方法异步</td>
+</tr>
+<tr>
+<td><code>@Async.value</code></td>
+<td>属性</td>
+<td>指定执行器 Bean 名称或限定符，支持占位符与 SpEL</td>
+</tr>
+<tr>
+<td><code>AsyncConfigurer</code></td>
+<td>接口</td>
+<td>定制默认执行器与全局未捕获异常处理器</td>
+</tr>
+<tr>
+<td><code>AsyncUncaughtExceptionHandler</code></td>
+<td>接口</td>
+<td>处理 void 异步方法的未捕获异常</td>
+</tr>
+<tr>
+<td><code>ThreadPoolTaskExecutor</code></td>
+<td>类</td>
+<td>Spring 封装的线程池实现，Boot 自动配置使用它</td>
+</tr>
+<tr>
+<td><code>setTaskDecorator</code></td>
+<td>方法</td>
+<td>装饰任务，用于传播 MDC / 上下文 / 清理线程变量</td>
+</tr>
+<tr>
+<td><code>spring.task.execution.*</code></td>
+<td>配置文件</td>
+<td>调优自动配置线程池</td>
+</tr>
+</tbody>
+</table>
+<h2 id="八常见注意事项">八、常见注意事项</h2>
+<ol>
+<li><strong>异步不生效</strong>：忘记加 <code>@EnableAsync</code>，或同类内部 <code>this.xxx()</code> 调用绕过代理；检查配置类，异步方法拆到独立 Bean。</li>
+<li><strong>返回值拿不到</strong>：返回类型不是 void / Future；改为 <code>CompletableFuture&#x3C;T></code> 并返回 <code>completedFuture(...)</code>。</li>
+<li><strong>@Configuration 类中的 @Async 不生效</strong>：Spring 不支持在配置类上使用，移到普通 Service Bean。</li>
+<li><strong>@Async + @PostConstruct 组合无效</strong>：生命周期回调阶段代理尚未就绪；用独立初始化 Bean 在 <code>@PostConstruct</code> 中调用目标 Bean 的异步方法。</li>
+<li><strong>事务不生效</strong>：异步线程不继承调用方事务上下文；在异步方法上独立声明 <code>@Transactional</code>（新线程即新事务），避免依赖调用方事务。</li>
+<li><strong>读不到刚写入的数据</strong>：主流程事务尚未提交，异步线程已在查询；在事务提交后再触发异步（如 <code>TransactionSynchronizationManager.registerSynchronization</code> 的 <code>afterCommit</code>），或改为消息驱动。</li>
+<li><strong>traceId / 用户上下文丢失</strong>：MDC、ThreadLocal、SecurityContext 不会自动跨线程传播；可配置 <code>propagate-context</code>，通用方案是自定义 TaskDecorator 复制上下文。</li>
+<li><strong>max-size 不生效</strong>：默认 queue-capacity 无界，队列永不满，线程池不会扩容；显式设置有限 queue-capacity。</li>
+<li><strong>任务静默丢失</strong>：使用默认 AbortPolicy 却未捕获拒绝异常，或应用关闭时队列被丢弃；显式设置拒绝策略并记录日志，开启优雅停机。</li>
+<li><strong>内存占用持续增长</strong>：无界队列 + 突发流量导致任务对象堆积；有限队列 + 合理 max-size + 拒绝策略 + 监控队列长度。</li>
+<li><strong>线程池互相拖累</strong>：慢任务占满线程池导致快任务被阻塞甚至饥饿；按业务隔离多线程池，<code>@Async("xxxExecutor")</code> 显式指定。</li>
+<li><strong>参数对象被并发修改</strong>：异步方法接收的是调用方传入的引用；传入不可变对象或值拷贝，避免与主流程共享可变状态。</li>
+<li><strong>@Async + @Retryable 组合</strong>：重试在异步线程内执行，注意切面顺序与幂等。</li>
+<li><strong>自定义执行器影响 MVC 异步</strong>：MVC / WebFlux / GraphQL 依赖名为 <code>applicationTaskExecutor</code> 的 Bean；额外定义该 Bean，或设置 <code>spring.task.execution.mode=force</code>。</li>
+<li><strong>异步失败无感知</strong>：void 方法异常仅记录日志；配置 AsyncUncaughtExceptionHandler 并接入告警指标。</li>
+</ol>
+<h3 id="上下文传播的-taskdecorator">上下文传播的 TaskDecorator</h3>
+<p>线程池线程是复用的，必须在 finally 中恢复或清理线程变量，否则会污染后续任务，导致日志串号、用户信息串号等难以定位的问题。</p>
+<h2 id="九验证异步执行是否生效">九、验证异步执行是否生效</h2>
+<h3 id="91-日志验证">9.1 日志验证</h3>
+<p>在异步方法入口和主流程各打一行日志，对比线程名。预期：主流程两行日志在同一线程（如 <code>http-nio-8080-exec-1</code>）连续出现，异步方法日志在另一线程（如 <code>async-task-1</code>）出现，且可能在主流程结束之后才打印。</p>
+<h3 id="92-单元测试验证">9.2 单元测试验证</h3>
+<p>必须用 <code>@SpringBootTest</code> 加载真实容器，new 出来的对象没有代理，<code>@Async</code> 不会生效。异步任务可能晚于测试方法结束，务必用 <code>CountDownLatch</code> + await（或 Awaitility）等待，并设置合理超时避免测试挂死。断言线程名前缀可以同时验证「是否异步」和「是否用了指定线程池」。</p>
+<h3 id="93-线程池运行状态观测">9.3 线程池运行状态观测</h3>
+<p>ThreadPoolTaskExecutor 暴露线程池运行指标，生产环境建议接入 Micrometer / Actuator，通过 <code>/actuator/metrics</code> 观测，并对活跃线程数长期接近 maxPoolSize、队列长度持续增长、出现拒绝异常等情况告警。</p>
+<h3 id="94-没生效排查清单">9.4 「没生效」排查清单</h3>
+<table>
+<thead>
+<tr>
+<th>检查项</th>
+<th>判断方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@EnableAsync</code> 是否存在</td>
+<td>全局搜索，确认在容器管理的配置类上</td>
+</tr>
+<tr>
+<td>是否同类内部调用</td>
+<td>检查调用方与异步方法是否在同一个类中</td>
+</tr>
+<tr>
+<td>返回类型是否合法</td>
+<td>是否为 void / Future / CompletableFuture</td>
+</tr>
+<tr>
+<td>是否在 @Configuration 类中</td>
+<td>异步方法所在类是否为配置类</td>
+</tr>
+<tr>
+<td>Bean 是否被代理</td>
+<td>打印 <code>AopUtils.isAopProxy(bean)</code>，确认返回 true</td>
+</tr>
+<tr>
+<td>线程名是否符合预期</td>
+<td>打印 <code>Thread.currentThread().getName()</code>，与线程池前缀比对</td>
+</tr>
+<tr>
+<td>线程池 Bean 是否存在</td>
+<td>启动日志搜索对应 Bean 名称，确认无冲突或缺失</td>
+</tr>
+<tr>
+<td>异步方法是否抛异常</td>
+<td>检查 AsyncUncaughtExceptionHandler 日志或异常指标</td>
+</tr>
+<tr>
+<td>是否被 @PostConstruct 提前调用</td>
+<td>确认调用时机在容器就绪之后</td>
+</tr>
+</tbody>
+</table>
+<h2 id="十最小落地清单">十、最小落地清单</h2>
+<ol>
+<li>新增 AsyncConfig：<code>@Configuration</code> + <code>@EnableAsync</code> + 实现 <code>AsyncConfigurer</code>；</li>
+<li>定义业务线程池 Bean（ThreadPoolTaskExecutor），设置有限队列、线程名前缀、拒绝策略、优雅停机；</li>
+<li>注册 <code>AsyncUncaughtExceptionHandler</code>，并接入日志与告警；</li>
+<li>如需上下文传播，添加 TaskDecorator（或开启 <code>propagate-context</code>）；</li>
+<li>将异步方法放入独立 Service，方法声明为 public，返回 void 或 CompletableFuture；</li>
+<li>在调用方通过注入的 Bean 调用异步方法；</li>
+<li>编写一个带 CountDownLatch 的测试断言线程名，完成验证；</li>
+<li>接入线程池指标监控，确定队列长度与活跃线程数的告警阈值。</li>
+</ol>
+<blockquote>
+<p>备注：本篇为个人学习整理，代码片段为通用示例；涉及真实项目线程池、可靠性与上下文传播设计时，请按实际并发模型与压测结果调整。</p>
+</blockquote> <div class="post-copyright"> <p><strong>本文标题：</strong>Spring Boot 第三十四部分：@Async 异步方法、线程池配置、异常处理与上下文传播</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/spring-boot-async/">https://zhanzhenguan.github.io/blog/spring-boot-async/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title">🔗 相关文章</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-04T00:00:00.000Z">2026-12-04</time> </div> <a class="title" href="/blog/spring-boot-excel-export/">Spring Boot 3 导出 Excel：EasyExcel 注解建模、单/多 Sheet 与分页流式下载实战</a> <p>整理 Excel 导出的三种方式：单 Sheet 普通导出、多 Sheet 汇总导出、分页流式导出；覆盖 EasyExcel 版本取舍与 SLF4J 冲突排除、独立导出 VO 与 @ExcelIgnoreUnannotated 白名单、金额 BigDecimal 与状态转中文、稳定排序是分页前提、ExcelWriter 资源释放、中文文件名响应头编码、非法参数 400 映射，以及异步导出、脱敏与限流等上线补充。</p> </li><li> <div class="meta"> <time datetime="2026-12-04T00:00:00.000Z">2026-12-04</time> </div> <a class="title" href="/blog/spring-boot-excel-import/">Spring Boot 3 导入 Excel：POI 解析、字段校验、三层重复检查与事务批量入库实战</a> <p>整理后台系统 Excel 批量导入的完整链路：全量成功事务边界、固定模板与行数上限、POI WorkbookFactory 解析与 DataFormatter 取值、日期单元格处理、表头校验、错误精确到原始行号与字段、文件内/数据库/唯一索引三层重复检查、事务先校验后入库、统一异常响应、中文表头乱码与行号丢失等踩坑，以及异步化、SAX 解析与幂等等上线前补充。</p> </li><li> <div class="meta"> <time datetime="2026-12-04T00:00:00.000Z">2026-12-04</time> </div> <a class="title" href="/blog/spring-boot-exception-handler/">Spring Boot 第三十三部分：分层异常处理、全局 Advice、ProblemDetail 与异步/事务/过滤器边界</a> <p>整理 Spring Boot 3.x 异常处理：方法内/Controller/全局/容器级四层边界与选型、统一响应结构与 HTTP 状态码和业务码区分、错误码接口与枚举、自定义业务异常、@RestControllerAdvice 处理器匹配优先级、参数校验与类型转换及 404/405 框架异常、RFC 9457 ProblemDetail 与 ResponseEntityExceptionHandler、页面跳转与 REST 分离、/error 兜底与生产堆栈关闭，以及事务回滚、@Async 异步线程、Spring Security 过滤器三个全局处理器管不到的边界。</p> </li> </ul> </section><nav class="post-nav"> <span></span> <a class="next" href="/blog/spring-boot-excel-export/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">Spring Boot 3 导出 Excel：EasyExcel 注解建模、单/多 Sheet 与分页流式下载实战</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Spring Boot 第三十四部分：@Async 异步方法、线程池配置、异常处理与上下文传播","description":"整理 Spring Boot 方法级异步执行：@EnableAsync 启用方式与属性、默认执行器解析顺序、异步方法签名约束（void / Future / CompletableFuture）、指定线程池、同类自调用失效与修复、并行编排与阻塞注意、spring.task.execution 配置项与无界队列 max-size 不生效问题、自定义 ThreadPoolTaskExecutor 参数建议与拒绝策略、优雅停机与虚拟线程、void 与 Future 两类异常处理、TaskDecorator 上下文传播，以及代理失效排查清单与最小落地步骤。","datePublished":"2026-12-04T00:00:00.000Z","dateModified":"2026-12-04T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/spring-boot-async/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module">(function(){var o=document.getElementById("progress-bar"),n=document.getElementById("back-top");function e(){var t=document.documentElement,r=t.scrollHeight-t.clientHeight,i=r>0?t.scrollTop/r*100:0;o&&(o.style.width=i+"%"),n&&n.classList.toggle("visible",t.scrollTop>400)}window.addEventListener("scroll",e,{passive:!0}),e(),n?.addEventListener("click",function(){window.scrollTo({top:0,behavior:"smooth"})})})();(function(){document.querySelectorAll("pre").forEach(function(o){var n=o.dataset.language;if(n){var e=document.createElement("span");e.className="code-lang",e.textContent=n,o.appendChild(e)}var t=document.createElement("button");t.className="code-copy",t.type="button",t.textContent="复制",t.addEventListener("click",function(){var r=o.querySelector("code"),i=r?r.innerText:o.innerText;navigator.clipboard.writeText(i).then(function(){t.textContent="已复制",setTimeout(function(){t.textContent="复制"},1500)})}),o.appendChild(t)})})();(function(){var o=document.querySelector(".post-article"),n=document.getElementById("toc");if(!o||!n)return;var e=o.querySelectorAll("h2, h3");if(e.length===0){n.style.display="none";return}var t=document.createElement("ul");e.forEach(function(a,c){a.id||(a.id="heading-"+c);var l=document.createElement("li");l.className=a.tagName==="H3"?"lvl-3":"";var s=document.createElement("a");s.href="#"+a.id,s.textContent=a.textContent,s.addEventListener("click",function(d){d.preventDefault(),a.scrollIntoView({behavior:"smooth",block:"start"}),history.replaceState(null,"","#"+a.id)}),l.appendChild(s),t.appendChild(l)}),n.appendChild(t);var r=Array.prototype.slice.call(n.querySelectorAll("a"));function i(){var a=window.scrollY+120,c=null;e.forEach(function(l){l.offsetTop<=a&&(c=l.id)}),r.forEach(function(l){l.classList.toggle("active",l.getAttribute("href")==="#"+c)})}window.addEventListener("scroll",i,{passive:!0}),i()})();(function(){var o={NOTE:"📝 提示",TIP:"💡 建议",WARNING:"⚠️ 注意",IMPORTANT:"❗ 重要",CAUTION:"🚫 警告"};document.querySelectorAll(".post-article blockquote").forEach(function(n){var e=n.querySelector("p");if(e){var t=(e.textContent||"").match(/^\s*\[\!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]/i);if(t){var r=t[1].toLowerCase();n.classList.add("callout","callout-"+r),e.textContent=e.textContent.replace(/^\s*\[\![^\]]*\]\s*/,"").trim(),e.textContent||e.remove();var i=document.createElement("div");i.className="callout-title",i.textContent=o[r.toUpperCase()]||o.NOTE,n.insertBefore(i,n.firstChild)}}})})();(function(){var o=document.querySelector(".post-article");o&&o.querySelectorAll("img").forEach(function(n){n.style.cursor="zoom-in",n.addEventListener("click",function(){var e=document.createElement("div");e.className="lightbox";var t=new Image;t.src=n.src,t.alt=n.alt||"",e.appendChild(t);function r(){e.remove()}e.addEventListener("click",r),document.addEventListener("keydown",function i(a){a.key==="Escape"&&(r(),document.removeEventListener("keydown",i))}),document.body.appendChild(e)})})})();(function(){var o=document.getElementById("nav-toggle"),n=document.getElementById("nav-links");o?.addEventListener("click",function(){var e=n.classList.toggle("open");o.setAttribute("aria-expanded",String(e))})})();(function(){var o=document.getElementById("cursor-glow");if(!o||window.matchMedia&&window.matchMedia("(pointer: coarse)").matches)return;var n=260,e=window.innerWidth/2,t=window.innerHeight/2,r=e,i=t,a=null;function c(){e+=(r-e)*.12,t+=(i-t)*.12,o.style.transform="translate("+(e-n/2)+"px,"+(t-n/2)+"px)",a=requestAnimationFrame(c)}window.addEventListener("mousemove",function(l){r=l.clientX,i=l.clientY,o.classList.add("visible"),a||c()}),document.addEventListener("mouseleave",function(){o.classList.remove("visible")})})();</script> </body> </html>
