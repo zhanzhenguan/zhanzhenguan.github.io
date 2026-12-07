@@ -1,0 +1,424 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="基于 Java 17 + Spring Boot 3 梳理支付宝支付：开放平台接入流程与应用配置、SDK 引入与客户端初始化参数、PagePay 下单返回支付表单、回调验签与金额/卖家校验、关单查单、退款与退款查询、账单下载以及定时核对。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="支付宝实战：电脑网站下单、异步回调验签、退款与账单全流程"><meta property="og:description" content="基于 Java 17 + Spring Boot 3 梳理支付宝支付：开放平台接入流程与应用配置、SDK 引入与客户端初始化参数、PagePay 下单返回支付表单、回调验签与金额/卖家校验、关单查单、退款与退款查询、账单下载以及定时核对。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/alipay-pay/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>支付宝实战：电脑网站下单、异步回调验签、退款与账单全流程</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/26b59f52/">支付</a>  <span class="sep">/</span> <span class="current">支付宝实战：电脑网站下单、异步回调验签、退款与账单全流程</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>支付宝实战：电脑网站下单、异步回调验签、退款与账单全流程</h1> <div class="meta"> <time datetime="2026-11-25T00:00:00.000Z">2026年11月25日</time>  <span>· 约 11 分钟</span> <span>· 3738 字</span> <span class="meta-tags"> <a class="tag" href="/tags/ccd097a7/">#支付宝</a><a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/spring-boot/">#Spring Boot</a><a class="tag" href="/tags/e778d61a/">#后端</a><a class="tag" href="/tags/db30abea/">#支付实战</a> </span> </div> </header>   <p>这篇文章把支付宝电脑网站支付整理成一份可复盘的技术文档，与同工程的微信支付案例对照阅读：先讲接入准备与工程骨架，再到 SDK 配置、下单、异步通知、关单查单、退款、账单与定时核对。</p>
+<h2 id="一支付宝产品形态与接入准备">一、支付宝产品形态与接入准备</h2>
+<h3 id="11-常见支付产品">1.1 常见支付产品</h3>
+<table>
+<thead>
+<tr>
+<th>产品形态</th>
+<th>适用场景</th>
+<th>特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>电脑网站支付（PC 网站支付）</td>
+<td>商户 PC 网站</td>
+<td>后端生成支付表单，用户在浏览器跳转支付宝收银台付款后跳回商户站点</td>
+</tr>
+<tr>
+<td>手机网站支付（WAP 支付）</td>
+<td>手机浏览器 H5</td>
+<td>在手机浏览器内完成支付，多用于 H5 商城</td>
+</tr>
+<tr>
+<td>APP 支付</td>
+<td>移动端独立 APP</td>
+<td>在 APP 内调起支付宝完成支付</td>
+</tr>
+<tr>
+<td>扫码支付（当面付）</td>
+<td>线下面对面 / 网页收款</td>
+<td>生成收款二维码，用户用支付宝扫码付款</td>
+</tr>
+<tr>
+<td>单笔转账</td>
+<td>商户向用户/其他商户转账</td>
+<td>资金转出场景，与收单链路相互独立</td>
+</tr>
+</tbody>
+</table>
+<p>本文案例聚焦<strong>电脑网站支付</strong>（<code>AlipayTradePagePay</code>，产品编码 <code>FAST_INSTANT_TRADE_PAY</code>）。</p>
+<h3 id="12-两种接入方式">1.2 两种接入方式</h3>
+<p>商家或服务商可根据实际情况选择以下两种方式接入该产品：</p>
+<ul>
+<li><strong>商家自研</strong>：商家自助完成产品开通与接口调用，也是本案例采用的方式；</li>
+<li><strong>服务商代开发</strong>：服务商在获得商家授权后，通过第三方应用调用支付宝接口，代商家完成接入与交易处理。</li>
+</ul>
+<p>本文后续流程均按<strong>商家自研</strong>视角展开。</p>
+<h3 id="13-自研接入流程">1.3 自研接入流程</h3>
+<p>商家自研接入电脑网站支付，在开放平台侧依次完成以下步骤：</p>
+<ol>
+<li><strong>创建应用</strong>：登录支付宝开放平台，创建「网页/移动应用」，生成的应用唯一标识 <strong>APPID</strong> 用于调用开放产品接口。</li>
+<li><strong>配置应用</strong>：在「开发 > 开发设置」中配置应用信息，包括接口加签方式、服务器 IP 白名单、应用网关、接口内容加密方式、授权回调地址与消息服务订阅等，各配置项说明见下一小节。</li>
+<li><strong>上线应用</strong>：网页/移动应用需要手动上线，提交审核后预计 1 个工作日完成；应用上线后还需完成产品开通，才能在生产环境使用该产品。</li>
+<li><strong>绑定商家账号</strong>（可选）：应用归属于创建它的开放平台账号；若要使用支付、资金类产品，需要把应用与支付宝商家平台账号绑定。</li>
+<li><strong>开通产品</strong>：在商家平台「产品中心」的电脑网站支付详情页点击「立即开通」并提交信息；若已开通当面付，则无需重复开通。</li>
+</ol>
+<p>开发设置页的各项配置总览如下图所示：</p>
+<p><img src="/blog/alipay-pay/config-overview.png" alt="支付宝开放平台开发信息配置总览"></p>
+<p>配置应用时需要关注的主要配置项：</p>
+<table>
+<thead>
+<tr>
+<th>配置项</th>
+<th>是否必填</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>接口加签方式</td>
+<td>必填</td>
+<td>防止数据篡改，保障应用与开放平台通信安全；可选择「密钥」或「证书」模式</td>
+</tr>
+<tr>
+<td>服务器 IP 白名单</td>
+<td>选填</td>
+<td>基于配置的 IP 校验请求来源，避免私钥泄漏后业务受损；不配置则默认不拦截</td>
+</tr>
+<tr>
+<td>应用网关</td>
+<td>必填</td>
+<td>接收支付宝异步通知消息，需传入 http(s) 公网可访问的网页地址</td>
+</tr>
+<tr>
+<td>接口内容加密方式</td>
+<td>选填</td>
+<td>对 OpenAPI 的 <code>bizContent</code> 报文内容加/解密，提升传输安全性</td>
+</tr>
+<tr>
+<td>授权回调地址</td>
+<td>选填</td>
+<td>用户信息授权成功后，携带授权码跳转回的回调页面 URL</td>
+</tr>
+<tr>
+<td>订阅消息服务</td>
+<td>选填</td>
+<td>异步消息通知，提高应用 API 调用效率</td>
+</tr>
+</tbody>
+</table>
+<p><strong>接口加签方式</strong>用于选择密钥或证书模式，并按「设置加签方式 → 生成密钥文件 → 上传 → 下载」的流程完成配置：</p>
+<p><img src="/blog/alipay-pay/sign-method.png" alt="接口加签方式：密钥/证书选择"></p>
+<p><strong>应用网关</strong>配置异步通知接收地址，并需与所选加签方式保持一致：</p>
+<p><img src="/blog/alipay-pay/gateway-config.png" alt="应用网关配置"></p>
+<p><strong>接口内容加密方式</strong>采用 AES 对请求与响应报文内容加解密，生成新密钥后需重新调试接口：</p>
+<p><img src="/blog/alipay-pay/content-encrypt.png" alt="接口内容加密方式 AES"></p>
+<p><strong>授权回调地址</strong>用于用户授权完成后的页面回跳，<code>redirect_uri</code> 必须与此回调地址保持一致：</p>
+<p><img src="/blog/alipay-pay/auth-redirect.png" alt="授权回调地址配置"></p>
+<h3 id="14-接入前需要准备的资料">1.4 接入前需要准备的资料</h3>
+<p>接入支付宝前，需要先在开放平台申请并妥善保存以下材料：</p>
+<ul>
+<li><strong>应用 ID（APPID）</strong>：在支付宝开放平台创建应用并签约后获取；</li>
+<li><strong>商户 PID（卖家支付宝账号 ID）</strong>：即收款账号对应的 <code>seller_id</code>；</li>
+<li><strong>商户私钥</strong>：PKCS8 格式的 RSA2 私钥，由商户自己生成，用于请求签名；</li>
+<li><strong>支付宝公钥</strong>：在开放平台密钥管理页查看并配置，用于回调验签；</li>
+<li><strong>接口内容加密密钥（可选）</strong>：对称密钥，用于敏感字段加密；</li>
+<li><strong>回调地址</strong>：<code>return_url</code> 支付完成后的页面跳转地址，<code>notify_url</code> 服务器异步通知地址，必须是外网可访问的完整 URL。</li>
+</ul>
+<blockquote>
+<p>注意：所有私钥、公钥与密钥都属于敏感信息，必须妥善保管；公开博客、代码仓库中不要写入真实密钥或证书。</p>
+</blockquote>
+<h2 id="二支付安全基础">二、支付安全基础</h2>
+<p>支付宝的签名、验签机制与微信支付一脉相承，先补齐几个共用的密码学概念：</p>
+<ul>
+<li><strong>对称加密</strong>：使用同一把密钥加解密，速度快，但密钥需要在双方共享；</li>
+<li><strong>非对称加密</strong>：公钥可公开分发、私钥必须保密，常见算法 RSA，解决了安全的密钥交换问题；</li>
+<li><strong>摘要算法（Hash）</strong>：把任意长度数据压缩成固定长度摘要，用于校验完整性，常见如 SHA256；</li>
+<li><strong>数字签名</strong>：商户用私钥对报文摘要签名，支付宝用商户公钥验签，保证身份可信、不可否认；回调时反过来，支付宝用私钥签名，商户用支付宝公钥验签。</li>
+</ul>
+<p>支付宝默认签名类型为 <strong>RSA2</strong>（基于 SHA256 的 RSA 签名），字符集统一使用 UTF-8。</p>
+<h2 id="三案例项目骨架">三、案例项目骨架</h2>
+<p>支付宝案例与微信支付案例位于同一后端工程，分层包结构为：<code>controller</code>（接口）、<code>service</code>（业务）、<code>mapper</code>（持久层）、<code>domain/entity</code>（实体）、<code>common/enums</code>（状态枚举）、<code>config</code>（配置）、<code>common/util</code>（工具）、<code>task</code>（定时任务）。</p>
+<h3 id="31-工程基础">3.1 工程基础</h3>
+<ul>
+<li>Java 版本 <strong>17</strong>，构建方式 Maven，Spring Boot <strong>3.3.5</strong>；</li>
+<li>Web 依赖 <code>spring-boot-starter-web</code>；接口文档使用 springdoc OpenAPI 3（<code>springdoc-openapi-starter-webmvc-ui</code> 2.6.0），注解为 <code>@Tag</code>、<code>@Operation</code>；</li>
+<li>持久层使用 MyBatis-Plus 3.5.7 的 Spring Boot 3 专用 starter <code>mybatis-plus-spring-boot3-starter</code>，驱动为 <code>mysql-connector-j</code>；</li>
+<li>统一响应结构为泛型 record <code>ApiResponse&#x3C;T></code>，<code>code = 0</code> 表示成功，提供 <code>ok()</code>、<code>of()</code>、<code>fail()</code> 静态工厂方法。</li>
+</ul>
+<h3 id="32-配置读取">3.2 配置读取</h3>
+<p>支付参数放在 classpath 配置文件中，通过 <code>@ConfigurationProperties</code> 绑定为 record，避免在代码里硬编码。支付宝配置前缀为 <code>alipay</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">ConfigurationProperties</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">prefix</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "alipay"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> record</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AlipayProperties</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        String appId,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        String sellerId,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        String gatewayUrl,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        String merchantPrivateKey,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        String alipayPublicKey,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        String notifyUrl,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        String returnUrl) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>配置文件示例（敏感值不提交仓库，可用同名环境变量覆盖）：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="properties"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">alipay.app-id</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=9021000141683027</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">alipay.seller-id</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=2088721049263453</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">alipay.gateway-url</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=https://openapi-sandbox.dl.alipaydev.com/gateway.do</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">alipay.merchant-private-key</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=***</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">alipay.alipay-public-key</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=***</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">alipay.return-url</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=http://localhost:5173/</span><span style="color:#6A737D;--shiki-dark:#6A737D">#/success</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">alipay.notify-url</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=https://your-domain/api/ali-pay/trade/notify</span></span></code></pre>
+<h2 id="四引入-sdk-并装配客户端">四、引入 SDK 并装配客户端</h2>
+<h3 id="41-引入支付宝-sdk">4.1 引入支付宝 SDK</h3>
+<p>引入官方 Java SDK <code>alipay-sdk-java</code>（版本 4.40.272.ALL）：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="xml"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">dependency</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">groupId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>com.alipay.sdk&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">groupId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">artifactId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>alipay-sdk-java&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">artifactId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">version</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>4.40.272.ALL&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">version</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">dependency</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span></code></pre>
+<h3 id="42-装配-alipayclient">4.2 装配 AlipayClient</h3>
+<p><code>AlipayClient</code> 是调用支付宝开放接口的统一入口。配置类把网关地址、APPID、商户私钥、支付宝公钥、签名类型等填入 <code>AlipayConfig</code>，通过 <code>DefaultAlipayClient</code> 构造为 Bean：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Configuration</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AlipayConfiguration</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Bean</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> AlipayClient </span><span style="color:#6F42C1;--shiki-dark:#B392F0">alipayClient</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(AlipayProperties </span><span style="color:#E36209;--shiki-dark:#FFAB70">properties</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">throws</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> AlipayApiException {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        AlipayConfig config </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AlipayConfig</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        config.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setServerUrl</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(properties.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">gatewayUrl</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        config.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAppId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(properties.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">appId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        config.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setPrivateKey</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(properties.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">merchantPrivateKey</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        config.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setFormat</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(AlipayConstants.FORMAT_JSON);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        config.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setCharset</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(AlipayConstants.CHARSET_UTF8);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        config.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAlipayPublicKey</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(properties.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">alipayPublicKey</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        config.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setSignType</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(AlipayConstants.SIGN_TYPE_RSA2);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DefaultAlipayClient</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(config);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="43-初始化参数说明">4.3 初始化参数说明</h3>
+<p><code>alipayClient</code> 对象只需要初始化一次，后续调用不同接口都可以复用同一个实例。公钥模式加签时，初始化各参数的含义如下：</p>
+<table>
+<thead>
+<tr>
+<th>配置参数</th>
+<th>说明</th>
+<th>取值 / 示例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>URL</td>
+<td>支付宝网关（固定）</td>
+<td>生产环境 <code>https://openapi.alipay.com/gateway.do</code>；沙箱环境 <code>https://openapi-sandbox.dl.alipaydev.com/gateway.do</code></td>
+</tr>
+<tr>
+<td>APPID</td>
+<td>创建应用后生成的应用唯一标识</td>
+<td>开放平台应用详情页获取</td>
+</tr>
+<tr>
+<td>PRIVATE_KEY</td>
+<td>开发者私钥，由开发者自己生成</td>
+<td>PKCS8 格式 RSA2 私钥，用于请求签名</td>
+</tr>
+<tr>
+<td>FORMAT</td>
+<td>参数返回格式，只支持 JSON</td>
+<td><code>JSON</code></td>
+</tr>
+<tr>
+<td>CHARSET</td>
+<td>编码集，支持 GBK / UTF-8</td>
+<td>本案例统一使用 <code>UTF-8</code></td>
+</tr>
+<tr>
+<td>ALIPAY_PUBLIC_KEY</td>
+<td>支付宝公钥，由支付宝生成</td>
+<td>用于回调通知验签</td>
+</tr>
+<tr>
+<td>SIGN_TYPE</td>
+<td>签名算法类型，目前支持 RSA2</td>
+<td><code>RSA2</code></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>证书模式说明：若接口加签方式采用公钥证书模式，除上述参数外还需配置应用公钥证书、支付宝公钥证书、支付宝根证书的本地路径，并额外引入 <code>bcprov-jdk15on</code>、<code>commons-logging</code>、<code>fastjson</code> 等依赖。本案例采用<strong>公钥模式</strong>加签。</p>
+</blockquote>
+<h2 id="五电脑网站下单">五、电脑网站下单</h2>
+<h3 id="51-支付流程">5.1 支付流程</h3>
+<p>电脑网站支付的整体时序：</p>
+<ol>
+<li>前端携带商品 ID 请求商户后端下单；</li>
+<li>后端按商品创建/复用本地订单；</li>
+<li>组装支付宝下单请求，调用 SDK <code>pageExecute</code>；</li>
+<li>支付宝返回可直接提交的支付表单 HTML；</li>
+<li>前端把表单渲染/提交，用户跳转支付宝收银台付款；</li>
+<li>支付完成后，浏览器按 <code>return_url</code> 跳回商户前端；</li>
+<li>支付宝服务器按 <code>notify_url</code> 异步推送支付结果；</li>
+<li>商户依据异步通知或主动查单确认订单状态，再进行后续发货等操作。</li>
+</ol>
+<h3 id="52-接口分层">5.2 接口分层</h3>
+<ul>
+<li><code>AliPayController</code>：暴露 <code>/api/ali-pay</code> 相关接口；</li>
+<li><code>AliPayService</code>：封装下单、通知处理、关单、查单、退款、账单等业务逻辑。</li>
+</ul>
+<p>Controller 下单入口返回支付表单字符串：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Operation</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">summary</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "统一收单下单，返回支付表单"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">PostMapping</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/trade/page/pay/{productId}"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ApiResponse</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">Map</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">String, Object</span><span style="color:#D73A49;--shiki-dark:#F97583">>></span><span style="color:#6F42C1;--shiki-dark:#B392F0"> tradePagePay</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(@</span><span style="color:#D73A49;--shiki-dark:#F97583">PathVariable</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Long productId) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ApiResponse.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">ok</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Map.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">of</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"formStr"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, aliPayService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">tradeCreate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(productId)));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="53-下单-service-逻辑">5.3 下单 Service 逻辑</h3>
+<p>Service 层处理要点：</p>
+<ol>
+<li><strong>订单防重</strong>：按商品 ID、支付方式查询是否存在未支付订单，存在则复用已有订单；</li>
+<li><strong>组装下单请求</strong>：<code>AlipayTradePagePayRequest</code> 设置异步通知地址 <code>notifyUrl</code> 与同步回跳地址 <code>returnUrl</code>；</li>
+<li><strong>组装业务报文</strong>：<code>out_trade_no</code>（商户订单号）、<code>total_amount</code>（金额，单位<strong>元</strong>）、<code>subject</code>（订单标题）、<code>product_code=FAST_INSTANT_TRADE_PAY</code>；</li>
+<li>调用 <code>alipayClient.pageExecute(request)</code> 发起下单；</li>
+<li>下单成功后返回响应体中的支付表单 HTML；失败则抛出业务异常。</li>
+</ol>
+<p>下单核心代码：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">tradeCreate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Long productId) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    OrderInfo orderInfo </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> orderInfoService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">createOrderByProductId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(productId, PayType.ALIPAY);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    AlipayTradePagePayRequest request </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AlipayTradePagePayRequest</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setNotifyUrl</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(properties.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">notifyUrl</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setReturnUrl</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(properties.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">returnUrl</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Map&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">Object</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> bizContent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> LinkedHashMap&#x3C;>();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    bizContent.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"out_trade_no"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, orderInfo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getOrderNo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    bizContent.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"total_amount"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            BigDecimal.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">valueOf</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(orderInfo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getTotalFee</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">movePointLeft</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    bizContent.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"subject"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, orderInfo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getTitle</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    bizContent.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"product_code"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"FAST_INSTANT_TRADE_PAY"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setBizContent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">toJson</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(bizContent));</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    AlipayTradePagePayResponse response </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> alipayClient.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">pageExecute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(request);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#24292E;--shiki-dark:#E1E4E8">response.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isSuccess</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BizException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"创建支付交易失败"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> response.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getBody</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<blockquote>
+<p>金额注意：支付宝下单报文 <code>total_amount</code> 单位为<strong>元</strong>（<code>BigDecimal</code>），而本地订单落库金额单位为<strong>分</strong>；出参、入参与回调校验都要做好元/分换算，保持口径一致。</p>
+</blockquote>
+<h2 id="六支付异步通知回调">六、支付异步通知（回调）</h2>
+<h3 id="61-内网穿透">6.1 内网穿透</h3>
+<p>本地开发时，支付宝服务器无法直接访问本机服务，需要用内网穿透工具（如 ngrok）把本地端口暴露为公网地址；每次重启穿透工具后，地址变化都要同步修改 <code>notify_url</code> 配置。</p>
+<h3 id="62-通知应答规则">6.2 通知应答规则</h3>
+<ul>
+<li>用户支付完成后，支付宝会把支付结果推送到 <code>notify_url</code>，商户处理后必须返回应答；</li>
+<li>应答不符合规范或超时，支付宝会判定通知失败并按策略重试；</li>
+<li><strong>应答必须返回纯文本 <code>success</code></strong> 才停止重试；处理失败返回 <code>failure</code>。</li>
+</ul>
+<h3 id="63-验签与订单处理">6.3 验签与订单处理</h3>
+<p>回调处理的核心步骤：</p>
+<ol>
+<li><strong>验签</strong>：使用 <code>AlipaySignature.rsaCheckV1</code>，用支付宝公钥、UTF-8、RSA2 校验通知参数签名，验签失败返回 <code>failure</code>；</li>
+<li><strong>订单校验</strong>：按 <code>out_trade_no</code> 查询本地订单，订单不存在则返回 <code>failure</code>；</li>
+<li><strong>金额校验</strong>：把通知中的 <code>total_amount</code> 转回分，与本地订单金额比对，不一致则返回 <code>failure</code>，防止金额篡改；</li>
+<li><strong>主体校验</strong>：核对通知 <code>seller_id</code> 与配置的卖家 PID 一致、<code>app_id</code> 与配置应用一致；</li>
+<li><strong>状态判断</strong>：<code>trade_status</code> 为 <code>TRADE_SUCCESS</code> 才记为支付成功；其他状态（如 <code>WAIT_BUYER_PAY</code>）属于未成功，直接返回 <code>success</code>，无需支付宝重试；</li>
+<li><strong>落库与幂等</strong>：校验通过后调用 <code>completeAliPayment</code> 更新订单为已支付并写入支付记录；若订单已是支付成功状态，视为重复通知直接忽略；</li>
+<li><strong>应答</strong>：处理成功返回 <code>success</code>，否则返回 <code>failure</code>。</li>
+</ol>
+<p>Controller 通知入口：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Operation</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">summary</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "支付通知"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">PostMapping</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/trade/notify"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">tradeNotify</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(@</span><span style="color:#D73A49;--shiki-dark:#F97583">RequestParam</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Map</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">String, String</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> params) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    log.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">info</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"接收到支付宝支付通知 outTradeNo={}"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, params.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">get</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"out_trade_no"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> aliPayService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">handleNotify</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(params) </span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "success"</span><span style="color:#D73A49;--shiki-dark:#F97583"> :</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "failure"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>Service 验签与校验要点：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> handleNotify</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Map</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">String, String</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> params) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#6F42C1;--shiki-dark:#B392F0">verifySignature</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(params)) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    String orderNo </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> params.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">get</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"out_trade_no"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    OrderInfo orderInfo </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> orderInfoService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getOrderByOrderNo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(orderNo);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (orderInfo </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#6F42C1;--shiki-dark:#B392F0">amountMatches</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(orderInfo, params.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">get</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"total_amount"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">))) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#24292E;--shiki-dark:#E1E4E8">Objects.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">equals</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(properties.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sellerId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), params.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">get</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"seller_id"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">))) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#24292E;--shiki-dark:#E1E4E8">Objects.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">equals</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(properties.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">appId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), params.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">get</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"app_id"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">))) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#24292E;--shiki-dark:#E1E4E8">AliPayTradeState.SUCCESS.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getType</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">equals</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(params.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">get</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"trade_status"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">))) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 已验签但交易未成功，无需重试</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    paymentInfoService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">completeAliPayment</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(orderNo, params);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#D73A49;--shiki-dark:#F97583"> boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> verifySignature</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Map</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">String, String</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> params) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> AlipaySignature.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">rsaCheckV1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(params, properties.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">alipayPublicKey</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(),</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            AlipayConstants.CHARSET_UTF8, AlipayConstants.SIGN_TYPE_RSA2);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="64-重复通知与并发控制">6.4 重复通知与并发控制</h3>
+<p>支付宝可能把同一通知多次推送，商户系统必须正确处理重复通知：</p>
+<ul>
+<li><strong>幂等性</strong>：处理前先查订单状态，已是支付成功则直接返回成功，不再重复记账；</li>
+<li><strong>并发控制</strong>：更新订单状态前后需要做并发保护，避免函数重入造成数据错乱；订单状态流转采用条件更新（以原状态为更新条件），天然防止并发覆盖。</li>
+</ul>
+<h2 id="七订单查询取消与超时关单">七、订单查询、取消与超时关单</h2>
+<h3 id="71-主动查单">7.1 主动查单</h3>
+<p>商户后台未收到异步通知时，应主动调用支付宝查单接口同步订单状态。查单使用 <code>AlipayTradeQueryRequest</code>，传入 <code>out_trade_no</code>，响应 <code>trade_status</code> 用于判断：</p>
+<ul>
+<li><code>TRADE_SUCCESS</code>：核实已支付，补记支付信息；</li>
+<li><code>WAIT_BUYER_PAY</code>：仍未支付，调用关单接口关闭本地订单；</li>
+<li>未创建或查询失败：按未支付处理，关闭本地订单。</li>
+</ul>
+<h3 id="72-用户取消订单">7.2 用户取消订单</h3>
+<p>用户主动取消订单时：</p>
+<ol>
+<li>校验本地订单存在且为未支付状态；</li>
+<li>调用支付宝关单接口 <code>AlipayTradeCloseRequest</code>；</li>
+<li>关单成功后，把本地订单状态置为已取消。</li>
+</ol>
+<h3 id="73-定时核对超时未支付订单">7.3 定时核对超时未支付订单</h3>
+<p>使用 Spring Task 定时扫描创建超过指定时长、仍未支付的支付宝订单，逐个调用 <code>checkOrderStatus</code> 主动核实：已支付补记支付信息，未支付则关单并关闭本地订单。定时表达式通过配置项注入：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Scheduled</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">cron</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "${payment.task.order-check-cron}"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> orderConfirm</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    List&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">OrderInfo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> orderInfoList </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            orderInfoService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getNoPayOrderByDuration</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, PayType.ALIPAY);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (OrderInfo orderInfo </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> orderInfoList) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            aliPayService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">checkOrderStatus</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(orderInfo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getOrderNo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (Exception </span><span style="color:#E36209;--shiki-dark:#FFAB70">e</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            log.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">error</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"核对支付宝订单状态失败 orderNo={}"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, orderInfo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getOrderNo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), e);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h2 id="八退款与退款查询">八、退款与退款查询</h2>
+<h3 id="81-申请退款">8.1 申请退款</h3>
+<p>退款流程：</p>
+<ol>
+<li>按订单号查询订单信息，创建本地退款单（订单号、退款单号、原订单金额、退款金额、退款原因）；</li>
+<li>组装 <code>AlipayTradeRefundRequest</code>，业务报文包含 <code>out_trade_no</code>、<code>refund_amount</code>（退款金额，单位元）、<code>refund_reason</code>（退款原因）；</li>
+<li>调用 <code>alipayClient.execute(request)</code> 发起退款；</li>
+<li>根据响应结果更新退款单状态；退款业务建议加事务（<code>@Transactional(rollbackFor = Exception.class)</code>），异常时回滚。</li>
+</ol>
+<h3 id="82-查询退款">8.2 查询退款</h3>
+<p>提供按订单号查询退款状态的接口，使用 <code>AlipayTradeFastpayRefundQueryRequest</code>，报文携带 <code>out_trade_no</code> 与 <code>out_request_no</code>（退款单号，案例中复用订单号），响应成功则返回退款查询报文。</p>
+<h3 id="83-退款结果通知">8.3 退款结果通知</h3>
+<p>与支付通知一致：先验签，再更新对应订单与退款单状态；同样需要保证幂等，必要时加锁。</p>
+<h2 id="九账单下载">九、账单下载</h2>
+<p>支付宝提供交易账单与资金账单两类。调用账单下载地址查询接口 <code>AlipayDataDataserviceBillDownloadurlQueryRequest</code>，传入 <code>bill_type</code>（账单类型）与 <code>bill_date</code>（账单日期），响应中的 <code>billDownloadUrl</code> 即为账单下载地址，再凭该地址下载账单文件。</p>
+<h2 id="十关键要点小结">十、关键要点小结</h2>
+<ul>
+<li><strong>签名职责分清</strong>：商户私钥用于请求签名，支付宝公钥用于回调验签；签名类型统一 RSA2，字符集 UTF-8。</li>
+<li><strong>回调必须幂等</strong>：支付宝可能重复推送通知，处理前先查订单状态，已处理直接返回成功。</li>
+<li><strong>金额双口径校验</strong>：下单与退款报文金额单位为元，本地落库为分；回调必须比对通知金额与本地订单金额一致，防止金额篡改。</li>
+<li><strong>主体信息核对</strong>：回调要校验 <code>seller_id</code>（卖家 PID）与 <code>app_id</code>（应用 ID），避免收到串号通知。</li>
+<li><strong>主动查单兜底</strong>：异步通知可能丢失或超时，定时任务要主动查单核实，完成补单或关单；退款同样需要定时核实退款状态。</li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>支付宝实战：电脑网站下单、异步回调验签、退款与账单全流程</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/alipay-pay/">https://zhanzhenguan.github.io/blog/alipay-pay/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-11-25T00:00:00.000Z">2026-11-25</time> </div> <a class="title" href="/blog/wechat-pay/">微信支付实战：接入准备、Native 下单、回调通知与退款全流程</a> <p>基于 Java 17 + Spring Boot 3 梳理微信支付实战：产品形态与接入资料、支付安全基础、项目骨架、APIv3 下单与回调验签解密、订单超时关单、退款与退款核实、账单下载，以及 V2/V3 版本差异对照。</p> </li><li> <div class="meta"> <time datetime="2026-12-04T00:00:00.000Z">2026-12-04</time> </div> <a class="title" href="/blog/spring-boot-async/">Spring Boot 第三十四部分：@Async 异步方法、线程池配置、异常处理与上下文传播</a> <p>整理 Spring Boot 方法级异步执行：@EnableAsync 启用方式与属性、默认执行器解析顺序、异步方法签名约束（void / Future / CompletableFuture）、指定线程池、同类自调用失效与修复、并行编排与阻塞注意、spring.task.execution 配置项与无界队列 max-size 不生效问题、自定义 ThreadPoolTaskExecutor 参数建议与拒绝策略、优雅停机与虚拟线程、void 与 Future 两类异常处理、TaskDecorator 上下文传播，以及代理失效排查清单与最小落地步骤。</p> </li><li> <div class="meta"> <time datetime="2026-12-04T00:00:00.000Z">2026-12-04</time> </div> <a class="title" href="/blog/spring-boot-excel-export/">Spring Boot 3 导出 Excel：EasyExcel 注解建模、单/多 Sheet 与分页流式下载实战</a> <p>整理 Excel 导出的三种方式：单 Sheet 普通导出、多 Sheet 汇总导出、分页流式导出；覆盖 EasyExcel 版本取舍与 SLF4J 冲突排除、独立导出 VO 与 @ExcelIgnoreUnannotated 白名单、金额 BigDecimal 与状态转中文、稳定排序是分页前提、ExcelWriter 资源释放、中文文件名响应头编码、非法参数 400 映射，以及异步导出、脱敏与限流等上线补充。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/spring-boot-web/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">Spring Boot Web 开发：模板引擎、Web 自动配置、内嵌容器与 HTTPS</div> </a> <a class="next" href="/blog/wechat-pay/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">微信支付实战：接入准备、Native 下单、回调通知与退款全流程</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"支付宝实战：电脑网站下单、异步回调验签、退款与账单全流程","description":"基于 Java 17 + Spring Boot 3 梳理支付宝支付：开放平台接入流程与应用配置、SDK 引入与客户端初始化参数、PagePay 下单返回支付表单、回调验签与金额/卖家校验、关单查单、退款与退款查询、账单下载以及定时核对。","datePublished":"2026-11-25T00:00:00.000Z","dateModified":"2026-11-25T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/alipay-pay/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>
