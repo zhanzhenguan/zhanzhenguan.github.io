@@ -1,0 +1,259 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="梳理 Spring Boot 基于 @EnableScheduling 与 @Scheduled 的进程内定时任务：fixedRate / fixedDelay / initialDelay / cron 四种触发方式差别、时间与时区配置化、调度线程池与异步线程池隔离、任务类与业务 Service 的职责边界、TaskScheduler + CronTrigger 运行期动态创建与取消任务、执行记录接口与轮询断言验证、多实例重复触发与分布式锁 / ShedLock / Quartz / XXL-JOB 选型，以及中文日志乱码、Cron 未调业务、@Async 自调用失效、时区不一致等踩坑与生产化建议。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="Spring Boot 定时任务：@Scheduled 四种触发、配置化时间、动态调度与执行记录验证"><meta property="og:description" content="梳理 Spring Boot 基于 @EnableScheduling 与 @Scheduled 的进程内定时任务：fixedRate / fixedDelay / initialDelay / cron 四种触发方式差别、时间与时区配置化、调度线程池与异步线程池隔离、任务类与业务 Service 的职责边界、TaskScheduler + CronTrigger 运行期动态创建与取消任务、执行记录接口与轮询断言验证、多实例重复触发与分布式锁 / ShedLock / Quartz / XXL-JOB 选型，以及中文日志乱码、Cron 未调业务、@Async 自调用失效、时区不一致等踩坑与生产化建议。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/spring-boot-34-scheduled-task/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>Spring Boot 定时任务：@Scheduled 四种触发、配置化时间、动态调度与执行记录验证</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/spring-boot/">Spring Boot</a>  <span class="sep">/</span> <span class="current">Spring Boot 定时任务：@Scheduled 四种触发、配置化时间、动态调度与执行记录验证</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>Spring Boot 定时任务：@Scheduled 四种触发、配置化时间、动态调度与执行记录验证</h1> <div class="meta"> <time datetime="2026-12-07T00:00:00.000Z">2026年12月7日</time>  <span>· 约 5 分钟</span> <span>· 1730 字</span> <span class="meta-tags"> <a class="tag" href="/tags/spring-boot/">#Spring Boot</a><a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/a1bd9760/">#定时任务</a><a class="tag" href="/tags/scheduled/">#@Scheduled</a><a class="tag" href="/tags/46dc5c2e/">#线程池</a><a class="tag" href="/tags/e778d61a/">#后端</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Spring Boot 学习笔记 </div> <ol> <li><a href="/blog/spring-boot-01-basics/">Spring Boot 基础与核心：概念、配置、Starter 原理与启动流程</a></li><li><a href="/blog/spring-boot-02-web/">Spring Boot Web 开发：模板引擎、Web 自动配置、内嵌容器与 HTTPS</a></li><li><a href="/blog/spring-boot-03-data/">Spring Boot 数据访问：整合 H2 内存库与 Druid 数据源</a></li><li><a href="/blog/spring-boot-04-mybatis/">Spring Boot 数据访问：整合 MyBatis、MyBatis-Plus 与动态数据源</a></li><li><a href="/blog/spring-boot-05-sharding/">Spring Boot 分库分表：ShardingSphere-JDBC 概念、分片策略与接入</a></li><li><a href="/blog/spring-boot-06-mongodb/">Spring Boot 数据访问：整合 MongoDB 文档数据库</a></li><li><a href="/blog/spring-boot-07-redis/">Spring Boot 整合 Redis：Template、缓存抽象、Lua 限流与序列化</a></li><li><a href="/blog/spring-boot-08-redisson/">Spring Boot 整合 Redisson：分布式对象、分布式锁与看门狗</a></li><li><a href="/blog/spring-boot-09-rabbitmq/">Spring Boot 整合 RabbitMQ：生产者消费者、Topic 路由与消息可靠性</a></li><li><a href="/blog/spring-boot-10-rocketmq5/">Spring Boot 3 整合 RocketMQ 5.x：四类消息、幂等消费与事务消息</a></li><li><a href="/blog/spring-boot-11-rocketmq4/">Spring Boot 2.7 整合 RocketMQ 4.x：版本选型、五种发送方式、事务消息与幂等消费</a></li><li><a href="/blog/spring-boot-12-kafka/">Spring Boot 3 整合 Kafka：KRaft 启动、可靠性配置、重试死信队列与消费幂等</a></li><li><a href="/blog/spring-boot-13-security/">Spring Boot 3 整合 Spring Security：RBAC 模型、JWT 无状态认证与方法级权限</a></li><li><a href="/blog/spring-boot-14-shiro/">Spring Boot 3 整合 Shiro 2.x：Jakarta 适配、Realm 认证授权与过滤器链</a></li><li><a href="/blog/spring-boot-15-jwt/">Spring Boot 3 整合 JWT：无状态认证链、401/403 统一响应与 Token 生命周期</a></li><li><a href="/blog/spring-boot-16-sso/">Spring Boot 整合 SSO 单点登录：Keycloak + OIDC 授权码流程与 Resource Server 验签</a></li><li><a href="/blog/spring-boot-17-websocket/">Spring Boot 整合 WebSocket：STOMP 广播/点对点聊天室与连接生命周期</a></li><li><a href="/blog/spring-boot-18-netty/">Spring Boot 3 整合 Netty 4.2：TCP 长度帧协议、SmartLifecycle 启停与心跳检测</a></li><li><a href="/blog/spring-boot-19-mqtt5/">Spring Boot 3 整合 MQTT 5：Spring Integration 共享连接、订阅发布与 Retained/LWT 状态闭环</a></li><li><a href="/blog/spring-boot-20-flowable/">Spring Boot 3 整合 Flowable 7.2：请假审批流程、BPMN 部署、幂等发起与历史轨迹</a></li><li><a href="/blog/spring-boot-21-swagger/">Spring Boot 3 整合 Springdoc OpenAPI 2.10：接口文档、JWT 调试、分组隔离与生产关闭</a></li><li><a href="/blog/spring-boot-22-cors/">Spring Boot 解决跨域问题：@CrossOrigin、WebMvcConfigurer、Security CORS、Filter 与预检/Cookie 全梳理</a></li><li><a href="/blog/spring-boot-23-actuator/">Spring Boot 3 整合 Actuator：健康检查、自定义指标/端点、Prometheus 接入与生产端口隔离</a></li><li><a href="/blog/spring-boot-24-admin/">Spring Boot 3 整合 Spring Boot Admin：Server/Client 注册、健康联动与日志动态调级</a></li><li><a href="/blog/spring-boot-25-prometheus/">Spring Boot 3 整合 Prometheus：Micrometer 指标暴露、抓取入库、PromQL 与 Grafana 面板</a></li><li><a href="/blog/spring-boot-26-minio/">Spring Boot 3 整合 MinIO：私有桶预签名外链、上传下载删除与对象名校验</a></li><li><a href="/blog/spring-boot-27-kkfileview/">Spring Boot 3：MinIO + kkFileView 不写代码实现文件在线预览</a></li><li><a href="/blog/spring-boot-28-excel-import/">Spring Boot 3 导入 Excel：POI 解析、字段校验、三层重复检查与事务批量入库实战</a></li><li><a href="/blog/spring-boot-29-excel-export/">Spring Boot 3 导出 Excel：EasyExcel 注解建模、单/多 Sheet 与分页流式下载实战</a></li><li><a href="/blog/spring-boot-30-xss/">Spring Boot 3：XSS 防护的注解模式与过滤器模式（转义工具、请求体清理与二次转义规避）</a></li><li><a href="/blog/spring-boot-31-transaction/">Spring Boot 3：声明式事务原理、@Transactional 属性、失效场景与多数据源边界</a></li><li><a href="/blog/spring-boot-32-exception-handler/">Spring Boot 3：分层异常处理、全局 Advice、ProblemDetail 与异步/事务/过滤器边界</a></li><li><a href="/blog/spring-boot-33-async/">Spring Boot 3：@Async 异步方法、线程池配置、异常处理与上下文传播</a></li><li class="current">Spring Boot 定时任务：@Scheduled 四种触发、配置化时间、动态调度与执行记录验证（本文）</li><li><a href="/blog/spring-boot-35-project-delivery/">Spring Boot 项目交付实战：从开发、测试到打包部署与发布回滚</a></li> </ol> </div> <p>这篇是 Spring Boot 系列第三十四部分，梳理如何在 Spring Boot 中基于 <code>@EnableScheduling</code> + <code>@Scheduled</code> 实现进程内定时任务，涵盖四种触发方式、配置化时间、线程池隔离、运行期动态调度、异步执行与可验证的执行记录。代码为通用示例，线程池与持久化策略按业务实际场景调整。</p>
+<h2 id="一功能边界">一、功能边界</h2>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>实现方式</th>
+<th>项目落点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>固定频率触发</td>
+<td><code>@Scheduled(fixedRateString=...)</code></td>
+<td><code>fixedRateTask</code></td>
+</tr>
+<tr>
+<td>上次结束后再等待</td>
+<td><code>@Scheduled(fixedDelayString=...)</code></td>
+<td><code>fixedDelayTask</code></td>
+</tr>
+<tr>
+<td>启动后延迟执行一次</td>
+<td><code>@Scheduled(initialDelayString=...)</code></td>
+<td><code>oneTimeTask</code></td>
+</tr>
+<tr>
+<td>按日历时间触发</td>
+<td><code>@Scheduled(cron=..., zone=...)</code></td>
+<td><code>cronReportTask</code></td>
+</tr>
+<tr>
+<td>运行期改时间</td>
+<td><code>TaskScheduler.schedule</code> + <code>CronTrigger</code></td>
+<td><code>DynamicTaskManager</code></td>
+</tr>
+<tr>
+<td>耗时业务不占调度线程</td>
+<td><code>@Async("taskExecutor")</code></td>
+<td><code>LongRunningJobService</code></td>
+</tr>
+</tbody>
+</table>
+<p>所有任务时间都放在 <code>application.yml</code>，不在 Java 代码里写死；项目额外提供 REST 接口查看每个任务的执行次数，避免靠肉眼盯日志。</p>
+<h2 id="二版本基线与依赖">二、版本基线与依赖</h2>
+<p>环境：JDK 17.0.12 + Maven 3.9.3 + Spring Boot 3.5.16。</p>
+<p><code>@Scheduled</code> 能力来自 Spring Framework，不需要为定时任务引入额外 Starter；Web Starter 只是为了提供验证用的 HTTP 接口。</p>
+<h2 id="三开启调度与四种触发方式">三、开启调度与四种触发方式</h2>
+<h3 id="31-开启-enablescheduling">3.1 开启 @EnableScheduling</h3>
+<p>漏掉 <code>@EnableScheduling</code>，或者任务类不在组件扫描范围内，<code>@Scheduled</code> 方法不会被注册。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Configuration</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">EnableScheduling</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SchedulingConfig</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="32-fixedrate-与-fixeddelay">3.2 fixedRate 与 fixedDelay</h3>
+<p>二者差别很关键：</p>
+<ul>
+<li><code>fixedRate</code> 按<strong>计划开始时间</strong>的间隔触发（如 10:00:00、10:00:05、10:00:10）；</li>
+<li><code>fixedDelay</code> 在<strong>上一次执行结束之后</strong>再等待指定时间，间隔包含业务耗时。</li>
+</ul>
+<p>如果业务耗时超过 <code>fixedRate</code> 间隔，任务不会在同一调度线程上无限并发；实际行为受调度线程池影响。需要明确语义时，优先选 <code>fixedDelay</code>。</p>
+<h3 id="33-一次性-initialdelay">3.3 一次性 initialDelay</h3>
+<p>Spring 官方参考文档支持只写 <code>initialDelay</code> 实现一次性延迟任务。注意它只执行一次，应用重启会重新注册并再执行一次，所以幂等仍由业务保证。</p>
+<h3 id="34-cron-与业务时区">3.4 Cron 与业务时区</h3>
+<p>Spring 的 Cron 是 <strong>6 个字段</strong>：<code>秒 分 时 日 月 星期</code>，和 Linux crontab 的 5 字段不同。例如 <code>0 0 2 * * *</code> 表示每天凌晨 2 点。</p>
+<p><code>zone = "Asia/Shanghai"</code> 不能省。开发机、容器和生产服务器的默认时区可能不同，显式指定后行为可预测。</p>
+<blockquote>
+<p>实测踩坑：Cron 任务最初只记录了「已触发」，忘了调用业务 Service，结果 <code>reportCount</code> 永远是 0，测试失败。任务方法必须真正走到业务代码，验证才有意义。</p>
+</blockquote>
+<h2 id="四把时间放到配置里">四、把时间放到配置里</h2>
+<p>Java 侧用 <code>${app.task.xxx}</code> 占位符读取，不同环境只需换配置文件，不必改代码重新打包。</p>
+<p>任务类示例：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Component</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ReportTask</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ReportService reportService;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ReportTask</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ReportService </span><span style="color:#E36209;--shiki-dark:#FFAB70">reportService</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.reportService </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> reportService;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Scheduled</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">fixedRateString</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "${app.task.fixed-rate}"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> fixedRateTask</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        reportService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">refreshCache</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Scheduled</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">fixedDelayString</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "${app.task.fixed-delay}"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> fixedDelayTask</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        reportService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">scanPending</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Scheduled</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">initialDelayString</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "${app.task.one-time-delay}"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> oneTimeTask</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        reportService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">initSnapshot</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Scheduled</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">cron</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "${app.task.report-cron}"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">zone</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "Asia/Shanghai"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> cronReportTask</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        reportService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">generateDailyReport</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>对应的 <code>application.yml</code> 片段：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="yaml"><code><span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">app</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">  task</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">    fixed-rate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">5000</span><span style="color:#6A737D;--shiki-dark:#6A737D">        # fixedRate 固定频率（毫秒）</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">    fixed-delay</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">3000</span><span style="color:#6A737D;--shiki-dark:#6A737D">       # fixedDelay 上次结束后等待时长（毫秒）</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">    one-time-delay</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2000</span><span style="color:#6A737D;--shiki-dark:#6A737D">     # 启动后延迟一次性执行（毫秒）</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">    report-cron</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"0 0 2 * * *"</span><span style="color:#6A737D;--shiki-dark:#6A737D">  # 每天凌晨 2 点</span></span></code></pre>
+<p>需要强调：普通配置文件调整通常需要重新加载配置或重启应用，它<strong>不等于运行中自动监听配置变化</strong>。真正的运行期改时间交给第七节的动态调度。</p>
+<h2 id="五调度线程池与异步线程池">五、调度线程池与异步线程池</h2>
+<p>两组配置互相独立。把一个任务改成 <code>@Async</code>，并不会自动增加调度线程数。项目里另外定义了名为 <code>taskExecutor</code> 的线程池，供耗时业务异步执行：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Bean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"taskExecutor"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ThreadPoolTaskExecutor </span><span style="color:#6F42C1;--shiki-dark:#B392F0">taskExecutor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    ThreadPoolTaskExecutor executor </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ThreadPoolTaskExecutor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    executor.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setCorePoolSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    executor.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setMaxPoolSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    executor.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setQueueCapacity</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">100</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    executor.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setThreadNamePrefix</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"async-job-"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    executor.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">initialize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> executor;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h2 id="六任务类与业务-service-的职责边界">六、任务类与业务 Service 的职责边界</h2>
+<p>任务类只负责「何时触发」，业务逻辑放在 Service。构造器注入让任务类保持轻量，业务可单独测试。需要事务时把 <code>@Transactional</code> 放在 Service 方法上，确保事务边界覆盖真正的数据操作。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Service</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> LongRunningJobService</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Async</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"taskExecutor"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> execute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">jobId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 耗时业务，不占用调度线程</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h2 id="七运行期动态创建与取消任务">七、运行期动态创建与取消任务</h2>
+<p>固定规则的 <code>@Scheduled</code> 在 Bean 初始化时确定，想在运行中改 Cron，要用 <code>TaskScheduler</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Component</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DynamicTaskManager</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> TaskScheduler taskScheduler;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Map&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, ScheduledFuture&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>> futures </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ConcurrentHashMap&#x3C;>();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DynamicTaskManager</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(TaskScheduler </span><span style="color:#E36209;--shiki-dark:#FFAB70">taskScheduler</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.taskScheduler </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> taskScheduler;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> schedule</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">key</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, String </span><span style="color:#E36209;--shiki-dark:#FFAB70">cron</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Runnable </span><span style="color:#E36209;--shiki-dark:#FFAB70">task</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        CronExpression.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">parse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(cron); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 注册前校验，非法表达式在此抛出异常</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        cancel</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(key);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        ScheduledFuture&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> future </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> taskScheduler.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">schedule</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(task, </span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> CronTrigger</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(cron));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        futures.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(key, future);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> cancel</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">key</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        ScheduledFuture&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> future </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> futures.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">remove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(key);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (future </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            future.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">cancel</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>三点必须注意：</p>
+<ol>
+<li><strong>先校验再调度</strong>：<code>CronExpression.parse(cron)</code> 能在注册前拦住非法表达式，接口返回 400。</li>
+<li><strong>修改 Cron 的语义是「取消旧任务 + 注册新任务」</strong>：直接覆盖会导致旧任务继续触发。</li>
+<li><strong><code>ScheduledFuture</code> 只存在内存里</strong>：应用重启后动态任务消失；生产环境要把任务配置持久化，并在启动时恢复。</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["运行期请求修改 Cron"] --> B["CronExpression.parse 校验"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> Q{"表达式合法"}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Q -->|否| R["返回 400"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Q -->|是| C["取消旧 ScheduledFuture"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D["注册新 CronTrigger 任务"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E["ScheduledFuture 存入内存 Map"]</span></span></code></pre>
+<h2 id="八让任务是否执行可验证">八、让「任务是否执行」可验证</h2>
+<p>项目用执行记录对象记录每次触发，接口 <code>GET /api/tasks/log</code> 返回各任务的累计次数和首次执行时间。集成测试把周期缩短到 200ms～1s，轮询这个接口断言次数增长，不用真的等几小时。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Service</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> TaskLogService</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Map&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">TaskStat</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> stats </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ConcurrentHashMap&#x3C;>();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> record</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">taskName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        stats.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">computeIfAbsent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(taskName, k </span><span style="color:#D73A49;--shiki-dark:#F97583">-></span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> TaskStat</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">increment</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Map&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">TaskStat</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#6F42C1;--shiki-dark:#B392F0">snapshot</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> stats;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">RestController</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">RequestMapping</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/api/tasks"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> TaskLogController</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> TaskLogService taskLogService;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> TaskLogController</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(TaskLogService </span><span style="color:#E36209;--shiki-dark:#FFAB70">taskLogService</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.taskLogService </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> taskLogService;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">GetMapping</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/log"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Map&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">TaskStat</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#6F42C1;--shiki-dark:#B392F0">logs</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> taskLogService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">snapshot</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h2 id="九验证手段">九、验证手段</h2>
+<ul>
+<li><strong>启动日志</strong>：线程名前缀清晰区分调度线程和异步业务线程。</li>
+<li><strong>执行记录接口</strong>：一次性任务的计数固定为 1，说明确实只执行一次。</li>
+<li><strong>动态任务</strong>：实测启动后按规则触发，取消后计数不再增长。</li>
+<li><strong>自动化测试</strong>：覆盖四种调度方式的真实触发、动态任务启动 / 取消 / 非法表达式、异步触发；测试中用较短周期轮询记录接口断言次数增长。</li>
+</ul>
+<h2 id="十踩坑记录">十、踩坑记录</h2>
+<h3 id="101-中文日志乱码">10.1 中文日志乱码</h3>
+<p>Windows 下 Surefire 捕获的中文日志出现乱码。解决方式是在 <code>pom.xml</code> 给测试 JVM 加 <code>-Dfile.encoding=UTF-8</code>，同时应用配置 <code>logging.charset.console: UTF-8</code>。</p>
+<h3 id="102-cron-任务没调用业务">10.2 Cron 任务没调用业务</h3>
+<p>任务只写日志、不调用 Service，业务计数永远为 0。写出任务方法后必须确认它真正走到业务代码，并用计数或断言验证。</p>
+<h3 id="103-async-自调用不生效">10.3 @Async 自调用不生效</h3>
+<p><code>@Async</code> 必须通过 Spring 代理调用。把触发器 <code>JobTrigger</code> 和异步业务 <code>LongRunningJobService</code> 拆成两个 Bean，避免同一类内部 <code>this.xxx()</code> 自调用。</p>
+<h3 id="104-时区不一致">10.4 时区不一致</h3>
+<p>开发机和服务器默认时区不同，Cron 触发时间会偏移。任务明确写 <code>zone = "Asia/Shanghai"</code> 后结果可预测。</p>
+<h2 id="十一多实例与生产化建议">十一、多实例与生产化建议</h2>
+<p><code>@Scheduled</code> 是<strong>应用进程内</strong>调度。同一个服务部署 3 个实例，每个实例都会执行同一份任务；容器滚动发布时新旧实例短暂共存，也可能重复触发。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["@Scheduled 进程内调度"] --> B["实例 A 触发任务"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A --> C["实例 B 触发任务"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> D{"是否需要只执行一次"}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D -->|低风险缓存 / 扫描| E["允许重复执行"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D -->|必须单次| F["分布式锁 / ShedLock + 业务幂等键"]</span></span></code></pre>
+<ul>
+<li>任务是缓存刷新、普通扫描等低风险操作：可以先用 <code>@Scheduled</code>。</li>
+<li>需要「只执行一次」：引入 Redis / 数据库分布式锁或 ShedLock，并设计业务幂等键。</li>
+<li>需要持久化、复杂日历规则、集群调度：评估 Quartz。</li>
+<li>任务数量多、要控制台与失败告警：评估 XXL-JOB 等调度平台。</li>
+</ul>
+<p>其他生产要点：任务方法保持简洁，记录开始 / 结束时间与处理数量；异常保留堆栈并提供补偿入口；长耗时任务隔离到独立线程池；避免多个任务同时高负载扫描同一张大表。</p>
+<h2 id="十二核心链路总结">十二、核心链路总结</h2>
+<p>Spring Boot 定时任务的核心链路是：<strong><code>@EnableScheduling</code> 开启能力 → Bean 中的无参方法用 <code>@Scheduled</code> 声明规则 → 配置化时间与时区 → 线程池隔离 → 动态任务用 <code>TaskScheduler</code> → 用执行记录验证结果</strong>。把这条链路跑通，大多数后台周期任务都能稳定落地。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["@EnableScheduling 开启调度能力"] --> B["Bean 内无参方法标注 @Scheduled"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C["时间与时区配置化"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D["调度线程池隔离"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E["动态任务用 TaskScheduler"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> F["执行记录接口验证结果"]</span></span></code></pre>
+<blockquote>
+<p>备注：本篇为个人学习整理，代码片段为通用示例；涉及真实项目的多实例调度、任务持久化与失败补偿设计时，请按实际并发模型与压测结果调整。</p>
+</blockquote> <div class="post-copyright"> <p><strong>本文标题：</strong>Spring Boot 定时任务：@Scheduled 四种触发、配置化时间、动态调度与执行记录验证</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/spring-boot-34-scheduled-task/">https://zhanzhenguan.github.io/blog/spring-boot-34-scheduled-task/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-04T00:00:00.000Z">2026-12-04</time> </div> <a class="title" href="/blog/spring-boot-33-async/">Spring Boot 3：@Async 异步方法、线程池配置、异常处理与上下文传播</a> <p>整理 Spring Boot 方法级异步执行：@EnableAsync 启用方式与属性、默认执行器解析顺序、异步方法签名约束（void / Future / CompletableFuture）、指定线程池、同类自调用失效与修复、并行编排与阻塞注意、spring.task.execution 配置项与无界队列 max-size 不生效问题、自定义 ThreadPoolTaskExecutor 参数建议与拒绝策略、优雅停机与虚拟线程、void 与 Future 两类异常处理、TaskDecorator 上下文传播，以及代理失效排查清单与最小落地步骤。</p> </li><li> <div class="meta"> <time datetime="2026-12-07T00:00:00.000Z">2026-12-07</time> </div> <a class="title" href="/blog/spring-boot-35-project-delivery/">Spring Boot 项目交付实战：从开发、测试到打包部署与发布回滚</a> <p>以一个用户管理服务（新增、按 ID 查询、列表、删除）为例，梳理 Spring Boot 项目从开发到上线的完整交付链路：多环境配置与数据库初始化、分层 CRUD（实体 / DTO / Repository / Service / Controller）、统一响应与全局异常 JSON、三层自动化测试（Service Mockito、@WebMvcTest + @MockitoBean、@SpringBootTest 集成测试）、Maven 可执行 JAR、Linux systemd 与环境变量、Nginx 反向代理、Dockerfile、Actuator 健康检查、发布回滚与排障顺序，以及中文编码、createTime 为 null、测试断言路径等踩坑记录。</p> </li><li> <div class="meta"> <time datetime="2026-12-04T00:00:00.000Z">2026-12-04</time> </div> <a class="title" href="/blog/spring-boot-27-kkfileview/">Spring Boot 3：MinIO + kkFileView 不写代码实现文件在线预览</a> <p>整理基于 MinIO 对象存储与 kkFileView 容器的文件在线预览方案：Docker 分别部署 MinIO 与 kkFileView、创建公共存储桶并上传文件、拼接 MinIO 文件访问地址、在 kkFileView 预览测试页通过 url 参数完成预览，以及预览链接的 base64 编码格式与端口、网络前提。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/ecommerce-coupon-redemption-stacking/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">优惠券领取、核销与叠加互斥计算</div> </a> <a class="next" href="/blog/spider-proxy-pool-design/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">代理 IP 池设计：轮换选择、健康度维护与封禁降级</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Spring Boot 定时任务：@Scheduled 四种触发、配置化时间、动态调度与执行记录验证","description":"梳理 Spring Boot 基于 @EnableScheduling 与 @Scheduled 的进程内定时任务：fixedRate / fixedDelay / initialDelay / cron 四种触发方式差别、时间与时区配置化、调度线程池与异步线程池隔离、任务类与业务 Service 的职责边界、TaskScheduler + CronTrigger 运行期动态创建与取消任务、执行记录接口与轮询断言验证、多实例重复触发与分布式锁 / ShedLock / Quartz / XXL-JOB 选型，以及中文日志乱码、Cron 未调业务、@Async 自调用失效、时区不一致等踩坑与生产化建议。","datePublished":"2026-12-07T00:00:00.000Z","dateModified":"2026-12-07T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/spring-boot-34-scheduled-task/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

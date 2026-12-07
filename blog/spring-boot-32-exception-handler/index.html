@@ -1,0 +1,223 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="整理 Spring Boot 3.x 异常处理：方法内/Controller/全局/容器级四层边界与选型、统一响应结构与 HTTP 状态码和业务码区分、错误码接口与枚举、自定义业务异常、@RestControllerAdvice 处理器匹配优先级、参数校验与类型转换及 404/405 框架异常、RFC 9457 ProblemDetail 与 ResponseEntityExceptionHandler、页面跳转与 REST 分离、/error 兜底与生产堆栈关闭，以及事务回滚、@Async 异步线程、Spring Security 过滤器三个全局处理器管不到的边界。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="Spring Boot 3：分层异常处理、全局 Advice、ProblemDetail 与异步/事务/过滤器边界"><meta property="og:description" content="整理 Spring Boot 3.x 异常处理：方法内/Controller/全局/容器级四层边界与选型、统一响应结构与 HTTP 状态码和业务码区分、错误码接口与枚举、自定义业务异常、@RestControllerAdvice 处理器匹配优先级、参数校验与类型转换及 404/405 框架异常、RFC 9457 ProblemDetail 与 ResponseEntityExceptionHandler、页面跳转与 REST 分离、/error 兜底与生产堆栈关闭，以及事务回滚、@Async 异步线程、Spring Security 过滤器三个全局处理器管不到的边界。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/spring-boot-32-exception-handler/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>Spring Boot 3：分层异常处理、全局 Advice、ProblemDetail 与异步/事务/过滤器边界</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/spring-boot/">Spring Boot</a>  <span class="sep">/</span> <span class="current">Spring Boot 3：分层异常处理、全局 Advice、ProblemDetail 与异步/事务/过滤器边界</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>Spring Boot 3：分层异常处理、全局 Advice、ProblemDetail 与异步/事务/过滤器边界</h1> <div class="meta"> <time datetime="2026-12-04T00:00:00.000Z">2026年12月4日</time>  <span>· 约 8 分钟</span> <span>· 2523 字</span> <span class="meta-tags"> <a class="tag" href="/tags/spring-boot/">#Spring Boot</a><a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/e449cf10/">#异常处理</a><a class="tag" href="/tags/1962a26e/">#全局异常</a><a class="tag" href="/tags/e778d61a/">#后端</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Spring Boot 学习笔记 </div> <ol> <li><a href="/blog/spring-boot-01-basics/">Spring Boot 基础与核心：概念、配置、Starter 原理与启动流程</a></li><li><a href="/blog/spring-boot-02-web/">Spring Boot Web 开发：模板引擎、Web 自动配置、内嵌容器与 HTTPS</a></li><li><a href="/blog/spring-boot-03-data/">Spring Boot 数据访问：整合 H2 内存库与 Druid 数据源</a></li><li><a href="/blog/spring-boot-04-mybatis/">Spring Boot 数据访问：整合 MyBatis、MyBatis-Plus 与动态数据源</a></li><li><a href="/blog/spring-boot-05-sharding/">Spring Boot 分库分表：ShardingSphere-JDBC 概念、分片策略与接入</a></li><li><a href="/blog/spring-boot-06-mongodb/">Spring Boot 数据访问：整合 MongoDB 文档数据库</a></li><li><a href="/blog/spring-boot-07-redis/">Spring Boot 整合 Redis：Template、缓存抽象、Lua 限流与序列化</a></li><li><a href="/blog/spring-boot-08-redisson/">Spring Boot 整合 Redisson：分布式对象、分布式锁与看门狗</a></li><li><a href="/blog/spring-boot-09-rabbitmq/">Spring Boot 整合 RabbitMQ：生产者消费者、Topic 路由与消息可靠性</a></li><li><a href="/blog/spring-boot-10-rocketmq5/">Spring Boot 3 整合 RocketMQ 5.x：四类消息、幂等消费与事务消息</a></li><li><a href="/blog/spring-boot-11-rocketmq4/">Spring Boot 2.7 整合 RocketMQ 4.x：版本选型、五种发送方式、事务消息与幂等消费</a></li><li><a href="/blog/spring-boot-12-kafka/">Spring Boot 3 整合 Kafka：KRaft 启动、可靠性配置、重试死信队列与消费幂等</a></li><li><a href="/blog/spring-boot-13-security/">Spring Boot 3 整合 Spring Security：RBAC 模型、JWT 无状态认证与方法级权限</a></li><li><a href="/blog/spring-boot-14-shiro/">Spring Boot 3 整合 Shiro 2.x：Jakarta 适配、Realm 认证授权与过滤器链</a></li><li><a href="/blog/spring-boot-15-jwt/">Spring Boot 3 整合 JWT：无状态认证链、401/403 统一响应与 Token 生命周期</a></li><li><a href="/blog/spring-boot-16-sso/">Spring Boot 整合 SSO 单点登录：Keycloak + OIDC 授权码流程与 Resource Server 验签</a></li><li><a href="/blog/spring-boot-17-websocket/">Spring Boot 整合 WebSocket：STOMP 广播/点对点聊天室与连接生命周期</a></li><li><a href="/blog/spring-boot-18-netty/">Spring Boot 3 整合 Netty 4.2：TCP 长度帧协议、SmartLifecycle 启停与心跳检测</a></li><li><a href="/blog/spring-boot-19-mqtt5/">Spring Boot 3 整合 MQTT 5：Spring Integration 共享连接、订阅发布与 Retained/LWT 状态闭环</a></li><li><a href="/blog/spring-boot-20-flowable/">Spring Boot 3 整合 Flowable 7.2：请假审批流程、BPMN 部署、幂等发起与历史轨迹</a></li><li><a href="/blog/spring-boot-21-swagger/">Spring Boot 3 整合 Springdoc OpenAPI 2.10：接口文档、JWT 调试、分组隔离与生产关闭</a></li><li><a href="/blog/spring-boot-22-cors/">Spring Boot 解决跨域问题：@CrossOrigin、WebMvcConfigurer、Security CORS、Filter 与预检/Cookie 全梳理</a></li><li><a href="/blog/spring-boot-23-actuator/">Spring Boot 3 整合 Actuator：健康检查、自定义指标/端点、Prometheus 接入与生产端口隔离</a></li><li><a href="/blog/spring-boot-24-admin/">Spring Boot 3 整合 Spring Boot Admin：Server/Client 注册、健康联动与日志动态调级</a></li><li><a href="/blog/spring-boot-25-prometheus/">Spring Boot 3 整合 Prometheus：Micrometer 指标暴露、抓取入库、PromQL 与 Grafana 面板</a></li><li><a href="/blog/spring-boot-26-minio/">Spring Boot 3 整合 MinIO：私有桶预签名外链、上传下载删除与对象名校验</a></li><li><a href="/blog/spring-boot-27-kkfileview/">Spring Boot 3：MinIO + kkFileView 不写代码实现文件在线预览</a></li><li><a href="/blog/spring-boot-28-excel-import/">Spring Boot 3 导入 Excel：POI 解析、字段校验、三层重复检查与事务批量入库实战</a></li><li><a href="/blog/spring-boot-29-excel-export/">Spring Boot 3 导出 Excel：EasyExcel 注解建模、单/多 Sheet 与分页流式下载实战</a></li><li><a href="/blog/spring-boot-30-xss/">Spring Boot 3：XSS 防护的注解模式与过滤器模式（转义工具、请求体清理与二次转义规避）</a></li><li><a href="/blog/spring-boot-31-transaction/">Spring Boot 3：声明式事务原理、@Transactional 属性、失效场景与多数据源边界</a></li><li class="current">Spring Boot 3：分层异常处理、全局 Advice、ProblemDetail 与异步/事务/过滤器边界（本文）</li><li><a href="/blog/spring-boot-33-async/">Spring Boot 3：@Async 异步方法、线程池配置、异常处理与上下文传播</a></li><li><a href="/blog/spring-boot-34-scheduled-task/">Spring Boot 定时任务：@Scheduled 四种触发、配置化时间、动态调度与执行记录验证</a></li><li><a href="/blog/spring-boot-35-project-delivery/">Spring Boot 项目交付实战：从开发、测试到打包部署与发布回滚</a></li> </ol> </div> <p>这篇是 Spring Boot 系列第三十二部分，把异常处理从局部捕获一路补到生产配置。「加个 <code>@ControllerAdvice</code> 就能统一处理异常」只说对了一半：真正上线后，参数校验、类型转换、404、安全过滤器、异步任务和事务回滚都会把异常从你以为的路径上带走。本篇重点讲清每一层该管什么、不该管什么。代码为通用示例，响应协议按项目实际约定调整。</p>
+<h2 id="一先定边界异常要在哪一层处理">一、先定边界：异常要在哪一层处理</h2>
+<h3 id="11-四种处理层次">1.1 四种处理层次</h3>
+<p>异常处理不是只有一个全局类，而是四层各管一段：</p>
+<table>
+<thead>
+<tr>
+<th>层次</th>
+<th>典型手段</th>
+<th>适用场景</th>
+<th>管不到什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>方法内</td>
+<td>try-catch</td>
+<td>能就地恢复，或需要转换语义</td>
+<td>跨方法的统一响应格式</td>
+</tr>
+<tr>
+<td>Controller 内</td>
+<td><code>@ExceptionHandler</code></td>
+<td>只处理当前 Controller 的异常</td>
+<td>其他 Controller</td>
+</tr>
+<tr>
+<td>全局</td>
+<td><code>@RestControllerAdvice</code></td>
+<td>所有 Controller 抛出的异常</td>
+<td>Filter、异步线程、容器级错误</td>
+</tr>
+<tr>
+<td>容器级</td>
+<td><code>/error</code>、<code>ErrorController</code></td>
+<td>前面几层都没接住的错误</td>
+<td>业务语义与错误码</td>
+</tr>
+</tbody>
+</table>
+<p>选型原则：业务异常交给全局处理器，能恢复的就地处理，框架异常交给 Spring 默认机制或 ProblemDetail，容器级错误只做兜底。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    R["请求异常"] --> L1["方法内 try-catch"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    L1 -. 未处理 .-> L2["Controller 级 @ExceptionHandler"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    L2 -. 未处理 .-> L3["全局 @RestControllerAdvice"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    L3 -. 未处理 .-> L4["容器级默认错误处理"]</span></span></code></pre>
+<h3 id="12-统一响应长什么样">1.2 统一响应长什么样</h3>
+<p>REST 接口建议固定三件事：业务码、提示信息、返回数据。HTTP 状态码表达请求级别结果，业务码表达业务语义。</p>
+<p>不要把所有失败都返回 HTTP 200：参数错误用 400，未登录用 401，无权限用 403，资源不存在用 404，服务内部错误用 500。前端才能凭状态码做通用拦截，业务码只用来做细分提示。</p>
+<h2 id="二版本基线与依赖">二、版本基线与依赖</h2>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>本文采用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>JDK</td>
+<td>17+</td>
+</tr>
+<tr>
+<td>Spring Boot</td>
+<td>3.x（Spring Framework 6.x）</td>
+</tr>
+<tr>
+<td>构建工具</td>
+<td>Maven</td>
+</tr>
+<tr>
+<td>Web 模块</td>
+<td><code>spring-boot-starter-web</code></td>
+</tr>
+<tr>
+<td>参数校验</td>
+<td><code>spring-boot-starter-validation</code></td>
+</tr>
+</tbody>
+</table>
+<p>Spring Boot 2.7 也能用下面大部分写法，但 ProblemDetail、<code>ResponseEntityExceptionHandler</code> 的完整能力属于 Spring 6。</p>
+<h2 id="三最小闭环自定义异常--全局响应">三、最小闭环：自定义异常 + 全局响应</h2>
+<h3 id="31-定义错误码接口">3.1 定义错误码接口</h3>
+<p>把错误码和描述抽象成接口，枚举、第三方错误码都能统一接入：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ErrorCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getMessage</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="32-用枚举集中管理错误码">3.2 用枚举集中管理错误码</h3>
+<p>错误码集中在一处，日志、接口文档、前端提示才能对得上。不要在 Controller 里散落 <code>new RuntimeException("xxx")</code>。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> enum</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BizErrorCode</span><span style="color:#D73A49;--shiki-dark:#F97583"> implements</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ErrorCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    EMPLOYEE_NOT_FOUND</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"E1001"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"员工不存在"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">),</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    PARAM_INVALID</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"E1002"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"参数不合法"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String code;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String message;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 构造器、getter 省略</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="33-定义业务异常">3.3 定义业务异常</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BizException</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> RuntimeException</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ErrorCode errorCode;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BizException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ErrorCode </span><span style="color:#E36209;--shiki-dark:#FFAB70">errorCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        super</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(errorCode.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getMessage</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.errorCode </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> errorCode;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> synchronized</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Throwable </span><span style="color:#6F42C1;--shiki-dark:#B392F0">fillInStackTrace</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 可预期的业务异常减少无价值堆栈；系统异常不要这么做</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>重写 <code>fillInStackTrace()</code> 是为了让可预期的业务异常少写一堆无价值堆栈。系统异常不要这么做，否则线上排错会丢掉关键链路。</p>
+<h3 id="34-在-service-中抛出业务异常">3.4 在 Service 中抛出业务异常</h3>
+<p>异常从 Service 抛出，Controller 只负责调用。这样事务拦截器能看到异常，全局处理器也能拿到统一的错误语义。</p>
+<h3 id="35-全局处理器">3.5 全局处理器</h3>
+<p><code>@RestControllerAdvice</code> 等价于 <code>@ControllerAdvice</code> 加 <code>@ResponseBody</code>，返回值会写成 JSON，不会被当成视图名解析：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">RestControllerAdvice</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> GlobalExceptionHandler</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">ExceptionHandler</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(BizException.class)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ApiResult&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Void</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#6F42C1;--shiki-dark:#B392F0">handleBiz</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(BizException </span><span style="color:#E36209;--shiki-dark:#FFAB70">e</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ApiResult.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">fail</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(e.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getErrorCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), e.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getMessage</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>多个 <code>@ExceptionHandler</code> 同时匹配时，Spring 按异常深度排序，子类优先于父类。也就是说 <code>BizException</code> 的处理器会赢过 <code>Exception</code>，不需要自己写 if-else 判断。</p>
+<h2 id="四局部处理什么时候用-exceptionhandler">四、局部处理：什么时候用 <code>@ExceptionHandler</code></h2>
+<p>全局处理器不是万能的。如果某个异常只在一个 Controller 里有特殊语义，就写在 Controller 内部。局部处理器只作用于当前 Controller，优先级高于全局处理器，适合处理「这个接口独有」的异常，不适合处理通用校验错误。</p>
+<p>如果只想给部分 Controller 启用全局处理器，可以用 <code>@RestControllerAdvice(assignableTypes = {...})</code> 限定范围。多个 Advice 共存时，用 <code>@Order(Ordered.HIGHEST_PRECEDENCE)</code> 明确优先级；官方文档强调，高优先级 Advice 中的匹配会优于低优先级 Advice 中的匹配，即使两者的异常深度不同。</p>
+<h2 id="五框架异常校验类型转换与-404">五、框架异常：校验、类型转换与 404</h2>
+<p>业务异常之外，更多请求失败来自 Spring MVC 自己抛出的异常。它们不继承你的 <code>BizException</code>，需要单独处理。</p>
+<h3 id="51-参数校验失败">5.1 参数校验失败</h3>
+<p>对于 <code>@Validated</code> 触发的约束校验，异常类型是 <code>ConstraintViolationException</code>；Spring 6.1 起，方法级参数校验还可能抛 <code>HandlerMethodValidationException</code>。如果项目用了方法级校验，建议也加一个对应处理器，或者统一走后面的 ProblemDetail 方案。</p>
+<h3 id="52-类型转换与请求体解析">5.2 类型转换与请求体解析</h3>
+<p><code>Integer.parseInt("abc123")</code> 抛的是 <code>NumberFormatException</code>，通常出现在业务代码内部，而不是 MVC 参数绑定阶段。把它当成 400 还是 500，要看入口语义：外部输入导致就按 400，内部数据损坏就按 500。</p>
+<h3 id="53-404-与请求方法不匹配">5.3 404 与请求方法不匹配</h3>
+<p>默认情况下，404 会交给 Spring Boot 的 <code>/error</code> 机制，不一定进入你的 <code>@ControllerAdvice</code>。想让 404 也走统一响应，可以在配置中开启抛错，然后在 Advice 中处理 <code>NoHandlerFoundException</code>；Spring Boot 3.x 中静态资源未命中常见的是 <code>NoResourceFoundException</code>，按实际异常类型补充即可。请求方法不匹配对应 <code>HttpRequestMethodNotSupportedException</code>，建议返回 405，而不是笼统的 400。</p>
+<h2 id="六spring-boot-3-的-problemdetail-方案">六、Spring Boot 3 的 ProblemDetail 方案</h2>
+<h3 id="61-一行开启标准错误响应">6.1 一行开启标准错误响应</h3>
+<p>Spring Framework 6 支持 RFC 9457 问题详情，Spring Boot 提供一个开关：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="yaml"><code><span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">spring</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">  mvc</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">    problemdetails</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">      enabled</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span></span></code></pre>
+<p>开启后，内置 MVC 异常会以 <code>application/problem+json</code> 返回，结构里有 <code>type</code>、<code>title</code>、<code>status</code>、<code>detail</code>、<code>instance</code> 等字段。</p>
+<h3 id="62-用-responseentityexceptionhandler-定制内置异常">6.2 用 ResponseEntityExceptionHandler 定制内置异常</h3>
+<p><code>ResponseEntityExceptionHandler</code> 已经覆盖大部分 Spring MVC 内置异常。继承它之后，不需要逐个写 <code>MethodArgumentNotValidException</code>、<code>MissingServletRequestParameterException</code> 的处理器。如果同时开启了 problemdetails，Boot 自动配置的处理器顺序是 0；要接管某个内置异常，自定义 Advice 必须排在它前面。</p>
+<h3 id="63-自定义异常也返回-problemdetail">6.3 自定义异常也返回 ProblemDetail</h3>
+<p>ProblemDetail 的 <code>status</code> 决定 HTTP 状态码，扩展字段放进 <code>properties</code>，Jackson 会展开成顶层 JSON 字段。它适合对外 API；内部系统如果已经有固定响应协议，继续用 ApiResult 也没问题，关键是不要两套格式混用。</p>
+<h2 id="七页面跳转与-rest-响应要分开">七、页面跳转与 REST 响应要分开</h2>
+<p>传统 MVC 页面和 REST 接口的错误处理方式不同，混在一个 Advice 里很容易出问题。返回 ModelAndView 或视图名时不要加 <code>@ResponseBody</code>，否则字符串会被直接写进响应体，页面不会跳转；REST 接口则使用 <code>@RestControllerAdvice</code> 或 <code>ResponseEntity</code>。</p>
+<p>同一个异常既要给页面又要给 JSON 时，可以用 <code>@ExceptionHandler(produces = "application/json")</code> 与 <code>produces = "text/html"</code> 声明两个方法，由请求头 <code>Accept</code> 决定走哪一个。</p>
+<h2 id="八error-机制与生产配置">八、<code>/error</code> 机制与生产配置</h2>
+<h3 id="81-error-什么时候出场">8.1 <code>/error</code> 什么时候出场</h3>
+<p>异常没有被任何 <code>@ExceptionHandler</code> 接住，或者错误发生在 DispatcherServlet 之外时，容器会把请求转发到 <code>/error</code>。Spring Boot 默认提供 <code>BasicErrorController</code> 和 Whitelabel Error Page。需要自定义兜底响应时，可以实现 <code>ErrorController</code>。它是最后一道兜底，不要在这里写业务分支，业务语义应该在到达 <code>/error</code> 之前就处理完。</p>
+<h3 id="82-生产环境安全配置">8.2 生产环境安全配置</h3>
+<p>这些配置决定是否把异常类、堆栈、绑定错误写进响应。生产环境保持关闭，排错时通过日志和链路 ID 定位，不能把堆栈直接暴露给客户端：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="yaml"><code><span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">server</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">  error</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">    include-message</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">never</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">    include-stacktrace</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">never</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">    include-binding-errors</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">never</span></span></code></pre>
+<p>本地开发可以临时打开，但不要随配置发布到线上。</p>
+<h2 id="九三个容易漏掉的边界">九、三个容易漏掉的边界</h2>
+<h3 id="91-事务回滚">9.1 事务回滚</h3>
+<p>全局异常处理器在 Controller 调用链外层运行。如果 Service 里 catch 了异常却没继续抛出，事务拦截器看到的是正常返回，已执行的 SQL 会被提交。要回滚就重新抛出异常，或者在当前事务中显式标记回滚。<code>@Transactional</code> 默认只回滚 <code>RuntimeException</code> 和 Error，受检异常必须配置 <code>rollbackFor = Exception.class</code>，这与全局异常处理是两套独立规则。</p>
+<h3 id="92-异步方法">9.2 异步方法</h3>
+<p><code>@Async</code> 方法运行在另一条线程，MVC 的 <code>@ControllerAdvice</code> 捕获不到它的异常。有返回值的 <code>CompletableFuture</code> 要在调用侧处理 <code>exceptionally</code> 或 <code>whenComplete</code>，不要指望全局处理器兜底。</p>
+<h3 id="93-安全过滤器">9.3 安全过滤器</h3>
+<p>Spring Security 的过滤器链在 DispatcherServlet 之前。认证失败、权限不足不会进入 MVC 的异常处理器。认证入口和拒绝处理器必须自己写响应，否则前端收到的可能是登录页 HTML 或容器默认错误页，和 REST 协议完全不一致。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F["安全过滤器链"] --> A["异步线程边界"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A --> T["事务边界"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    T --> C["Controller / Service"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> H["异常处理链四层兜底"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    H --> R["返回错误响应"]</span></span></code></pre>
+<h2 id="十测试与线上排查清单">十、测试与线上排查清单</h2>
+<h3 id="101-用-mockmvc-验证响应">10.1 用 MockMvc 验证响应</h3>
+<p>至少覆盖四类路径：正常返回、业务异常、参数校验失败、未知异常。只测 happy path 无法证明全局处理器生效。</p>
+<h3 id="102-线上排查顺序">10.2 线上排查顺序</h3>
+<ol>
+<li>看 HTTP 状态码：是 4xx、5xx，还是被统一成了 200；</li>
+<li>看响应体格式：是 ApiResult、ProblemDetail，还是 Whitelabel 页面；</li>
+<li>看异常是否被吞：Service 里是否有 catch 后不抛出的分支；</li>
+<li>看异常发生位置：Controller、Filter、Security、异步线程，还是容器级；</li>
+<li>看日志链路：请求追踪 ID、异常堆栈、事务提交或回滚记录；</li>
+<li>看配置覆盖：<code>server.error.*</code>、<code>spring.mvc.problemdetails.enabled</code> 是否被环境配置改过；</li>
+<li>看多 Advice 顺序：是否有低优先级处理器抢先匹配。</li>
+</ol>
+<p>排查时先确定异常停在哪一层，再决定改哪一层。不要一上来就全局加 <code>catch (Exception e)</code>，那会把真正的问题藏得更深。</p>
+<h2 id="十一最佳实践总结">十一、最佳实践总结</h2>
+<ol>
+<li>业务异常用自定义异常类，错误码集中管理，不在 Controller 里散着写字符串；</li>
+<li>REST 接口用 <code>@RestControllerAdvice</code>，页面跳转用 <code>@ControllerAdvice</code> 加视图返回；</li>
+<li>HTTP 状态码表达请求结果，业务码表达业务语义，两者不要互相替代；</li>
+<li>框架异常优先交给 <code>ResponseEntityExceptionHandler</code> 或 ProblemDetail，避免重复造轮子；</li>
+<li>生产环境关闭 message、stacktrace、binding-errors 的外泄；</li>
+<li>事务、异步、安全过滤器各有自己的异常边界，全局处理器管不到全部；</li>
+<li>异常处理器写完后必须用 MockMvc 覆盖成功与失败路径，不能只看代码存在；</li>
+<li>日志里保留堆栈和链路 ID，响应体里只给客户端能理解的信息。</li>
+</ol>
+<p>一句话记忆：异常处理的目标不是把所有错误都变成 200，而是让每一层错误都落在正确的状态码、正确的响应格式和正确的日志位置。</p>
+<blockquote>
+<p>备注：本篇为个人学习整理，代码片段为通用示例；涉及真实项目响应协议与安全策略时请按实际要求调整。</p>
+</blockquote> <div class="post-copyright"> <p><strong>本文标题：</strong>Spring Boot 3：分层异常处理、全局 Advice、ProblemDetail 与异步/事务/过滤器边界</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/spring-boot-32-exception-handler/">https://zhanzhenguan.github.io/blog/spring-boot-32-exception-handler/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-07T00:00:00.000Z">2026-12-07</time> </div> <a class="title" href="/blog/spring-boot-35-project-delivery/">Spring Boot 项目交付实战：从开发、测试到打包部署与发布回滚</a> <p>以一个用户管理服务（新增、按 ID 查询、列表、删除）为例，梳理 Spring Boot 项目从开发到上线的完整交付链路：多环境配置与数据库初始化、分层 CRUD（实体 / DTO / Repository / Service / Controller）、统一响应与全局异常 JSON、三层自动化测试（Service Mockito、@WebMvcTest + @MockitoBean、@SpringBootTest 集成测试）、Maven 可执行 JAR、Linux systemd 与环境变量、Nginx 反向代理、Dockerfile、Actuator 健康检查、发布回滚与排障顺序，以及中文编码、createTime 为 null、测试断言路径等踩坑记录。</p> </li><li> <div class="meta"> <time datetime="2026-12-07T00:00:00.000Z">2026-12-07</time> </div> <a class="title" href="/blog/spring-boot-34-scheduled-task/">Spring Boot 定时任务：@Scheduled 四种触发、配置化时间、动态调度与执行记录验证</a> <p>梳理 Spring Boot 基于 @EnableScheduling 与 @Scheduled 的进程内定时任务：fixedRate / fixedDelay / initialDelay / cron 四种触发方式差别、时间与时区配置化、调度线程池与异步线程池隔离、任务类与业务 Service 的职责边界、TaskScheduler + CronTrigger 运行期动态创建与取消任务、执行记录接口与轮询断言验证、多实例重复触发与分布式锁 / ShedLock / Quartz / XXL-JOB 选型，以及中文日志乱码、Cron 未调业务、@Async 自调用失效、时区不一致等踩坑与生产化建议。</p> </li><li> <div class="meta"> <time datetime="2026-12-04T00:00:00.000Z">2026-12-04</time> </div> <a class="title" href="/blog/spring-boot-27-kkfileview/">Spring Boot 3：MinIO + kkFileView 不写代码实现文件在线预览</a> <p>整理基于 MinIO 对象存储与 kkFileView 容器的文件在线预览方案：Docker 分别部署 MinIO 与 kkFileView、创建公共存储桶并上传文件、拼接 MinIO 文件访问地址、在 kkFileView 预览测试页通过 url 参数完成预览，以及预览链接的 base64 编码格式与端口、网络前提。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/spring-boot-31-transaction/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">Spring Boot 3：声明式事务原理、@Transactional 属性、失效场景与多数据源边界</div> </a> <a class="next" href="/blog/spring-boot-33-async/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">Spring Boot 3：@Async 异步方法、线程池配置、异常处理与上下文传播</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Spring Boot 3：分层异常处理、全局 Advice、ProblemDetail 与异步/事务/过滤器边界","description":"整理 Spring Boot 3.x 异常处理：方法内/Controller/全局/容器级四层边界与选型、统一响应结构与 HTTP 状态码和业务码区分、错误码接口与枚举、自定义业务异常、@RestControllerAdvice 处理器匹配优先级、参数校验与类型转换及 404/405 框架异常、RFC 9457 ProblemDetail 与 ResponseEntityExceptionHandler、页面跳转与 REST 分离、/error 兜底与生产堆栈关闭，以及事务回滚、@Async 异步线程、Spring Security 过滤器三个全局处理器管不到的边界。","datePublished":"2026-12-04T00:00:00.000Z","dateModified":"2026-12-04T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/spring-boot-32-exception-handler/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>
