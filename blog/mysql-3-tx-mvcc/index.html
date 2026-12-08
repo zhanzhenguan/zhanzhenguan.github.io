@@ -55,7 +55,6 @@ zane
 </tbody>
 </table>
 <p>一个帮助理解的类比：事务像 Git 的 commit——没提交前修改都在暂存区，随时可撤销；<code>COMMIT</code> 相当于 push，提交后永久保存；<code>ROLLBACK</code> 相当于 <code>git reset --hard</code>，回到修改前状态。</p>
-<p><img src="/blog/mysql-3-tx-mvcc/mysql-3-tx-mvcc-01.png" alt="事务 ACID"></p>
 <h2 id="二隔离级别解决并发的度">二、隔离级别：解决并发的”度”</h2>
 <h3 id="21-三种并发问题">2.1 三种并发问题</h3>
 <p>假设有两个事务 T1、T2 同时运行，可能出现三类问题：</p>
@@ -173,7 +172,6 @@ zane
 <span class="line"><span>  ↑间隙锁   ↑间隙锁      ↑记录锁</span></span>
 <span class="line"><span>效果：既不能修改 id=10 的行，也不能在 5~15 之间插入新行</span></span></code></pre>
 <p>为什么需要间隙锁？如果没有它，虽然锁住了 id=10 这行，但别的事务可能在查询范围内插入一条 id=11 的记录，让结果集在不知情下被改变——这就是幻读。间隙锁像在每个行之间拉了一条”警戒线”。</p>
-<p><img src="/blog/mysql-3-tx-mvcc/mysql-3-tx-mvcc-02.png" alt="行锁区间"></p>
 <h3 id="34-死锁并发编程的经典陷阱">3.4 死锁：并发编程的经典陷阱</h3>
 <pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 事务 A</span></span>
 <span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">BEGIN</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
@@ -260,7 +258,11 @@ zane
 <span class="line"><span>REPEATABLE READ（可重复读）：</span></span>
 <span class="line"><span>  事务中第一次 SELECT → 生成 ReadView，之后复用</span></span>
 <span class="line"><span>  → 看不到别的事务新提交的数据 → 保证"可重复读"</span></span></code></pre>
-<p><img src="/blog/mysql-3-tx-mvcc/mysql-3-tx-mvcc-03.png" alt="MVCC 版本链与快照视图"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C["当前行 name='王五' trx=300&#x3C;br/>DB_TRX_ID / DB_ROLL_PTR"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    U1["undo log v1 name='李四' trx=200"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    U2["undo log v2 name='张三' trx=100"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C -->|"DB_ROLL_PTR"| U1 -->|"DB_ROLL_PTR"| U2</span></span></code></pre>
 <p>理解了 MVCC 再回看三种并发问题会豁然开朗：脏读、不可重复读、幻读，本质上都是”事务在什么时候、看到了什么版本的数据”的问题。</p>
 <h2 id="五小结">五、小结</h2>
 <p>学完本篇，应能回答：ACID 四个特性分别由什么机制保证；脏读、不可重复读、幻读的区别；四种隔离级别各解决什么问题；S/X 锁兼容矩阵；临键锁如何防幻读、间隙锁锁住什么；死锁成因与避免方式；ReadView 如何判断可见性；RC 与 RR 的本质区别。</p>

@@ -1,0 +1,150 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="梳理大数据量精确去重考点总结：先算 HashSet（对象约 60 字节/个、240GB）与 long 数组（32GB）为何装不下；BitMap 用值本身当下标、2^32 位约 512MB、内存看值域不看元素个数的 Java long[] 实现与 bitCount 计数；key 非整数时位图失灵、哈希冲突导致误判等于误删；布隆过滤器多哈希位点亮、只误报不漏报的性质，按 m=-n·ln(p)/(ln2)^2 公式算账（p=0.1% 约 6.7GB，是位图 13 倍），误判率放宽到 10% 仍需 2.2GB；位图与布隆的适用界限、互补不替代，以及字符串场景的分治思路。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="40 亿号码 1GB 内存去重：BitMap 为什么是答案，布隆过滤器为何不适用"><meta property="og:description" content="梳理大数据量精确去重考点总结：先算 HashSet（对象约 60 字节/个、240GB）与 long 数组（32GB）为何装不下；BitMap 用值本身当下标、2^32 位约 512MB、内存看值域不看元素个数的 Java long[] 实现与 bitCount 计数；key 非整数时位图失灵、哈希冲突导致误判等于误删；布隆过滤器多哈希位点亮、只误报不漏报的性质，按 m=-n·ln(p)/(ln2)^2 公式算账（p=0.1% 约 6.7GB，是位图 13 倍），误判率放宽到 10% 仍需 2.2GB；位图与布隆的适用界限、互补不替代，以及字符串场景的分治思路。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/summary-02-bloom-filter-dedup/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>40 亿号码 1GB 内存去重：BitMap 为什么是答案，布隆过滤器为何不适用</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/java/">Java 总结</a>  <span class="sep">/</span> <span class="current">40 亿号码 1GB 内存去重：BitMap 为什么是答案，布隆过滤器为何不适用</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>40 亿号码 1GB 内存去重：BitMap 为什么是答案，布隆过滤器为何不适用</h1> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026年11月30日</time>  <span>· 约 5 分钟</span> <span>· 1774 字</span> <span class="meta-tags"> <a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/25f9c7fa/">#总结</a><a class="tag" href="/tags/046a899e/">#算法</a><a class="tag" href="/tags/a549fa90/">#位图</a><a class="tag" href="/tags/01a56a50/">#布隆过滤器</a> </span> </div> </header>   <p>这篇梳理一道数据清洗类经典题：40 亿条 QQ 号记录、大量重复，要求一个不丢、一个不重，内存卡死 1GB，怎么去重。题目真正的题意是「40 亿个 32 位无符号整数如何精确去重」。代码为通用示例。</p>
+<h2 id="一先算内存账hashset-为什么装不下">一、先算内存账：HashSet 为什么装不下</h2>
+<p>最直观的思路是「见过的记下来，来一条查一次」，Java 开发者最先想到 <code>HashSet</code>。但成本不低：Java 里一个 QQ 号不是一个数字，而是要包成 <code>Long</code> 对象、挂进哈希表节点，再摊数组槽位，一个号约占 60 字节，40 亿条就是 <strong>240GB</strong>。</p>
+<p>即便换成基本类型 <code>long</code>，一个号 8 字节，40 亿 × 8B = <strong>32GB</strong>，照样装不下；何况单个 Java 数组最多放约 21 亿个 <code>long</code>，40 亿得分两个数组，排序还得靠外部存储。</p>
+<p>240GB、32GB，内存只有 1GB，差了一到两个数量级——不是跑得慢，是压根装不下。</p>
+<h2 id="二bitmap只存勾不存值">二、BitMap：只存「勾」，不存值</h2>
+<p>去重从头到尾只关心一个问题：这个号之前出现过没有。至于长什么样、从哪个渠道来、重复几次，一概不需要。类比统计 40 亿人大会到场人数，不用收每个人照片存档，只要门口挂一张巨大签到表，来一个人在名字上打个勾——记那个「勾」，而不是记名单。</p>
+<p>QQ 号恰好有这个便利：<strong>值本身就能当座位号</strong>。QQ 号是 32 位无符号整数，范围 0 ~ 2³²-1。开一张长度 2³² 的签到表，每个座位只占 1 比特，第 i 位是 1 就表示 i 号来过。这种结构就是<strong>位图（BitMap）</strong>。查一个号在不在，直接走到第 qq 个座位看一眼：没有哈希、没有冲突、不会误判。</p>
+<p>流程只剩一句话：看第 <code>qq</code> 位，是 0 → 第一次见，保留并置 1；是 1 → 来过了，丢掉。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>2³² bit = 4,294,967,296 bit ÷ 8 = 536,870,912 B ≈ 512 MB</span></span></code></pre>
+<p>512MB，1GB 塞得下。位图最值钱的一点：<strong>表大小和输入有多少条无关，只取决于值域有多大</strong>。40 亿条绝大多数重复也好、两两不同也好，都是 512MB——内存开销看值域，不看元素个数。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> QQBitmap</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 2^32 / 64 = 2^26 = 67,108,864 个 long，合 512MB</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#D73A49;--shiki-dark:#F97583"> long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] bits </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#D73A49;--shiki-dark:#F97583"> long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#D73A49;--shiki-dark:#F97583"> &#x3C;&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 26</span><span style="color:#24292E;--shiki-dark:#E1E4E8">];</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 返回 true：首次出现，保留；返回 false：重复，丢弃</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> markAndCheck</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#E36209;--shiki-dark:#FFAB70"> qq</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> word </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) (qq </span><span style="color:#D73A49;--shiki-dark:#F97583">>>></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 6</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mask </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1L</span><span style="color:#D73A49;--shiki-dark:#F97583"> &#x3C;&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) (qq </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x26;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 63</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((bits[word] </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x26;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mask) </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 这一位已经亮了</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        bits[word] </span><span style="color:#D73A49;--shiki-dark:#F97583">|=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mask; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 第一次见，点亮</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 去重后还剩多少个号：数一下亮了多少位</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> long</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> distinctCount</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> sum </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> word </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> bits) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            sum </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Long.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">bitCount</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(word);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> sum;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><strong>去重的后半截</strong>：这里只解决了判重，留下来的唯一号码本身要落地。大部分不重复时输出仍是几十 GB 量级，只能边判边流式吐给下游，别攒在内存里。若题目只问「去重后还剩多少个号」，<code>Long.bitCount</code> 逐段求和即可答完。</p>
+<h2 id="三key-不是整数时位图当场失灵">三、key 不是整数时，位图当场失灵</h2>
+<p>如果判重对象是爬虫 URL、UUID 这类字符串，没有天然的 0~N 可以当座位号。当然可以先哈希成整数，但马上遇到第二个问题：32 位哈希空间只有 2³² 个座位，而字符串取值无限，不同的串必然挤到同一个座位上。位图只会说「这个座位有人」，没法分辨是它自己坐的还是别人挤在一起——误判就来了。</p>
+<p><strong>在去重场景里误判等于误删</strong>：位图一旦判定某个串「来过」，就当重复丢掉，可它可能是第一次来、只是被挤了座位；这种误删是静默的、事后查不出来的。</p>
+<h2 id="四布隆过滤器本题不仅更贵而且用不了">四、布隆过滤器：本题不仅更贵，而且用不了</h2>
+<p>布隆过滤器给每个元素配 k 个哈希函数，把这 k 个位置全部点亮；查询时只要有一个位置是 0，就说明「一定没来过」。</p>
+<p><strong>关键性质</strong>：布隆只会误报「来过」，绝不会漏报「来过」。它说「没来过」是 100% 准确；说「来过」只代表「可能来过」，永远给不出「确定来过」的结论。</p>
+<p>缓存穿透防护场景里这无所谓：多说一句「可能来过」，代价无非白查一次数据库。可放到去重里要做二选一——留还是丢，布隆没法告诉你这个号「确定重复」。</p>
+<h3 id="41-内存算账">4.1 内存算账</h3>
+<p>布隆内存由公式定：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>m = -n · ln(p) / (ln 2)²</span></span>
+<span class="line"><span>n：预计元素个数；p：可接受误判率；m：需要比特数</span></span></code></pre>
+<p>代入 n = 40 亿、p = 0.001：<code>ln(0.001) ≈ -6.9078</code>，<code>(ln 2)² ≈ 0.4805</code>，每元素约 14.38 bit，总计 40 亿 × 14.38 bit ≈ 575 亿 bit ≈ <strong>6.7GB</strong>。位图只要 512MB，布隆足足是位图的 13 倍。</p>
+<p>原因：位图是一张固定大小的表，布隆是按人头发格子。本题「来的人」几乎和「座位数」一样多，每人再分走十几个格子，按人头算自然比整张表还贵。</p>
+<table>
+<thead>
+<tr>
+<th>误判率 p</th>
+<th>每元素所需 bit</th>
+<th>40 亿元素总内存</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.1%</td>
+<td>14.38</td>
+<td>6.7 GB</td>
+</tr>
+<tr>
+<td>1%</td>
+<td>9.59</td>
+<td>4.5 GB</td>
+</tr>
+<tr>
+<td>10%</td>
+<td>4.79</td>
+<td>2.2 GB</td>
+</tr>
+<tr>
+<td>位图（精确）</td>
+<td>全集 2³² 位</td>
+<td><strong>0.5 GB</strong></td>
+</tr>
+</tbody>
+</table>
+<p>哪怕误判率放宽到离谱的 10%，布隆仍要 2.2GB，是位图的 4.5 倍。结论：花 4.5 倍内存买一个更差的答案，而这个答案还会删数据。</p>
+<h3 id="42-布隆的适用边界">4.2 布隆的适用边界</h3>
+<p>布隆从来不是「更省内存的位图」，而是「位图没法用时退而求其次的替代品」，用武之地在没有座位号可用的空间。QQ 号本身是稠密整数空间，对它做哈希纯属画蛇添足。公道地说，布隆并非没用，只是只在「丢一点也不心疼」的场合划算——爬虫 URL 去重就是主场，漏掉几十个新链接对全网抓取毫无影响；而 QQ 号去重要求「一个不丢」，布隆给不出这个保证，就不是本题答案。</p>
+<h2 id="五选结构的界限">五、选结构的界限</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>位图（BitMap）</th>
+<th>布隆过滤器</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>适合的 key</td>
+<td>可枚举的整数（有天然下标）</td>
+<td>字符串、UUID、无界集合</td>
+</tr>
+<tr>
+<td>内存由什么决定</td>
+<td>全集大小（值域）</td>
+<td>元素个数 n × 每元素 bit</td>
+</tr>
+<tr>
+<td>本题内存</td>
+<td><strong>512MB</strong></td>
+<td>6.7GB（p=0.1%）</td>
+</tr>
+<tr>
+<td>准确性</td>
+<td>精确</td>
+<td>有误报、无漏报（说「没来过」100% 准确）</td>
+</tr>
+<tr>
+<td>去重时能否用</td>
+<td>能，一个不丢</td>
+<td>会误删少量真数据；要求「不丢」时不能用</td>
+</tr>
+<tr>
+<td>代价</td>
+<td>全集必须可枚举且不能太大</td>
+<td>误判率 + 不可删除</td>
+</tr>
+</tbody>
+</table>
+<p>一句话记法：<strong>位图赢在「值就是座位号」，布隆赢在「没有座位号也能用」。两者互补、不互相替代；而「精确去重」这个需求，正好落在布隆够不着的那一侧。</strong></p>
+<h2 id="六小结">六、小结</h2>
+<ol>
+<li><strong>整数值域优先位图</strong>：值即下标，比特签到表内存看值域不看个数，32 位整数全集 512MB，精确无冲突；</li>
+<li><strong>布隆有本质误报</strong>：只误报不漏报，去重二选一场景会把首次出现的误判成重复，静默误删；且按人头算内存，本题 6.7GB 远超 1GB 上限；</li>
+<li><strong>先看 key 长相再选结构</strong>：可枚举整数用位图；无界字符串用布隆接受少量损耗，或分治 + 精确结构；要求一个不丢时，布隆不是答案。</li>
+</ol>
+<blockquote>
+<p>备注：本篇为个人学习整理，内容基于公开学习资料归纳；QQ 号实际位数逼近 32 位无符号上限，若按字符串处理则位图方案不适用，需另选分治或外部排序结构。</p>
+</blockquote> <div class="post-copyright"> <p><strong>本文标题：</strong>40 亿号码 1GB 内存去重：BitMap 为什么是答案，布隆过滤器为何不适用</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/summary-02-bloom-filter-dedup/">https://zhanzhenguan.github.io/blog/summary-02-bloom-filter-dedup/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-12-median-1b/">10 亿整数、2GB 内存找中位数：外部排序、分桶统计、位图与值域二分</a> <p>海量数据经典题：给定存于磁盘的 10 亿个整数、可用内存 2GB，求中位数。先厘清「找中位数等价于求第 k 小」，不必全量排序；再对比五种解法的时间空间取舍——外部排序（多路归并到第 k 个提前终止）、分桶统计（两遍扫描 O(n)）、位图法（512MB 压到 1/8，怕重复）、值域二分（不怕倾斜、额外空间 O(1)）、双堆法（流式只读一遍、空间 O(n)），并给出选型对照表。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-03-cas-aba/">CAS 原理与 ABA 问题：CPU 原子指令、自旋实现与版本号解决方案</a> <p>梳理 CAS 高频考点总结：悲观锁与乐观锁思路对比、Compare And Swap 三参数与原子语义、AtomicInteger 的 do-while 自旋、x86 下 lock cmpxchg 指令与 lock 前缀缓存锁定/MESI 协议、CAS 为何比 synchronized 轻量，以及 CAS 在原子类/AQS/ConcurrentHashMap/无锁队列中的应用；重点讲清 ABA 问题的成因、分场景危害、链表节点丢失风险，并用 AtomicStampedReference 版本号、AtomicMarkableReference 布尔标记、自定义版本号三种方案对比解决。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-04-concurrenthashmap-resize/">ConcurrentHashMap 扩容协同迁移：sizeCtl、ForwardingNode、分片认领与读写并发</a> <p>字节一面并发源码题：JDK 8 ConcurrentHashMap 扩容时多线程如何协同迁移，迁移过程中读写会发生什么。从哈希表扩容原理（容量翻倍、节点留原位 i 或挪到 i+n）讲起；对比 JDK 7 Segment 分段锁与 JDK 8 桶头 synchronized + CAS；拆解 sizeCtl 的状态编码与发起/加入流程；梳理 transfer() 的 stride 分片认领（transferIndex 发号器）、逐桶四种状态、按 hash&amp;n 拆低位/高位链、lastRun 复用；说明 get 无锁遇 ForwardingNode 转发新表、写线程 helpTransfer 协助、为何不搬丢搬重，以及弱一致语义、最后一人复核换表收尾和高频追问。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/spring-boot-33-async/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">Spring Boot 3：@Async 异步方法、线程池配置、异常处理与上下文传播</div> </a> <a class="next" href="/blog/summary-03-cas-aba/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">CAS 原理与 ABA 问题：CPU 原子指令、自旋实现与版本号解决方案</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"40 亿号码 1GB 内存去重：BitMap 为什么是答案，布隆过滤器为何不适用","description":"梳理大数据量精确去重考点总结：先算 HashSet（对象约 60 字节/个、240GB）与 long 数组（32GB）为何装不下；BitMap 用值本身当下标、2^32 位约 512MB、内存看值域不看元素个数的 Java long[] 实现与 bitCount 计数；key 非整数时位图失灵、哈希冲突导致误判等于误删；布隆过滤器多哈希位点亮、只误报不漏报的性质，按 m=-n·ln(p)/(ln2)^2 公式算账（p=0.1% 约 6.7GB，是位图 13 倍），误判率放宽到 10% 仍需 2.2GB；位图与布隆的适用界限、互补不替代，以及字符串场景的分治思路。","datePublished":"2026-11-30T00:00:00.000Z","dateModified":"2026-11-30T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/summary-02-bloom-filter-dedup/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

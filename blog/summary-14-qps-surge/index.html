@@ -1,0 +1,474 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="梳理高并发应急系统设计题：先追问流量形状（脉冲/持续、单点/全站、真实/攻击）并按监控指标定位瓶颈；扩容为何是最后一步（分钟级追不上秒级、冷启动反压下游）；四层链路——限流降级（粒度、令牌桶 SmoothBursty/WarmingUp、Redis+Lua 集群固定/滑动窗口、排队/兜底/拒绝三类降级、Sentinel blockHandler、阈值靠压测）、多级缓存（Caffeine+Redis、穿透/击穿/雪崩、热 key 本地缓存与打散）、MQ 削峰（Redis 预扣+异步落库、摊平非提速、积压三招、幂等）、存储兜底（连接池参数、条件 UPDATE、库存分桶三代价、读写分离与慢 SQL 熔断），以及 HPA 预热渐进放量、客户端重试放大、功能取舍等追问。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="QPS 暴涨 10 倍的四层保命链路：限流降级、多级缓存、MQ 削峰与存储兜底"><meta property="og:description" content="梳理高并发应急系统设计题：先追问流量形状（脉冲/持续、单点/全站、真实/攻击）并按监控指标定位瓶颈；扩容为何是最后一步（分钟级追不上秒级、冷启动反压下游）；四层链路——限流降级（粒度、令牌桶 SmoothBursty/WarmingUp、Redis+Lua 集群固定/滑动窗口、排队/兜底/拒绝三类降级、Sentinel blockHandler、阈值靠压测）、多级缓存（Caffeine+Redis、穿透/击穿/雪崩、热 key 本地缓存与打散）、MQ 削峰（Redis 预扣+异步落库、摊平非提速、积压三招、幂等）、存储兜底（连接池参数、条件 UPDATE、库存分桶三代价、读写分离与慢 SQL 熔断），以及 HPA 预热渐进放量、客户端重试放大、功能取舍等追问。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/summary-14-qps-surge/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>QPS 暴涨 10 倍的四层保命链路：限流降级、多级缓存、MQ 削峰与存储兜底</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/java/">Java 总结</a>  <span class="sep">/</span> <span class="current">QPS 暴涨 10 倍的四层保命链路：限流降级、多级缓存、MQ 削峰与存储兜底</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>QPS 暴涨 10 倍的四层保命链路：限流降级、多级缓存、MQ 削峰与存储兜底</h1> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026年11月30日</time>  <span>· 约 12 分钟</span> <span>· 3947 字</span> <span class="meta-tags"> <a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/25f9c7fa/">#总结</a><a class="tag" href="/tags/ebe7e5b0/">#系统设计</a><a class="tag" href="/tags/2353e633/">#高并发</a><a class="tag" href="/tags/5c371147/">#限流</a> </span> </div> </header>   <p>这篇梳理一道高并发应急题：QPS 突然暴涨 10 倍该先做什么、后做什么、什么必须当场丢掉。拉开差距的不是罗列技术名词，而是流量砸到脸上的前 30 秒里动作的优先级。代码与配置为通用示例。</p>
+<h2 id="一先把10-倍问清楚">一、先把「10 倍」问清楚</h2>
+<p>「QPS 涨 10 倍」本身信息量很低，先追问三件事：</p>
+<table>
+<thead>
+<tr>
+<th>要问清的点</th>
+<th>两种典型情况</th>
+<th>应对侧重</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>脉冲还是持续</td>
+<td>秒杀开闸几秒尖峰 vs 业务自然增长</td>
+<td>脉冲靠限流+削峰，持续靠扩容+架构升级</td>
+</tr>
+<tr>
+<td>一个接口还是全站</td>
+<td>某热门详情页被打爆 vs 整体上浮</td>
+<td>单点热接口靠本地缓存+热 key 打散</td>
+</tr>
+<tr>
+<td>真实用户还是攻击</td>
+<td>大促正常流量 vs 刷接口、爬虫、CC 攻击</td>
+<td>后者靠风控拦截，前者才谈得上「扛」</td>
+</tr>
+</tbody>
+</table>
+<p>判断依据来自监控面板：QPS 曲线、接口 RT、错误率、线程池队列长度、DB 连接数、GC 频率。六个指标一摆，瓶颈在应用层还是存储层基本就有答案。</p>
+<blockquote>
+<p>反常识判断：应急第一动作<strong>绝对不是扩容</strong>，扩容是链路最后一步。扩容是分钟级动作，流量是秒级到达；K8s 检测异常、调度、拉镜像、容器启动、JVM 类加载与 JIT 预热，最快也要一两分钟，尖峰早把系统压垮。而且应用层能一键扩到 100 个 Pod，后面那台 MySQL 主库不会跟着扩，瓶颈只会从应用层转移到数据库一起死。应急心智模型不是「扛住」，而是<strong>分层卸力</strong>。</p>
+</blockquote>
+<h2 id="二四层保命链路总览">二、四层保命链路总览</h2>
+<p>前三层都在「减少此刻的负载」，只有最后一步在「抬高天花板容量」。前者是急救，后者是疗养——把疗养手段用在急救上是最常见的翻车方式。</p>
+<table>
+<thead>
+<tr>
+<th>层级</th>
+<th>核心动作</th>
+<th>关键组件</th>
+<th>挡住什么</th>
+<th>生效速度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一层</td>
+<td>限流 + 降级</td>
+<td>Sentinel、RateLimiter、Redis + Lua</td>
+<td>超容量请求、非核心流量</td>
+<td>秒级</td>
+</tr>
+<tr>
+<td>第二层</td>
+<td>多级缓存</td>
+<td>Caffeine + Redis、Canal 失效通知</td>
+<td>绝大部分读请求、热 key</td>
+<td>分钟级</td>
+</tr>
+<tr>
+<td>第三层</td>
+<td>MQ 削峰</td>
+<td>RocketMQ/Kafka、Redis 预扣</td>
+<td>瞬时写洪峰</td>
+<td>分钟级</td>
+</tr>
+<tr>
+<td>第四层</td>
+<td>存储兜底</td>
+<td>HikariCP、读写分离、库存分桶</td>
+<td>穿透到底的残余流量</td>
+<td>架构级，需提前准备</td>
+</tr>
+<tr>
+<td>最后一步</td>
+<td>弹性扩容</td>
+<td>K8s HPA、流量预热与渐进放量</td>
+<td>长期增长的天花板问题</td>
+<td>分钟级，有冷启动代价</td>
+</tr>
+</tbody>
+</table>
+<h2 id="三第一层限流降级先保命再谈体验">三、第一层：限流降级——先保命再谈体验</h2>
+<p>使命只有一句话：最短时间内让进入系统的请求量掉到安全水位以下。这一层是四层里唯一秒级生效的，必须排第一。</p>
+<h3 id="31-限流粒度从粗到细层层收紧">3.1 限流粒度：从粗到细层层收紧</h3>
+<table>
+<thead>
+<tr>
+<th>粒度</th>
+<th>典型配置</th>
+<th>适合拦什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全站/集群</td>
+<td>整个服务 2 万 QPS 上限</td>
+<td>兜底保命，最后一道闸</td>
+</tr>
+<tr>
+<td>接口级</td>
+<td>下单 3000、详情页 8000 QPS</td>
+<td>保护被打爆的热点接口</td>
+</tr>
+<tr>
+<td>用户/设备级</td>
+<td>单用户 1 秒最多 3 次</td>
+<td>刷单脚本、异常客户端</td>
+</tr>
+</tbody>
+</table>
+<p>核心接口阈值给足，非核心接口阈值敢砍：商品详情、下单、支付是命根子，评论列表、猜你喜欢、浏览历史大促期间直接关掉都可接受。</p>
+<h3 id="32-单机限流令牌桶">3.2 单机限流：令牌桶</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> LocalRateLimiter</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // SmoothBursty：桶里最多攒 1 秒令牌，能扛短时突发</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> RateLimiter limiter </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> RateLimiter.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">create</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">5000</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> tryAcquire</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // tryAcquire 不阻塞，拿不到令牌立刻返回 false</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> limiter.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">tryAcquire</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>令牌桶攒下的令牌可支撑瞬时突发，贴合秒杀开闸的流量形状。注意区分：<code>RateLimiter.create(5000)</code> 是 <strong>SmoothBursty</strong>（平滑突发，允许透支未来令牌）；真正叫「预热」的是 <strong>SmoothWarmingUp</strong>，令牌速率从稳定速率三分之一逐步爬升，用在冷启动实例上。允许突发和慢慢提速是两件事。</p>
+<blockquote>
+<p>注意：RateLimiter 计数器在单机内存里，10 台机器各配 5000，实际就是 5 万 QPS 总量。要精确控制集群总量，用 Sentinel 集群流控或 Redis 集中计数。</p>
+</blockquote>
+<h3 id="33-集群限流redis--lua">3.3 集群限流：Redis + Lua</h3>
+<p>自己用 INCR 拼计数器容易在两次调用间被插队，计数逻辑写成 Lua 作为原子操作在 Redis 服务端执行：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="lua"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- cluster_limit.lua</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- KEYS[1]: 限流 key（固定窗口，按分钟）；ARGV[1]: 阈值；ARGV[2]: 窗口过期秒数</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">local</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> key    </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> KEYS[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">local</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> limit  </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> tonumber</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ARGV[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">local</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> expire </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> tonumber</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ARGV[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">local</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> current </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">call</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'INCR'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, key)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> current </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#D73A49;--shiki-dark:#F97583"> then</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    redis.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">call</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'EXPIRE'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, key, expire)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">end</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> current </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> limit </span><span style="color:#D73A49;--shiki-dark:#F97583">then</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#6A737D;--shiki-dark:#6A737D"> -- 超限</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">end</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#6A737D;--shiki-dark:#6A737D">     -- 放行</span></span></code></pre>
+<p>这里是固定窗口计数，实现简单但有临界问题：第 59 秒和第 60 秒各放行一批，加起来可能接近两倍阈值。精度要求更高时改用 ZSet 存时间戳做滑动窗口。</p>
+<h3 id="34-降级把失败变成另一种成功">3.4 降级：把失败变成另一种成功</h3>
+<p>题目真正考察的往往不是怎么限，而是怎么接住被限掉的人：</p>
+<table>
+<thead>
+<tr>
+<th>处理方式</th>
+<th>用户看到什么</th>
+<th>适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>直接拒绝</td>
+<td>报错页/空白</td>
+<td>与核心链路无关的非关键接口</td>
+</tr>
+<tr>
+<td>排队</td>
+<td>当前排队 1.2 万人，预计等待 30 秒</td>
+<td>秒杀、抢购，用户有心理预期</td>
+</tr>
+<tr>
+<td>返回兜底数据</td>
+<td>缓存旧价格、旧库存、默认推荐</td>
+<td>读接口，宁可给旧数据也不给错误页</td>
+</tr>
+</tbody>
+</table>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">RestController</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SeckillController</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">GetMapping</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/seckill/{itemId}"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">SentinelResource</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">value</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "seckill"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">            blockHandler</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "seckillBlocked"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">            fallback</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "seckillFallback"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Result </span><span style="color:#6F42C1;--shiki-dark:#B392F0">seckill</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(@</span><span style="color:#D73A49;--shiki-dark:#F97583">PathVariable</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Long </span><span style="color:#E36209;--shiki-dark:#FFAB70">itemId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, @</span><span style="color:#D73A49;--shiki-dark:#F97583">RequestParam</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Long </span><span style="color:#E36209;--shiki-dark:#FFAB70">userId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> seckillService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">doSeckill</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(itemId, userId);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 必须 public，返回值与参数和原方法一致，末尾多一个 BlockException</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Result </span><span style="color:#6F42C1;--shiki-dark:#B392F0">seckillBlocked</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Long </span><span style="color:#E36209;--shiki-dark:#FFAB70">itemId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Long </span><span style="color:#E36209;--shiki-dark:#FFAB70">userId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, BlockException </span><span style="color:#E36209;--shiki-dark:#FFAB70">ex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Result.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">fail</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"当前抢购人数太多，您已进入排队队列，请稍后再试"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 业务异常兜底，如下游服务超时</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Result </span><span style="color:#6F42C1;--shiki-dark:#B392F0">seckillFallback</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Long </span><span style="color:#E36209;--shiki-dark:#FFAB70">itemId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Long </span><span style="color:#E36209;--shiki-dark:#FFAB70">userId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Throwable </span><span style="color:#E36209;--shiki-dark:#FFAB70">t</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Result.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">fail</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"服务繁忙，请稍后重试"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<blockquote>
+<p>代码里「已进入排队队列」目前只是话术，真正排队要靠 Sentinel 匀速排队控制器（RateLimiterController）控制放行节奏，或把请求投进 MQ 按序消费——能说出什么话术，取决于前面有没有真把队列做出来。</p>
+</blockquote>
+<p>限流阈值不是拍脑袋定的，是压测压出来的：用 JMeter 或全链路压测跑出单机在 RT 满足要求时的最大 QPS，乘以机器数，再打七到八折作为水位线，留出的 20%~30% 是突发缓冲池。</p>
+<h2 id="四第二层多级缓存把读流量挡在数据库之外">四、第二层：多级缓存，把读流量挡在数据库之外</h2>
+<p>绝大多数系统 QPS 八成以上是读请求。第二层目标：让读请求尽可能在离用户近的地方结束。</p>
+<h3 id="41-两级缓存职责">4.1 两级缓存职责</h3>
+<table>
+<thead>
+<tr>
+<th>层级</th>
+<th>组件</th>
+<th>容量</th>
+<th>命中耗时</th>
+<th>一致性</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>本地缓存</td>
+<td>Caffeine</td>
+<td>单机几百 MB</td>
+<td>纳秒级，进程内</td>
+<td>较差，多机副本各自为政</td>
+</tr>
+<tr>
+<td>分布式缓存</td>
+<td>Redis 集群</td>
+<td>几十 GB+</td>
+<td>亚毫秒级，一次网络往返</td>
+<td>较好，全局一份</td>
+</tr>
+</tbody>
+</table>
+<p>顺序先本地、再 Redis、最后回源数据库。回源要防击穿，只放一个线程进去查：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Component</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ItemCacheService</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Cache&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">ItemDTO</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> localCache </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Caffeine.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">newBuilder</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            .</span><span style="color:#6F42C1;--shiki-dark:#B392F0">maximumSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">10_000</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            .</span><span style="color:#6F42C1;--shiki-dark:#B392F0">expireAfterWrite</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Duration.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">ofSeconds</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)) </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 本地缓存过期要短，压缩不一致窗口</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            .</span><span style="color:#6F42C1;--shiki-dark:#B392F0">build</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> RedisTemplate&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">Object</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> redis;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> DefaultRedisScript&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> unlockScript;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String ITEM_KEY </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "item:detail:"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ItemDTO </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getItem</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Long </span><span style="color:#E36209;--shiki-dark:#FFAB70">itemId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        ItemDTO dto </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> localCache.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getIfPresent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(itemId);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (dto </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> dto;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Object cached </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">opsForValue</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">get</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ITEM_KEY </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> itemId);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (cached </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            dto </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (ItemDTO) cached;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            localCache.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(itemId, dto);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> dto;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> loadFromDbWithMutex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(itemId);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ItemDTO </span><span style="color:#6F42C1;--shiki-dark:#B392F0">loadFromDbWithMutex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Long </span><span style="color:#E36209;--shiki-dark:#FFAB70">itemId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        String lockKey </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "lock:item:"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> itemId;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        String lockValue </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> UUID.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">randomUUID</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">toString</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Boolean locked </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">opsForValue</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                .</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setIfAbsent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(lockKey, lockValue, Duration.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">ofSeconds</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// SET NX EX 原子加锁</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (Boolean.TRUE.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">equals</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(locked)) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                ItemDTO dto </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> itemMapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">selectById</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(itemId);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">                // 空值也缓存，防止不存在的 id 反复打库</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                redis.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">opsForValue</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ITEM_KEY </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> itemId,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                        dto </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ?</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> EMPTY_MARK </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> dto, Duration.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">ofMinutes</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> dto;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">finally</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">                // Lua 校验 value 再删，防止锁超时后误删别人的新锁</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                unlockScript.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">execute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(redis, List.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">of</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(lockKey), lockValue);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 没抢到锁：自旋等待重试，最多 3 次、每次 50ms，不能无限递归</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; i </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; i</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            LockSupport.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">parkNanos</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Duration.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">ofMillis</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">50</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">toNanos</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            Object cached </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">opsForValue</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">get</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ITEM_KEY </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> itemId);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (cached </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (ItemDTO) cached;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> itemMapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">selectById</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(itemId); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 重试用完直接回源一次，用少量并发换可用性</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>解锁同样用 Lua 包住「校验 + 删除」原子操作：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="lua"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- unlock.lua：只有 value 匹配才删除，避免删掉别人持有的锁</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">call</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'GET'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, KEYS[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]) </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ARGV[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">then</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">call</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'DEL'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, KEYS[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">end</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span></span></code></pre>
+<h3 id="42-穿透击穿雪崩在应急下必然发生">4.2 穿透、击穿、雪崩在应急下必然发生</h3>
+<table>
+<thead>
+<tr>
+<th>问题</th>
+<th>触发条件</th>
+<th>应急处置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>穿透</td>
+<td>大量请求查不存在的 key，全打到 DB</td>
+<td>缓存空值 + 布隆过滤器前置拦截</td>
+</tr>
+<tr>
+<td>击穿</td>
+<td>某热 key 刚好过期，瞬间所有请求回源</td>
+<td>互斥锁重建，或逻辑过期不阻塞读</td>
+</tr>
+<tr>
+<td>雪崩</td>
+<td>大批 key 同时过期，或 Redis 整体不可用</td>
+<td>过期时间加随机抖动 + 本地缓存兜底 + 熔断回源</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>雪崩最怕的不是过期，是 Redis 整个挂了。正确姿势不是让所有请求涌向 MySQL，而是本地缓存先顶上，同时对回源限流熔断——宁可给用户看几秒旧数据，也不能让数据库被踩死。</p>
+</blockquote>
+<h3 id="43-热-key">4.3 热 key</h3>
+<p>大促流量分布极端倾斜，10 倍总量里可能 60% 压在同一个爆款上。所有请求落到 Redis 集群同一分片，该分片单线程 CPU 先被打满，命令排队后 RT 直线飙升。三条应对：</p>
+<ul>
+<li><strong>本地缓存顶上</strong>：热 key 每台机器各存一份，请求不出进程，成本最低见效最快；</li>
+<li><strong>key 打散</strong>：把 <code>item:1001</code> 复制成十个副本，读时随机挑一个，压力分摊到十个分片；</li>
+<li><strong>变更通知</strong>：Canal 订阅 MySQL binlog，数据一变就发 MQ 让各机器清本地缓存，不一致窗口压到百毫秒级。</li>
+</ul>
+<h2 id="五第三层mq-削峰把瞬时高峰摊成平缓长坡">五、第三层：MQ 削峰，把瞬时高峰摊成平缓长坡</h2>
+<p>写请求（下单、扣库存、发券、写日志）没法像读那样靠缓存挡住，每条都必须真实落库。关键洞察：<strong>用户要的是「立刻知道结果」，不是「立刻写进数据库」</strong>，拆开就有了削峰空间。</p>
+<h3 id="51-redis-预扣--mq-异步落库">5.1 Redis 预扣 + MQ 异步落库</h3>
+<p>接口只负责接单，真正落库交给消费者按扛得住的节奏做：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Service</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> OrderFacade</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> RocketMQTemplate rocketMQTemplate;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Result </span><span style="color:#6F42C1;--shiki-dark:#B392F0">submitOrder</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Long </span><span style="color:#E36209;--shiki-dark:#FFAB70">userId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Long </span><span style="color:#E36209;--shiki-dark:#FFAB70">itemId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 第一步：Redis 预扣库存（原子操作，挡住超卖）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Long remain </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> stockService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">tryDeduct</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(itemId);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (remain </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ||</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> remain </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Result.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">fail</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"已售罄"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 第二步：异步发消息，接口不被网络往返拖慢</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        OrderMessage msg </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> OrderMessage</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(userId, itemId);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        rocketMQTemplate.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">asyncSend</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"topic-order-create"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, msg, </span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SendCallback</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> onSuccess</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(SendResult </span><span style="color:#E36209;--shiki-dark:#FFAB70">result</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">/* 落日志即可，主流程已返回 */</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> onException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Throwable </span><span style="color:#E36209;--shiki-dark:#FFAB70">e</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">                // 发送失败必须回滚预扣库存，否则库存被"吃掉"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                stockService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">rollback</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(itemId);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        });</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 第三步：立刻返回，不等待落库</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Result.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">success</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"排队中，请稍后在订单列表查看"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<blockquote>
+<p>易踩坑：预扣库存和发消息不在一个事务里。发消息失败却没回滚库存，库存就凭空消失。onException 必须写补偿，或把「扣库存 + 发送」整体做成本地消息表，定时任务兜底重投。</p>
+</blockquote>
+<h3 id="52-削峰是摊平不是提速">5.2 削峰是摊平，不是提速</h3>
+<p>MQ 不会让系统处理能力变强，只是把 3 秒内涌进的 10 万个请求摊到一分钟匀速处理完，总工作量没变，峰值被削掉。削峰后仍要回答：消费者处理能力够不够在用户忍受时间内消费完？消费者单机 500 TPS、3 实例 1500 TPS，10 万条要跑 66 秒——这个数字要能当场报出来，不能含糊说「异步了就没事」。</p>
+<p><strong>MQ 积压三招</strong>（按见效速度）：先把消费者实例扩到分区/队列数上限（再多人也用不上，有些队列不再分配）；再暂停非核心消息消费（日志、埋点、统计），把线程让给下单；最后从源头限流，收窄生产者入口，第一层限流重新发挥作用形成闭环。异步化引入消息重复投递风险，消费者必须幂等——订单号唯一索引或 Redis 记录已处理消息 ID，重复消费直接丢弃。</p>
+<h2 id="六第四层存储兜底数据库是加机器也救不回来的那层">六、第四层：存储兜底，数据库是加机器也救不回来的那层</h2>
+<p>应用层无状态，扩就完事；数据库有状态，扩不动就是扩不动。主从切换、分库分表、数据迁移以小时甚至周计，应急时根本来不及，所以数据库只能「护」不能「扩」。</p>
+<h3 id="61-连接池先别让应用把-db-拖死">6.1 连接池：先别让应用把 DB 拖死</h3>
+<p>应用层最常见的雪崩姿势：流量上来 → 线程池打满 → 每个线程等 DB 连接 → 线程全阻塞 → 应用彻底无响应。HikariCP 关键参数：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="yaml"><code><span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">spring</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">  datasource</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">    hikari</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">      # 不是越大越好！连接数过大会导致 DB 侧线程切换开销陡增</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">      # 经验公式：DB 服务器 CPU 核数 * 2 + 有效磁盘数（靠压测校准）</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">      maximum-pool-size</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">20</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">      minimum-idle</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">20</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">      # 拿不到连接快速失败，而不是无限等待，快速失败保护线程池</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">      connection-timeout</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">3000</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">      max-lifetime</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1800000</span></span></code></pre>
+<p><code>connection-timeout</code> 设短一点，配合上层熔断，让失败快速暴露而不是拖垮整个线程池。</p>
+<h3 id="62-热点行更新库存扣减正确写法">6.2 热点行更新：库存扣减正确写法</h3>
+<p>所有请求更新同一行库存，行锁排成长队。把「查询、判断、更新」合并成一条 SQL，数据库一次操作原子完成：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 一条 SQL 完成「判断 + 扣减」，靠行锁保证原子性；受影响行数为 0 表示库存不足</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">UPDATE</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> item_stock</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">SET</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> stock </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> stock </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">version</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> version</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">WHERE</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> item_id </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> #{itemId}</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  AND</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> stock </span><span style="color:#D73A49;--shiki-dark:#F97583">>=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>行锁排队都扛不住（几十万 QPS 抢同一商品）时，把热点行<strong>分桶</strong>：一行库存拆 10 行，每行 1/10，请求随机挑一桶扣减，锁冲突概率降到十分之一：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">UPDATE</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> item_stock_bucket</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">SET</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> stock </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> stock </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">WHERE</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> item_id </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> #{itemId}</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  AND</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> bucket_no </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> #{bucketNo} </span><span style="color:#6A737D;--shiki-dark:#6A737D">-- 随机取 0~9</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  AND</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> stock </span><span style="color:#D73A49;--shiki-dark:#F97583">>=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>分桶三个代价必须一起交代：</p>
+<ul>
+<li><strong>假性售罄</strong>：某桶先扣光时 SQL 返回 0 行，不能直接判定售罄，要轮询其余桶重试，所有桶都扣不动才是真卖完；</li>
+<li><strong>库存查询要聚合</strong>：<code>SELECT SUM(stock) FROM item_stock_bucket WHERE item_id = ?</code>；</li>
+<li><strong>回补落回原桶</strong>：退款按扣减时记录的桶号回写，否则各桶余额逐渐失衡。</li>
+</ul>
+<h3 id="63-读写分离与慢查询熔断">6.3 读写分离与慢查询熔断</h3>
+<ul>
+<li><strong>读写分离</strong>：主库承接写，读路由从库，立刻降主库压力。这是大促前就该备好的架构，应急时确认读流量没打错库。注意「写后立即读」必须走主库——秒杀成功立刻查订单状态，落到从库会因主从延迟看到「下单成功但库存没变」，用注解或 Hint 强制路由；</li>
+<li><strong>慢 SQL 熔断</strong>：配合 Sentinel 统计 DB 调用，某 SQL RT 飙升或异常比例过高就熔断该接口，避免慢 SQL 拖垮连接池；</li>
+<li><strong>SQL 兜底</strong>：大促期间禁止非索引查询，必要时在 DAO 层或代理层（如 ShardingSphere）加强制校验。</li>
+</ul>
+<h2 id="七最后一步才是扩容治长期不治此刻">七、最后一步才是扩容：治长期，不治此刻</h2>
+<p>扩容排最后不是不重要，而是解决不了眼前 30 秒问题，仓促扩容还有反效果：</p>
+<table>
+<thead>
+<tr>
+<th>环节</th>
+<th>耗时</th>
+<th>问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>HPA 检测指标异常</td>
+<td>15~30 秒</td>
+<td>本身有采样周期和延迟</td>
+</tr>
+<tr>
+<td>调度 + 拉镜像 + 启动容器</td>
+<td>30 秒 ~ 2 分钟</td>
+<td>镜像越大越慢，Java 应用天生吃亏</td>
+</tr>
+<tr>
+<td>JVM 类加载 + JIT 预热</td>
+<td>30 秒 ~ 数分钟</td>
+<td>冷启动期间 RT 可能是稳定期数倍</td>
+</tr>
+<tr>
+<td>新实例本地缓存为空</td>
+<td>持续到缓存重建</td>
+<td>反而把更多请求打到 Redis 和 DB</td>
+</tr>
+</tbody>
+</table>
+<p>最后一行尤其阴险：新扩出来的实例是「没穿盔甲的士兵」，本地缓存空、连接池空，所有请求穿透到下游，扩容瞬间下游压力不减反增。</p>
+<p>扩容正确用法有两个前提：<strong>提前做，扩容后预热</strong>。HPA 用 QPS 这类业务指标比 CPU 靠谱——IO 密集型服务 CPU 还没上来就已被打穿；扩容要快（稳定窗口 0），缩容要慢（稳定窗口 300 秒）防反复伸缩。新实例起来先导 1% 流量，观察 RT 和错误率，再逐步提到 10%、50%、100%，让 JIT 编译和本地缓存有机会预热。</p>
+<blockquote>
+<p>扩容抬高的是能力天花板，限流、缓存、削峰降低的是此刻负载，两者作用方向完全不同，不能互相替代。</p>
+</blockquote>
+<h2 id="八场景特殊性与常见追问">八、场景特殊性与常见追问</h2>
+<p><strong>拼多多流量特点</strong>：脉冲式流量（几秒翻十几倍）使限流削峰价值远高于扩容；低客单价高频交易要求写路径必须异步化；社交裂变使流量毫无预兆打到分享接口和详情页；下沉市场弱网多、客户端重试频繁，网关侧要做请求去重——看到的 QPS 可能已是客户端重试放大过的结果，基于用户+接口+时间窗的短时幂等本身就是削峰。</p>
+<p><strong>追问速答</strong>：</p>
+<ul>
+<li><strong>限流误拦正常用户投诉</strong>：用户分层，登录/高信誉走更高阈值通道；把「拒绝」改成「排队」，多数人能接受等 30 秒却接受不了报错页；白名单与逃生通道给核心大客户直接放行。</li>
+<li><strong>Redis 集群挂了链路会崩吗</strong>：预案提前做就不会——本地缓存先顶住大部分读；回源流量强限流并熔断回源；读接口降级返回兜底数据。核心原则：宁可给旧数据，也不能踩死数据库。</li>
+<li><strong>MQ 积压几百万条</strong>：先扩消费者到分区数上限（Kafka 消费者数超分区数，多出的实例白扩）；暂停非核心消息消费让并发给下单；最后源头收窄生产速度。</li>
+<li><strong>四层都扛不住的最后办法</strong>：功能取舍，不是技术优化——成批关掉推荐、评价、排行榜、历史记录、个性化标签，立刻腾出可观容量；降级清单要大促前就和产品评审对齐。</li>
+<li><strong>怎么快速判断瓶颈在哪层</strong>：应用层瓶颈是 CPU 打满、线程池队列堆积；缓存层是 Redis RT 上升、慢查询增加；存储层是 DB 连接数打满、活跃线程暴涨、慢 SQL 变多。先定位瓶颈再决定加哪层手段。</li>
+</ul>
+<h2 id="九小结">九、小结</h2>
+<ol>
+<li><strong>先定位再动手</strong>：分清脉冲/持续、单点/全站、真实/攻击，按六类监控指标判断瓶颈层；应急第一动作不是扩容；</li>
+<li><strong>四层按优先级卸力</strong>：限流降级秒级收窄入口，多级缓存挡掉读，MQ 摊平写，存储兜底护住数据库；每层替下一层挡一刀；</li>
+<li><strong>扩容治天花板不治此刻</strong>：提前做、预热渐进放量；应急阶段靠降级与功能取舍保核心链路，宁可给旧数据/排队，也不能踩死数据库。</li>
+</ol>
+<blockquote>
+<p>备注：本篇为个人学习整理，内容基于公开学习资料归纳；限流阈值、连接池大小、批量与积压参数需结合压测结果与业务降级预案落地。</p>
+</blockquote> <div class="post-copyright"> <p><strong>本文标题：</strong>QPS 暴涨 10 倍的四层保命链路：限流降级、多级缓存、MQ 削峰与存储兜底</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/summary-14-qps-surge/">https://zhanzhenguan.github.io/blog/summary-14-qps-surge/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-09-hot-event-surge/">千万级热点瞬间涌入怎么不崩：热点探测、资源隔离、读写拆分与降级取舍</a> <p>新浪热点高并发考点总结：顶流官宣，千万级评论转发一小时内涌入、所有人刷同一页面，系统按日常峰值配容量、事先无信号，如何保证不崩。先认清热点流量的特点是「偏」不是「大」；分析全站扩容为什么救不了单条热点（冷缓存回源、热点 Key 仍落同一分片、扩容有预热窗口）；再讲滑动窗口热点探测与阈值权衡；读侧本地缓存/CDN/Key 打散/线程池隔离，写侧 MQ 排队匀速消费、限流异步化；最后给出按用户感知排序的降级清单与分层防御链，核心取舍是核心链路优先、非核心可牺牲。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-01-anti-fraud/">防刷单/刷优惠券系统设计：四层纵深防御、算法收敛与存储兜底</a> <p>梳理电商风控系统设计考点总结：先认清黑产产业链与「攻击成本 &gt; 收益」的风控本质；再展开接入层（多维度设备指纹、令牌桶限流）、验证层（关键节点验证码、陀螺仪/按压面积/操作间隔/滑动轨迹生物探针）、算法层（基于获客成本的用户权重分档、芝诺悖论收敛、单位置换）、存储层（Long 微单位金额、Lua 原子领券、数据库唯一索引、幽灵路由），并给出 Redis 脑裂/锁超时/MQ 失败/探针被模拟等场景兜底，以及拼多多社交裂变、低客单价、下沉市场的特殊性。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-11-like-counter/">百万级 QPS 点赞计数器设计：Redis Hash 分片、异步落库与三级缓存</a> <p>梳理高并发计数系统设计题：量级换算与「Redis 扛写、异步落库」核心思路；Redis String 每视频一 key 与 Hash 分片的对比、为何分片 256 个及 Cluster slot 分布；写入链路网关限流鉴权→Set 幂等→HINCRBY 原子自增→Kafka 攒批落库，Lua 防止取消点赞减成负数；读取三级缓存 Caffeine/Redis/MySQL、热 key 与 singleflight 请求合并；最终一致性、AOF+RDB、计数表与明细表分离，以及 Redis 宕机降级、防刷、点赞列表查询等追问。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/summary-13-moments-feed/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">朋友圈 Feed 流设计：读扩散 vs 写扩散，以及好友上限 5000 的架构含义</div> </a> <a class="next" href="/blog/summary-15-reference-types/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">强/软/弱/虚四种引用：回收时机、ReferenceQueue 与 ThreadLocal 泄漏</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"QPS 暴涨 10 倍的四层保命链路：限流降级、多级缓存、MQ 削峰与存储兜底","description":"梳理高并发应急系统设计题：先追问流量形状（脉冲/持续、单点/全站、真实/攻击）并按监控指标定位瓶颈；扩容为何是最后一步（分钟级追不上秒级、冷启动反压下游）；四层链路——限流降级（粒度、令牌桶 SmoothBursty/WarmingUp、Redis+Lua 集群固定/滑动窗口、排队/兜底/拒绝三类降级、Sentinel blockHandler、阈值靠压测）、多级缓存（Caffeine+Redis、穿透/击穿/雪崩、热 key 本地缓存与打散）、MQ 削峰（Redis 预扣+异步落库、摊平非提速、积压三招、幂等）、存储兜底（连接池参数、条件 UPDATE、库存分桶三代价、读写分离与慢 SQL 熔断），以及 HPA 预热渐进放量、客户端重试放大、功能取舍等追问。","datePublished":"2026-11-30T00:00:00.000Z","dateModified":"2026-11-30T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/summary-14-qps-surge/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

@@ -1,0 +1,343 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="梳理电商风控系统设计考点总结：先认清黑产产业链与「攻击成本 > 收益」的风控本质；再展开接入层（多维度设备指纹、令牌桶限流）、验证层（关键节点验证码、陀螺仪/按压面积/操作间隔/滑动轨迹生物探针）、算法层（基于获客成本的用户权重分档、芝诺悖论收敛、单位置换）、存储层（Long 微单位金额、Lua 原子领券、数据库唯一索引、幽灵路由），并给出 Redis 脑裂/锁超时/MQ 失败/探针被模拟等场景兜底，以及拼多多社交裂变、低客单价、下沉市场的特殊性。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="防刷单/刷优惠券系统设计：四层纵深防御、算法收敛与存储兜底"><meta property="og:description" content="梳理电商风控系统设计考点总结：先认清黑产产业链与「攻击成本 > 收益」的风控本质；再展开接入层（多维度设备指纹、令牌桶限流）、验证层（关键节点验证码、陀螺仪/按压面积/操作间隔/滑动轨迹生物探针）、算法层（基于获客成本的用户权重分档、芝诺悖论收敛、单位置换）、存储层（Long 微单位金额、Lua 原子领券、数据库唯一索引、幽灵路由），并给出 Redis 脑裂/锁超时/MQ 失败/探针被模拟等场景兜底，以及拼多多社交裂变、低客单价、下沉市场的特殊性。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/summary-01-anti-fraud/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>防刷单/刷优惠券系统设计：四层纵深防御、算法收敛与存储兜底</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/java/">Java 总结</a>  <span class="sep">/</span> <span class="current">防刷单/刷优惠券系统设计：四层纵深防御、算法收敛与存储兜底</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>防刷单/刷优惠券系统设计：四层纵深防御、算法收敛与存储兜底</h1> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026年11月30日</time>  <span>· 约 6 分钟</span> <span>· 2180 字</span> <span class="meta-tags"> <a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/25f9c7fa/">#总结</a><a class="tag" href="/tags/ebe7e5b0/">#系统设计</a><a class="tag" href="/tags/f0e5f680/">#风控</a><a class="tag" href="/tags/2353e633/">#高并发</a> </span> </div> </header>   <p>这篇整理一道高并发系统设计题：活动/优惠券场景下如何设计分层防刷体系。重点不只是「怎么拦」，更是「拦不住怎么办」——把接入层、验证层、算法层、存储层串成一条层层兜底的防线。代码与配置为通用示例。</p>
+<h2 id="一先认清对手风控本质是经济账">一、先认清对手：风控本质是经济账</h2>
+<p>刷单黑产不是一个人在电脑前狂点鼠标，而是一条成熟产业链。防线每往下走一层，攻击成本就指数级上升。风控的本质不是拦住所有攻击，而是<strong>让攻击成本 > 收益</strong>——黑产觉得不划算，就会换下一家。</p>
+<h2 id="二整体架构四层纵深防御">二、整体架构：四层纵深防御</h2>
+<table>
+<thead>
+<tr>
+<th>层级</th>
+<th>策略</th>
+<th>核心组件</th>
+<th>拦住什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>接入层</td>
+<td>IP 黑名单 + 设备指纹 + 令牌桶</td>
+<td>RateLimiter、BloomFilter</td>
+<td>低端脚本、单 IP 高频</td>
+</tr>
+<tr>
+<td>验证层</td>
+<td>关键节点图灵测试 + 生物探针</td>
+<td>滑块 SDK、传感器采集</td>
+<td>打码平台、模拟器</td>
+</tr>
+<tr>
+<td>算法层</td>
+<td>用户权重分档 + 收敛机制</td>
+<td>自研权重引擎</td>
+<td>批量小号的无效攻击</td>
+</tr>
+<tr>
+<td>存储层</td>
+<td>Lua 原子扣减 + 唯一索引</td>
+<td>Redis Lua、MySQL UNIQUE KEY</td>
+<td>超发、重复领取</td>
+</tr>
+<tr>
+<td>高阶</td>
+<td>幽灵路由 + 图计算风控</td>
+<td>流量染色、设备图谱</td>
+<td>已知黑产反复试探</td>
+</tr>
+</tbody>
+</table>
+<p>上层被突破，下层继续守住，这就是纵深防御。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["接入层：IP 黑名单 / 设备指纹 / 令牌桶限流"] --> B["验证层：关键节点验证码 / 生物行为探针"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C["算法层：用户权重分档 / 收敛机制"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D["存储层：Lua 原子扣减 / 数据库唯一索引"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E["高阶：幽灵路由 / 设备图谱风控"]</span></span></code></pre>
+<h2 id="三接入层最低成本拦最明显的垃圾">三、接入层：最低成本拦最明显的垃圾</h2>
+<p>目标：请求到达业务代码之前，用最低成本拦截最明显的恶意流量。</p>
+<h3 id="31-设备指纹多维度叠加">3.1 设备指纹：多维度叠加</h3>
+<p>光靠 IP 没用——黑产有百万级秒拨 IP 池，需要多维度叠加生成设备指纹：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DeviceFingerprintUtil</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">generate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(HttpServletRequest </span><span style="color:#E36209;--shiki-dark:#FFAB70">request</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        String raw </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">join</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"|"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getRemoteAddr</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(),                  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// IP</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getHeader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"User-Agent"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">),          </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 浏览器/设备信息</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getHeader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Accept-Language"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">),     </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 语言偏好</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getHeader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Sec-Ch-Ua-Platform"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">),   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 操作系统</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getHeader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Accept-Encoding"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)       </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 编码支持</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        );</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> DigestUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">md5Hex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(raw);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>要点：要说明为什么不用 IP 单维度——黑产有秒拨 IP 池，IP 限制对专业黑产形同虚设。</p>
+<h3 id="32-令牌桶限流拦住图快的低端脚本">3.2 令牌桶限流：拦住图快的低端脚本</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Component</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AccessRateLimiter</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Map&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">RateLimiter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> limiters </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ConcurrentHashMap&#x3C;>();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 单用户 + 单活动维度的频率限制，每秒最多 N 次，超过直接拒绝</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isAllowed</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">userId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, String </span><span style="color:#E36209;--shiki-dark:#FFAB70">activityId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#E36209;--shiki-dark:#FFAB70"> permitsPerSecond</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        String key </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userId </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> ":"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> activityId;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        RateLimiter limiter </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> limiters.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">computeIfAbsent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(key, k </span><span style="color:#D73A49;--shiki-dark:#F97583">-></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> RateLimiter.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">create</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(permitsPerSecond));</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> limiter.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">tryAcquire</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>注意：这一层只能拦低端脚本。专业黑产会把频率控制在阈值以内、伪装成正常用户，防线不能停在这一层。</p>
+<h2 id="四验证层区分人和机器">四、验证层：区分人和机器</h2>
+<h3 id="41-关键节点触发而非一刀切">4.1 关键节点触发，而非一刀切</h3>
+<p>不要一进页面就弹验证码伤体验，应在关键行为节点触发：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Component</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> CaptchaTrigger</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 三个条件满足其一就触发</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> shouldTrigger</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">userId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, UserBehavior </span><span style="color:#E36209;--shiki-dark:#FFAB70">behavior</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 条件一：短时间操作频率异常（1 分钟内超过 50 次）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (behavior.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getActionCount</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">60</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, TimeUnit.SECONDS) </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 50</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 条件二：进度条接近完成（最后 1%），黑产最想跨过的门槛</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (behavior.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getProgress</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.99</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 条件三：风控引擎评分超过 70</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (RiskEngine.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">score</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(userId) </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 70</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>若黑产接了打码平台，一次验证码成本约 1~2 分钱；活动单次收益小于这个数，黑产自然放弃。这仍是经济账。</p>
+<h3 id="42-生物行为探针静默采集不打扰用户">4.2 生物行为探针：静默采集，不打扰用户</h3>
+<p>在正常操作中静默采集传感器数据，脚本难以完美模拟碳基生物的生理特征：</p>
+<table>
+<thead>
+<tr>
+<th>采集维度</th>
+<th>正常人类</th>
+<th>脚本 / 群控</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>陀螺仪</td>
+<td>肌肉生理性微抖动，不规则波动</td>
+<td>直线、恒定值或机械性规律抖动</td>
+</tr>
+<tr>
+<td>按压面积</td>
+<td>不规则椭圆，大小随机波动</td>
+<td>精确像素点，面积恒定</td>
+</tr>
+<tr>
+<td>操作间隔</td>
+<td>随机分布，80ms~500ms</td>
+<td>精确 100ms 或极其均匀</td>
+</tr>
+<tr>
+<td>滑动轨迹</td>
+<td>有加速和减速曲线</td>
+<td>匀速滑动，无加速度变化</td>
+</tr>
+</tbody>
+</table>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 前端 SDK 采集，后端只做评分</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BioProbeData</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> List&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Float</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> gyroscopeX;      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 陀螺仪 X 轴时序</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> List&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Float</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> gyroscopeY;      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 陀螺仪 Y 轴时序</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> List&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Float</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> pressArea;       </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 按压面积时序</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> List&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> touchIntervals;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 触控间隔时序</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 后端用方差、均值等统计特征做初步判断</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>注意：单一探针不能作为拦截依据，需要多维数据叠加模型综合评分，降低误伤率。</p>
+<h2 id="五算法层不是不让刷而是刷了也白刷">五、算法层：不是不让刷，而是刷了也白刷</h2>
+<p>这是「砍一刀」最核心的防刷思路：让黑产费半天劲砍出来的金额趋近于零。</p>
+<h3 id="51-用户价值权重分档">5.1 用户价值权重分档</h3>
+<p>新用户是「贵客」，羊毛党是「白嫖怪」。模型基于 CAC（获客成本）做动态权重：平台愿意为一个新用户付出一定获客成本，算法必须保证用户拉来的人头总价值 ≥ 商品成本才发货——这是成本可控的数学问题，不是随机砍金额。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UserValueWeightEngine</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> BigDecimal </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getWeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(UserProfile </span><span style="color:#E36209;--shiki-dark:#FFAB70">profile</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (profile.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isNewUser</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BigDecimal</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"10.0"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 新用户：权重极高，激励拉新</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (profile.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hasPurchaseHistory</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BigDecimal</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"1.0"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 活跃老用户：正常权重</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (profile.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isSilent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BigDecimal</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"0.1"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 静默用户：低权重</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (RiskEngine.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isFlagged</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(profile.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getUserId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">())) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BigDecimal</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"0.001"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 风控标记用户：砍了也白砍</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BigDecimal</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"0.5"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>每个用户的砍价金额 = 剩余金额 × 权重系数。机刷批量账号权重极低，砍一万次不如一个新用户砍一下。</p>
+<h3 id="52-芝诺悖论收敛永远差一点点">5.2 芝诺悖论收敛：永远差一点点</h3>
+<p>进度越接近完成，金额增长越慢：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BargainConvergence</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 金额统一用 Long 整型，单位：微（1 元 = 1,000,000 微），绝不用 float/double</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * </span><span style="color:#D73A49;--shiki-dark:#F97583">@param</span><span style="color:#E36209;--shiki-dark:#FFAB70"> remainingMicro</span><span style="color:#6A737D;--shiki-dark:#6A737D"> 剩余金额（微）</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * </span><span style="color:#D73A49;--shiki-dark:#F97583">@param</span><span style="color:#E36209;--shiki-dark:#FFAB70"> weight</span><span style="color:#6A737D;--shiki-dark:#6A737D">         用户权重</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * </span><span style="color:#D73A49;--shiki-dark:#F97583">@param</span><span style="color:#E36209;--shiki-dark:#FFAB70"> progress</span><span style="color:#6A737D;--shiki-dark:#6A737D">       当前进度（0.0 ~ 1.0）</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * </span><span style="color:#D73A49;--shiki-dark:#F97583">@return</span><span style="color:#6A737D;--shiki-dark:#6A737D"> 本次砍价金额（微）</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> long</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> calculate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#E36209;--shiki-dark:#FFAB70"> remainingMicro</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">double</span><span style="color:#E36209;--shiki-dark:#FFAB70"> weight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">double</span><span style="color:#E36209;--shiki-dark:#FFAB70"> progress</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (progress </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.99</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 剩余越少砍得越少，永远逼近但不等于零</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> maxAmount </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">max</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(remainingMicro </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 100</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1L</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) (maxAmount </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> weight </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.0</span><span style="color:#D73A49;--shiki-dark:#F97583"> -</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> progress));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) (remainingMicro </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> weight </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.01</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>芝诺悖论的本质：阿喀琉斯永远追不上乌龟，每一步只能走剩下距离的一半。映射到砍价：进度越接近 100%，单次砍得越小，无限逼近 0 但极难到达。</p>
+<h3 id="53-单位置换合法的拖字诀">5.3 单位置换：合法的拖字诀</h3>
+<p>金额精度耗尽时自动切换单位，延长链路：剩余 1 分钱 → 100 金币 → 金币耗尽 → 100 碎片……既延长用户留存（产品想要），又让脚本永远跑不到终点（风控想要）。</p>
+<h2 id="六存储层不管前面怎么玩数据不能错">六、存储层：不管前面怎么玩，数据不能错</h2>
+<h3 id="61-金额必须用-long-整型">6.1 金额必须用 Long 整型</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 浮点数：精度丢失，累计误差，黑产可利用舍入误差套利</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">double</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> d </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.01</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">d </span><span style="color:#D73A49;--shiki-dark:#F97583">-=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.005</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// Long 整型 + 微单位：绝对精准</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> micro </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 10_000L</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 0.01 元 = 10,000 微</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">micro </span><span style="color:#D73A49;--shiki-dark:#F97583">-=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 5_000L</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 精确扣减，零误差</span></span></code></pre>
+<p>金额计算用 float/double 等于给黑产开暗门，一律 Long + 微单位。</p>
+<h3 id="62-优惠券领取lua-三步原子操作">6.2 优惠券领取：Lua 三步原子操作</h3>
+<p>领券核心风险是超发：库存只剩 1 张，两人同时领可能各扣一次。用 Lua 把「检查 → 扣减 → 记录」打包成一个原子操作：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="lua"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- coupon_claim.lua</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- KEYS[1]: 券库存 key，如 coupon:stock:act_123</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- KEYS[2]: 已领用户集合 key，如 coupon:claimed:act_123</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- ARGV[1]: 用户ID</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 返回值: 0=成功, 1=库存不足, 2=已领取</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">local</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> stock </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">call</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'GET'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, KEYS[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#D73A49;--shiki-dark:#F97583"> not</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> stock </span><span style="color:#D73A49;--shiki-dark:#F97583">or</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> tonumber</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(stock) </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583"> then</span><span style="color:#D73A49;--shiki-dark:#F97583"> return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#D73A49;--shiki-dark:#F97583"> end</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">local</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> already </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">call</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'SISMEMBER'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, KEYS[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">], ARGV[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> already </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#D73A49;--shiki-dark:#F97583"> then</span><span style="color:#D73A49;--shiki-dark:#F97583"> return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#D73A49;--shiki-dark:#F97583"> end</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">redis.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">call</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'DECR'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, KEYS[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">redis.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">call</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'SADD'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, KEYS[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">], ARGV[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Service</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> CouponClaimService</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> RedisTemplate&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> redis;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> DefaultRedisScript&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> claimScript;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ClaimResult </span><span style="color:#6F42C1;--shiki-dark:#B392F0">claim</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">userId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, String </span><span style="color:#E36209;--shiki-dark:#FFAB70">activityId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        String stockKey </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "coupon:stock:"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> activityId;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        String claimedKey </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "coupon:claimed:"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> activityId;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Long result </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">execute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(claimScript, List.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">of</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(stockKey, claimedKey), userId);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#D73A49;--shiki-dark:#F97583"> switch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (result.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">intValue</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            case</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583">  -></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ClaimResult.SUCCESS;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            case</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#D73A49;--shiki-dark:#F97583">  -></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ClaimResult.SOLD_OUT;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            case</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#D73A49;--shiki-dark:#F97583">  -></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ClaimResult.ALREADY_CLAIMED;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            default</span><span style="color:#D73A49;--shiki-dark:#F97583"> -></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ClaimResult.ERROR;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        };</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>为什么用 Lua 而不是 Java 调两次 Redis？两次 <code>call</code> 之间有网络往返，线程 A 查到库存=1，线程 B 也查到库存=1，两个都减就超发。Lua 由 Redis 服务端单线程执行，天然原子。</p>
+<h3 id="63-数据库唯一索引最后的守门员">6.3 数据库唯一索引：最后的守门员</h3>
+<p>即使 Redis 挂了、Lua 没执行、异常导致重复写入，唯一索引是最后一道物理防线：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">CREATE</span><span style="color:#D73A49;--shiki-dark:#F97583"> TABLE</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> coupon_claim_record</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    id           </span><span style="color:#D73A49;--shiki-dark:#F97583">BIGINT</span><span style="color:#D73A49;--shiki-dark:#F97583"> PRIMARY KEY</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> AUTO_INCREMENT,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    user_id      </span><span style="color:#D73A49;--shiki-dark:#F97583">BIGINT</span><span style="color:#D73A49;--shiki-dark:#F97583"> NOT NULL</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    activity_id  </span><span style="color:#D73A49;--shiki-dark:#F97583">BIGINT</span><span style="color:#D73A49;--shiki-dark:#F97583"> NOT NULL</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    coupon_id    </span><span style="color:#D73A49;--shiki-dark:#F97583">BIGINT</span><span style="color:#D73A49;--shiki-dark:#F97583"> NOT NULL</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    claim_time   </span><span style="color:#D73A49;--shiki-dark:#F97583">DATETIME</span><span style="color:#D73A49;--shiki-dark:#F97583"> DEFAULT</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> CURRENT_TIMESTAMP,</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    -- 同一用户 + 同一活动 + 同一券，只能有一条记录</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    UNIQUE</span><span style="color:#D73A49;--shiki-dark:#F97583"> KEY</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> uk_user_activity_coupon (user_id, activity_id, coupon_id)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<h3 id="64-幽灵路由p7-加分项">6.4 幽灵路由：P7+ 加分项</h3>
+<p>识别出黑产后不要直接返回 403——那等于告诉对方「你被发现了，换个姿势再来」。正确做法是把黑产流量引流到一个假的幽灵服务器，模拟逼真反馈：「排队中…→ 已生成订单…→ 库存不足，抢购失败！」黑产以为只是运气不好，实际一直在单机空转，真实库存毫发无损，也无法逆向风控规则。这是信息战策略：让攻击方无法判断自己的攻击是否生效。</p>
+<h2 id="七兜底每一层挂了怎么办">七、兜底：每一层挂了怎么办</h2>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>兜底方案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Redis 集群脑裂</td>
+<td>降级为数据库乐观锁（<code>version</code> 字段 CAS 更新），配合 Sentinel 限流</td>
+</tr>
+<tr>
+<td>分布式锁超时（任务没跑完锁过期）</td>
+<td>Redisson 看门狗自动续期，锁超时时间设预期执行时间 × 3</td>
+</tr>
+<tr>
+<td>MQ 发送失败导致库存没回补</td>
+<td>定时对账：Redis 库存 vs MySQL 订单数，不一致以 MySQL 为准</td>
+</tr>
+<tr>
+<td>生物探针被 AI 模拟（带随机噪音的轨迹回放）</td>
+<td>下沉到服务端图计算风控大脑，按设备关联图谱做团伙挖掘</td>
+</tr>
+<tr>
+<td>幽灵路由被统计学测出黑号特征</td>
+<td>定期轮换策略：增规则 → 提阈值 → 改模型，让黑产始终重新试探</td>
+</tr>
+</tbody>
+</table>
+<h2 id="八拼多多场景的特殊性">八、拼多多场景的特殊性</h2>
+<table>
+<thead>
+<tr>
+<th>特点</th>
+<th>说明</th>
+<th>设计影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>社交裂变场景多</td>
+<td>砍一刀、助力领现金天然存在大量正常帮砍行为</td>
+<td>风控不能一刀切拦截，必须用算法层柔性控制</td>
+</tr>
+<tr>
+<td>低客单价高频交易</td>
+<td>黄牛单次获利小但数量大</td>
+<td>需要低成本、高精度的风控方案</td>
+</tr>
+<tr>
+<td>下沉市场用户</td>
+<td>低端机型多，传感器采集受限</td>
+<td>不能过度依赖前端探针，服务端行为分析是主力</td>
+</tr>
+</tbody>
+</table>
+<h2 id="九常见追问速答">九、常见追问速答</h2>
+<ul>
+<li><strong>分布式锁超时任务没跑完怎么办</strong>：Redisson 看门狗每隔约 10 秒自动续期，只要 JVM 没挂锁就不会超时；额外把超时时间设为预期执行时间 3 倍，释放锁用 Lua 校验 client ID，防止误删别人的锁。</li>
+<li><strong>Redis 集群脑裂怎么办</strong>：关闭 Redis 锁 → 切数据库乐观锁（<code>update ... set stock = stock - 1 where stock > 0 and version = ?</code>）→ 配合 Sentinel 限流保底；脑裂期间宁可少卖，不能超卖。</li>
+<li><strong>一万台真机群控，生物探针还有用吗</strong>：单机探针失效，需服务端图计算风控——分析共用 IP、WiFi、地理位置聚集等设备关联，挖掘团伙；一台真机可以伪装行为，一万台真机之间的关联拓扑藏不住。</li>
+</ul>
+<h2 id="十小结">十、小结</h2>
+<ol>
+<li><strong>防线分层、层层兜底</strong>：接入层拦低端、验证层辨人机、算法层控成本、存储层保数据，上层破了下层仍守；</li>
+<li><strong>核心是经济账与数学收敛</strong>：按获客成本分用户权重，配合芝诺收敛与单位置换，让批量小号刷了也白刷；</li>
+<li><strong>数据正确性优先</strong>：Long 微单位金额、Lua 原子扣减、唯一索引兜底，极端场景降级乐观锁 + 限流，宁可少卖不能超卖。</li>
+</ol>
+<blockquote>
+<p>备注：本篇为个人学习整理，内容基于公开学习资料归纳；风控策略与阈值需结合具体业务灰度验证。</p>
+</blockquote> <div class="post-copyright"> <p><strong>本文标题：</strong>防刷单/刷优惠券系统设计：四层纵深防御、算法收敛与存储兜底</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/summary-01-anti-fraud/">https://zhanzhenguan.github.io/blog/summary-01-anti-fraud/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-09-hot-event-surge/">千万级热点瞬间涌入怎么不崩：热点探测、资源隔离、读写拆分与降级取舍</a> <p>新浪热点高并发考点总结：顶流官宣，千万级评论转发一小时内涌入、所有人刷同一页面，系统按日常峰值配容量、事先无信号，如何保证不崩。先认清热点流量的特点是「偏」不是「大」；分析全站扩容为什么救不了单条热点（冷缓存回源、热点 Key 仍落同一分片、扩容有预热窗口）；再讲滑动窗口热点探测与阈值权衡；读侧本地缓存/CDN/Key 打散/线程池隔离，写侧 MQ 排队匀速消费、限流异步化；最后给出按用户感知排序的降级清单与分层防御链，核心取舍是核心链路优先、非核心可牺牲。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-11-like-counter/">百万级 QPS 点赞计数器设计：Redis Hash 分片、异步落库与三级缓存</a> <p>梳理高并发计数系统设计题：量级换算与「Redis 扛写、异步落库」核心思路；Redis String 每视频一 key 与 Hash 分片的对比、为何分片 256 个及 Cluster slot 分布；写入链路网关限流鉴权→Set 幂等→HINCRBY 原子自增→Kafka 攒批落库，Lua 防止取消点赞减成负数；读取三级缓存 Caffeine/Redis/MySQL、热 key 与 singleflight 请求合并；最终一致性、AOF+RDB、计数表与明细表分离，以及 Redis 宕机降级、防刷、点赞列表查询等追问。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-14-qps-surge/">QPS 暴涨 10 倍的四层保命链路：限流降级、多级缓存、MQ 削峰与存储兜底</a> <p>梳理高并发应急系统设计题：先追问流量形状（脉冲/持续、单点/全站、真实/攻击）并按监控指标定位瓶颈；扩容为何是最后一步（分钟级追不上秒级、冷启动反压下游）；四层链路——限流降级（粒度、令牌桶 SmoothBursty/WarmingUp、Redis+Lua 集群固定/滑动窗口、排队/兜底/拒绝三类降级、Sentinel blockHandler、阈值靠压测）、多级缓存（Caffeine+Redis、穿透/击穿/雪崩、热 key 本地缓存与打散）、MQ 削峰（Redis 预扣+异步落库、摊平非提速、积压三招、幂等）、存储兜底（连接池参数、条件 UPDATE、库存分桶三代价、读写分离与慢 SQL 熔断），以及 HPA 预热渐进放量、客户端重试放大、功能取舍等追问。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/summary-10-inventory-consistency/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">分布式库存扣减一致性：四层防线、DB 条件更新裁决与对账补偿</div> </a> <a class="next" href="/blog/summary-11-like-counter/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">百万级 QPS 点赞计数器设计：Redis Hash 分片、异步落库与三级缓存</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"防刷单/刷优惠券系统设计：四层纵深防御、算法收敛与存储兜底","description":"梳理电商风控系统设计考点总结：先认清黑产产业链与「攻击成本 > 收益」的风控本质；再展开接入层（多维度设备指纹、令牌桶限流）、验证层（关键节点验证码、陀螺仪/按压面积/操作间隔/滑动轨迹生物探针）、算法层（基于获客成本的用户权重分档、芝诺悖论收敛、单位置换）、存储层（Long 微单位金额、Lua 原子领券、数据库唯一索引、幽灵路由），并给出 Redis 脑裂/锁超时/MQ 失败/探针被模拟等场景兜底，以及拼多多社交裂变、低客单价、下沉市场的特殊性。","datePublished":"2026-11-30T00:00:00.000Z","dateModified":"2026-11-30T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/summary-01-anti-fraud/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

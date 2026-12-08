@@ -1,0 +1,303 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="梳理微服务发布系统设计题：蓝绿/金丝雀/灰度概念区分；用户/流量比例/设备机型/地域机房四类灰度维度与多维度叠加节奏；网关层全局过滤器与规则引擎按 userId 哈希取模判定（&#38; Integer.MAX_VALUE 消负、哈希保证用户稳定性）；全链路标签透传的跨服务请求头（Feign/Dubbo）与跨线程 TransmittableThreadLocal、线程池 TTL 包装与请求结束清理；配置中心动态下发比例/白名单/开关；放量监控对比指标与配置回滚/版本回滚、新旧版本兼容前提；并覆盖 MIUI OTA、IoT 固件、服务端三条链路特殊性，以及灰度数据对齐、标签遗漏、网关/服务层分工等追问。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="灰度发布体系设计：分流规则、双层切流、全链路标签透传与动态回滚"><meta property="og:description" content="梳理微服务发布系统设计题：蓝绿/金丝雀/灰度概念区分；用户/流量比例/设备机型/地域机房四类灰度维度与多维度叠加节奏；网关层全局过滤器与规则引擎按 userId 哈希取模判定（&#38; Integer.MAX_VALUE 消负、哈希保证用户稳定性）；全链路标签透传的跨服务请求头（Feign/Dubbo）与跨线程 TransmittableThreadLocal、线程池 TTL 包装与请求结束清理；配置中心动态下发比例/白名单/开关；放量监控对比指标与配置回滚/版本回滚、新旧版本兼容前提；并覆盖 MIUI OTA、IoT 固件、服务端三条链路特殊性，以及灰度数据对齐、标签遗漏、网关/服务层分工等追问。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/summary-08-gray-release/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>灰度发布体系设计：分流规则、双层切流、全链路标签透传与动态回滚</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/java/">Java 总结</a>  <span class="sep">/</span> <span class="current">灰度发布体系设计：分流规则、双层切流、全链路标签透传与动态回滚</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>灰度发布体系设计：分流规则、双层切流、全链路标签透传与动态回滚</h1> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026年11月30日</time>  <span>· 约 6 分钟</span> <span>· 2055 字</span> <span class="meta-tags"> <a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/25f9c7fa/">#总结</a><a class="tag" href="/tags/ebe7e5b0/">#系统设计</a><a class="tag" href="/tags/79c28721/">#微服务</a><a class="tag" href="/tags/94db1221/">#灰度发布</a> </span> </div> </header>   <p>这篇整理一道微服务与分布式发布题：设计一套可控、可观测、可回滚的灰度发布体系。重点不是懂不懂「灰度」这个词，而是有没有真正上手做过一次完整发布。代码与配置为通用示例。</p>
+<h2 id="一概念对齐灰度金丝雀蓝绿是不是一回事">一、概念对齐：灰度、金丝雀、蓝绿是不是一回事</h2>
+<table>
+<thead>
+<tr>
+<th>发布方式</th>
+<th>核心做法</th>
+<th>回滚难度</th>
+<th>适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>蓝绿发布</td>
+<td>同时启两套完整环境（蓝=旧、绿=新），流量整体切换</td>
+<td>低，直接切回蓝</td>
+<td>机器资源充足，对停机敏感</td>
+</tr>
+<tr>
+<td>金丝雀发布</td>
+<td>先放一小撮流量到新版本，没问题再逐步放大</td>
+<td>中</td>
+<td>快速验证新版本可用性</td>
+</tr>
+<tr>
+<td>灰度发布</td>
+<td>按规则（用户/比例/设备/地域）精细放量，逐步覆盖</td>
+<td>中，需按规则回滚</td>
+<td>业务复杂、需精细控制放量节奏</td>
+</tr>
+</tbody>
+</table>
+<p>金丝雀是灰度的「乞丐版」——只按流量比例放量；灰度发布多了「按规则」的维度。</p>
+<h2 id="二灰度的灵魂按什么规则分流">二、灰度的灵魂：按什么规则分流</h2>
+<p>灰度本质回答「这次发布先让谁用上新版本」，常见四类维度：</p>
+<table>
+<thead>
+<tr>
+<th>灰度维度</th>
+<th>示例</th>
+<th>优点</th>
+<th>缺点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>用户维度</td>
+<td>白名单、VIP、按 userId 哈希</td>
+<td>精准、可控、可定向</td>
+<td>样本可能不具代表性</td>
+</tr>
+<tr>
+<td>流量比例</td>
+<td>1% → 5% → 20% → 100%</td>
+<td>简单、统计意义强</td>
+<td>无法定向特定人群</td>
+</tr>
+<tr>
+<td>设备/机型</td>
+<td>手机型号、固件版本、App 版本</td>
+<td>适配 IoT/App 场景</td>
+<td>维度复杂，规则维护成本高</td>
+</tr>
+<tr>
+<td>地域/机房</td>
+<td>按城市、可用区</td>
+<td>隔离故障域、就近验证</td>
+<td>覆盖慢</td>
+</tr>
+</tbody>
+</table>
+<p>维度选择是「可控性」与「代表性」的权衡：白名单可控但样本偏，流量比例代表性强但无法定向。成熟方案往往多维度叠加：先白名单（内测）→ 再按比例（小流量）→ 再按地域（扩面）→ 最后全量。</p>
+<h2 id="三第一层实现网关层流量切分">三、第一层实现：网关层流量切分</h2>
+<p>所有请求都经过网关，在这里分流成本最低、覆盖最全。以 Spring Cloud Gateway 为例写全局灰度过滤器：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Component</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> GrayReleaseFilter</span><span style="color:#D73A49;--shiki-dark:#F97583"> implements</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> GlobalFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#6F42C1;--shiki-dark:#B392F0">Ordered</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> GrayRuleEngine grayRuleEngine;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> GrayReleaseFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(GrayRuleEngine </span><span style="color:#E36209;--shiki-dark:#FFAB70">grayRuleEngine</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.grayRuleEngine </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grayRuleEngine;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Mono&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Void</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#6F42C1;--shiki-dark:#B392F0">filter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ServerWebExchange </span><span style="color:#E36209;--shiki-dark:#FFAB70">exchange</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, GatewayFilterChain </span><span style="color:#E36209;--shiki-dark:#FFAB70">chain</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        String userId </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> exchange.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getRequest</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getHeaders</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getFirst</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"X-User-Id"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 命中灰度则打上灰度标签</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (grayRuleEngine.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isGrayUser</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(userId)) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            ServerHttpRequest mutated </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> exchange.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getRequest</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">mutate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    .</span><span style="color:#6F42C1;--shiki-dark:#B392F0">header</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"X-Gray"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"true"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    .</span><span style="color:#6F42C1;--shiki-dark:#B392F0">build</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            exchange </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> exchange.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">mutate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">request</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(mutated).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">build</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> chain.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">filter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(exchange);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> getOrder</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 优先级最高，最先执行</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>判定引擎核心是用户维度哈希取模：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Component</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> GrayRuleEngine</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Set&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> grayWhitelist </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HashSet&#x3C;>(Arrays.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">asList</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"admin_001"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"beta_001"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 规则一：白名单优先；规则二：按 userId 哈希取模，落入前 grayPercent% 即命中</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isGrayUser</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">userId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (userId </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ||</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userId.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isEmpty</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (grayWhitelist.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">contains</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(userId)) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 白名单直接命中，内测/定向放量</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> bucket </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (userId.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hashCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x26;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Integer.MAX_VALUE) </span><span style="color:#D73A49;--shiki-dark:#F97583">%</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 100</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> bucket </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> currentGrayPercent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> currentGrayPercent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 放量比例由配置中心动态下发，避免每次调整都重启服务</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>两个易被追问的点：</p>
+<ol>
+<li><strong>为什么哈希要 <code>&#x26; Integer.MAX_VALUE</code></strong>：<code>hashCode()</code> 可能返回负数，负数取模还是负数，导致部分用户永远无法命中灰度。按位与把符号位清零，得到非负值，保证结果非负；</li>
+<li><strong>为什么用哈希而不是随机</strong>：随机会导致同一用户这次命中灰度、下次又回到正常，状态有变更的场景（如灰度改了数据结构）会直接出 bug。哈希取模保证用户稳定性——同一用户始终在同一侧。</li>
+</ol>
+<h2 id="四第二层实现全链路灰度标签透传真正的难点">四、第二层实现：全链路灰度标签透传（真正的难点）</h2>
+<p>灰度最难的不是切流量，而是标签不丢。请求经过 <code>网关 → 服务A → 服务B → 服务C</code>，只在网关打标签，服务 C 根本不知道这是灰度请求，没法走灰度逻辑。透传分两个战场：跨服务和跨线程。</p>
+<h3 id="41-跨服务透传请求头">4.1 跨服务透传：请求头</h3>
+<p>Dubbo 用 <code>RpcContext</code> 或自定义 Filter，Spring Cloud 用 <code>RequestInterceptor</code>，把 <code>X-Gray</code> 头从上游客传给下游：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// Feign 调用时自动把灰度标签塞进下游请求头</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Component</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> GrayHeaderInterceptor</span><span style="color:#D73A49;--shiki-dark:#F97583"> implements</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> RequestInterceptor</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> apply</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(RequestTemplate </span><span style="color:#E36209;--shiki-dark:#FFAB70">template</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (GrayContext.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isGray</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            template.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">header</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"X-Gray"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"true"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="42-跨线程透传可传递-threadlocal">4.2 跨线程透传：可传递 ThreadLocal</h3>
+<p>最容易踩坑的地方：用普通 <code>ThreadLocal</code> 存标签交给线程池，子线程拿不到，灰度逻辑悄悄失效。正确姿势是<strong>可传递的 ThreadLocal</strong>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 用 TransmittableThreadLocal 而非普通 ThreadLocal</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 普通 ThreadLocal 子线程完全拿不到；JDK 自带 InheritableThreadLocal 只在创建线程时复制一次，线程池复用后失效</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> GrayContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> TransmittableThreadLocal&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Boolean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> GRAY_TAG </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> TransmittableThreadLocal&#x3C;>();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> setGray</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">boolean</span><span style="color:#E36209;--shiki-dark:#FFAB70"> gray</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) { GRAY_TAG.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(gray); }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isGray</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() { </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Boolean.TRUE.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">equals</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(GRAY_TAG.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">get</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()); }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> clear</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() { GRAY_TAG.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">remove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(); }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>TransmittableThreadLocal</code> 来自阿里开源的 <code>transmittable-thread-local</code>（包名 <code>com.alibaba.ttl</code>），不是 JDK 自带，需额外依赖；它也不会自动透传到子线程——线程池要用 <code>TtlExecutors.getTtlExecutorService()</code> 包一层，异步任务才能读到标签。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 入口拦截器：从请求头读标签写入上下文</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> GrayTagInterceptor</span><span style="color:#D73A49;--shiki-dark:#F97583"> implements</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> HandlerInterceptor</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> preHandle</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(HttpServletRequest </span><span style="color:#E36209;--shiki-dark:#FFAB70">request</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, HttpServletResponse </span><span style="color:#E36209;--shiki-dark:#FFAB70">response</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Object </span><span style="color:#E36209;--shiki-dark:#FFAB70">handler</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        GrayContext.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setGray</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"true"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">equals</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getHeader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"X-Gray"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)));</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> afterCompletion</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(HttpServletRequest </span><span style="color:#E36209;--shiki-dark:#FFAB70">request</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, HttpServletResponse </span><span style="color:#E36209;--shiki-dark:#FFAB70">response</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Object </span><span style="color:#E36209;--shiki-dark:#FFAB70">handler</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Exception </span><span style="color:#E36209;--shiki-dark:#FFAB70">ex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        GrayContext.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">clear</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 请求结束必须清理，防止线程池复用串味</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<blockquote>
+<p>全链路灰度的本质是标签的可达性：跨服务（请求头）和跨线程（可传递 ThreadLocal）两个维度都不丢。丢任何一个，灰度就成了半吊子灰度，新旧逻辑混跑，出了 bug 都查不到根因。</p>
+</blockquote>
+<h2 id="五第三层实现配置中心动态下发">五、第三层实现：配置中心动态下发</h2>
+<p>每次调比例都发版重启，那和没灰度没区别。正确做法是把灰度策略抽到配置中心，动态下发、实时生效。以 Apollo 为例：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="yaml"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 配置中心灰度配置项（示例）</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">gray</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">  switch</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#6A737D;--shiki-dark:#6A737D">            # 灰度总开关，紧急情况一键关停</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">  percent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#6A737D;--shiki-dark:#6A737D">              # 灰度流量比例，0~100</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">  whitelist</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">admin_001,beta_001</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">  grayServices</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">user-service,order-service</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Service</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> GrayConfigService</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">ApolloConfig</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Config config;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> volatile</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grayPercent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> volatile</span><span style="color:#D73A49;--shiki-dark:#F97583"> boolean</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> graySwitch </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">ApolloConfigChangeListener</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> onChange</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ConfigChangeEvent </span><span style="color:#E36209;--shiki-dark:#FFAB70">event</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 配置变更时刷新本地缓存，无需重启</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.graySwitch </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> config.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getBooleanProperty</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"gray.switch"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.grayPercent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> config.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getIntProperty</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"gray.percent"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isGrayOpen</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() { </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> graySwitch; }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> getGrayPercent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() { </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grayPercent; }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>灰度策略必须配置化 + 动态化：比例、白名单、开关全部进配置中心，才能几秒内从 5% 拉到 100%，或发现异常一键回滚到 0。</p>
+<h2 id="六灰度生命周期放量监控回滚">六、灰度生命周期：放量、监控、回滚</h2>
+<p>一次完整灰度的节奏中，每一步都要盯住新旧版本监控指标对比，这是灰度与裸奔上线的分水岭：</p>
+<table>
+<thead>
+<tr>
+<th>监控维度</th>
+<th>具体指标</th>
+<th>异常信号</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>可用性</td>
+<td>错误率、超时率</td>
+<td>灰度组错误率显著高于对照组</td>
+</tr>
+<tr>
+<td>性能</td>
+<td>RT、TP99、QPS</td>
+<td>灰度组 RT 明显劣化</td>
+</tr>
+<tr>
+<td>业务</td>
+<td>下单成功率、支付成功率</td>
+<td>核心转化指标下滑</td>
+</tr>
+<tr>
+<td>资源</td>
+<td>CPU、内存、GC</td>
+<td>灰度实例资源异常飙升</td>
+</tr>
+</tbody>
+</table>
+<p>回滚是最后一道保险，必须一键化，两条路径：</p>
+<ol>
+<li><strong>配置回滚</strong>：把 <code>gray.percent</code> 拉到 0 或关掉灰度开关，秒级生效，流量瞬间回到旧版本；</li>
+<li><strong>版本回滚</strong>：灰度集群独立部署时，直接切断灰度集群路由，全部切回稳定集群。</li>
+</ol>
+<blockquote>
+<p>回滚前提是新旧版本兼容：灰度期间要保证数据格式、接口、存储结构向前兼容，否则回滚后老版本读不懂新数据，回滚就变成二次事故。</p>
+</blockquote>
+<h2 id="七场景特殊性三条不同的灰度链路">七、场景特殊性：三条不同的灰度链路</h2>
+<table>
+<thead>
+<tr>
+<th>业务线</th>
+<th>灰度对象</th>
+<th>核心维度</th>
+<th>特殊难点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MIUI 系统 OTA</td>
+<td>手机 ROM 升级</td>
+<td>机型 + 地域 + 批次</td>
+<td>升级包一旦下发无法即时撤回，必须分批按机型灰度</td>
+</tr>
+<tr>
+<td>米家 IoT 固件</td>
+<td>智能硬件设备</td>
+<td>设备型号 + 固件版本 + 设备 ID</td>
+<td>设备离线、回滚困难，灰度必须更保守</td>
+</tr>
+<tr>
+<td>服务端</td>
+<td>商城/广告/账号</td>
+<td>用户 + 流量比例</td>
+<td>与常规微服务灰度一致，需与 App 灰度联动</td>
+</tr>
+</tbody>
+</table>
+<p>IoT 固件和手机 OTA 的灰度比服务端更讲究按设备维度分批：固件一旦推给设备回滚成本极高，放量节奏必须更慢、更保守。</p>
+<h2 id="八常见追问速答">八、常见追问速答</h2>
+<ul>
+<li><strong>灰度数据写不同库，回滚后怎么对齐</strong>：灰度期间不拆库、只拆流量，新旧版本共用同一份数据，靠代码向前兼容保证两边都能读写；确需新表新字段就加双写，新版本同时写新旧表，回滚后老版本仍能读旧表，全量稳定后再下线双写。</li>
+<li><strong>怎么防止灰度用户一直灰、永不回正常侧</strong>：哈希取模天然固定，需要反向放量——全量后下掉灰度逻辑或把 <code>percent</code> 拉到 100；中途撤回某批用户靠白名单 + 配置动态调整，而非改哈希算法。</li>
+<li><strong>中间服务没升级、不认识标签会怎样</strong>：原则是「能透传就透传，读不到就按正常处理」。下游读不到 <code>X-Gray</code> 头默认走正常分支，不报错；标签是尽力而为的透传，不是强依赖。要保证不丢，靠统一 RPC 框架拦截器（如 Dubbo Filter）在框架层统一透传。</li>
+<li><strong>网关层切流还是服务层切流</strong>：两者配合，不是二选一。网关层负责第一刀——按用户/比例打标签并路由；服务层负责第二刀——按标签决定走灰度还是正常逻辑。只做网关不做服务层，等于只换入口；只做服务层不做网关，标签无从来。</li>
+</ul>
+<h2 id="九小结">九、小结</h2>
+<ol>
+<li><strong>按规则放量</strong>：用户/比例/设备/地域多维叠加，白名单内测 → 小比例 → 扩地域 → 全量；</li>
+<li><strong>双层切流 + 标签透传</strong>：网关哈希判定流量归属，服务层按标签走分支；请求头跨服务、可传递 ThreadLocal 跨线程，保证标签链路不丢；</li>
+<li><strong>动态放量、监控回滚</strong>：策略进配置中心秒级可调，新旧版本指标对比兜底，异常一键回滚，且回滚前提是数据向前兼容。</li>
+</ol>
+<blockquote>
+<p>备注：本篇为个人学习整理，内容基于公开学习资料归纳；灰度规则、阈值与监控指标需结合实际业务与发布平台落地。</p>
+</blockquote> <div class="post-copyright"> <p><strong>本文标题：</strong>灰度发布体系设计：分流规则、双层切流、全链路标签透传与动态回滚</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/summary-08-gray-release/">https://zhanzhenguan.github.io/blog/summary-08-gray-release/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-05-dispatch-algo/">1000 人抢 50 辆车：派单算法设计——就近匹配、批量最优、分片调度与公平策略</a> <p>滴滴派单考点总结：早高峰地铁口 1000 个打车请求、3 公里内仅 50 辆空车，供需比 20:1，怎么派单。题目本质是资源分配而非找最近距离：先到先得为什么把打车变成抢红包；就近派单的 GeoHash 邻格检索、直线距离≠到达时间、局部最优问题与双派单事故的 Redis Lua 原子占车解法；批量匹配用二部图 + KM 算法求最大权匹配但 O(n³) 只能小窗口小区域；再到城市分片网格匹配、边界借车；最后说明公平是产品规则而非算法属性，对比等待时长加权、调度费、拼车、预约等策略的效率/公平/成本取舍。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-09-hot-event-surge/">千万级热点瞬间涌入怎么不崩：热点探测、资源隔离、读写拆分与降级取舍</a> <p>新浪热点高并发考点总结：顶流官宣，千万级评论转发一小时内涌入、所有人刷同一页面，系统按日常峰值配容量、事先无信号，如何保证不崩。先认清热点流量的特点是「偏」不是「大」；分析全站扩容为什么救不了单条热点（冷缓存回源、热点 Key 仍落同一分片、扩容有预热窗口）；再讲滑动窗口热点探测与阈值权衡；读侧本地缓存/CDN/Key 打散/线程池隔离，写侧 MQ 排队匀速消费、限流异步化；最后给出按用户感知排序的降级清单与分层防御链，核心取舍是核心链路优先、非核心可牺牲。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-10-inventory-consistency/">分布式库存扣减一致性：四层防线、DB 条件更新裁决与对账补偿</a> <p>梳理库存不超卖系统设计题：先掰正线性一致性定义与「宁可少卖不可超卖」取舍；四层定位——Redis Lua 预扣减扛流量、DB 条件更新（stock &gt;= n）作一致性底线、分布式锁/分段库存减压、对账补偿闭环；讲清 Lua 原子性与主从异步丢数据、条件 UPDATE 三要点（判断写入同原子、单行串行化、失败回滚）、应用层算新值丢失更新、SELECT FOR UPDATE 与条件 UPDATE 的锁起点差异、Redisson 看门狗与丢锁窗口、分段库存天然不超卖但可能少卖、本地消息表/事务消息/唯一键幂等/定时对账以 DB 为准，以及分库分表分片键、先扣库存还是先建订单等追问。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/summary-07-g1-gc/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">G1 垃圾收集器原理与调优：Region 模型、Mixed GC、SATB 并发标记</div> </a> <a class="next" href="/blog/summary-09-hot-event-surge/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">千万级热点瞬间涌入怎么不崩：热点探测、资源隔离、读写拆分与降级取舍</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"灰度发布体系设计：分流规则、双层切流、全链路标签透传与动态回滚","description":"梳理微服务发布系统设计题：蓝绿/金丝雀/灰度概念区分；用户/流量比例/设备机型/地域机房四类灰度维度与多维度叠加节奏；网关层全局过滤器与规则引擎按 userId 哈希取模判定（& Integer.MAX_VALUE 消负、哈希保证用户稳定性）；全链路标签透传的跨服务请求头（Feign/Dubbo）与跨线程 TransmittableThreadLocal、线程池 TTL 包装与请求结束清理；配置中心动态下发比例/白名单/开关；放量监控对比指标与配置回滚/版本回滚、新旧版本兼容前提；并覆盖 MIUI OTA、IoT 固件、服务端三条链路特殊性，以及灰度数据对齐、标签遗漏、网关/服务层分工等追问。","datePublished":"2026-11-30T00:00:00.000Z","dateModified":"2026-11-30T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/summary-08-gray-release/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

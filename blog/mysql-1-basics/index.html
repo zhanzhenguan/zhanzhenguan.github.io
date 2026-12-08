@@ -47,7 +47,20 @@ zane
 <li><strong>存储引擎层</strong>：负责数据的实际存储和读取，采用插件式架构（像可插拔的 U 盘）。InnoDB 是目前的默认引擎，也是重点讨论对象。</li>
 </ul>
 <p>类比：把 MySQL 想象成一个餐厅——Server 层是大堂经理（接待客人、理解需求、规划上菜顺序），存储引擎是后厨（真正烹饪食物）。大堂经理不管后厨用什么锅，只负责把顾客订单翻译成后厨能理解的指令。</p>
-<p><img src="/blog/mysql-1-basics/mysql-1-basics-01.png" alt="MySQL 分层架构"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    subgraph Server["Server 层（不依赖具体引擎）"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        A["连接器：连接管理、身份校验、权限检查"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        B["分析器：词法分析 + 语法分析"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        C["优化器：选择索引、决定 JOIN 顺序、生成执行计划"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        D["执行器：调用引擎接口、逐行读取数据"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        A --> B --> C --> D</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    end</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    subgraph Engine["存储引擎层（插件式可替换）"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        E["InnoDB（默认，支持事务/行锁/MVCC）"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        F["MyISAM 及其他引擎"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    end</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> F</span></span></code></pre>
 <h3 id="23-一条-select-的执行流程">2.3 一条 SELECT 的执行流程</h3>
 <pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">SELECT</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> FROM</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> user </span><span style="color:#D73A49;--shiki-dark:#F97583">WHERE</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> id </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
 <p>这条语句在 MySQL 内部的完整旅程：</p>
@@ -66,7 +79,6 @@ zane
 <blockquote>
 <p>小贴士：MySQL 8.0 移除了查询缓存。一旦表有写操作，缓存就失效，高并发写入场景下维护缓存的成本反而比直接查还要大，这是个「好心办坏事」的设计。</p>
 </blockquote>
-<p><img src="/blog/mysql-1-basics/mysql-1-basics-02.png" alt="SQL 执行流程"></p>
 <h3 id="24-一条-update-的完整旅程">2.4 一条 UPDATE 的完整旅程</h3>
 <p>查询只读不写，更新语句则涉及非常重要的日志机制。以 <code>UPDATE user SET name = '张三' WHERE id = 1;</code> 为例：</p>
 <pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>执行器找到 id=1 的行</span></span>
@@ -150,7 +162,6 @@ zane
 <li><strong>并发性能</strong>：行级锁意味着不同用户可以同时修改不同的行，互不干扰；MyISAM 的表级锁则是一人改表、全员排队；</li>
 <li><strong>崩溃恢复</strong>：服务器突然断电时，InnoDB 靠 redo log 能把已提交的数据找回来，MyISAM 只能依赖 luck。</li>
 </ol>
-<p><img src="/blog/mysql-1-basics/mysql-1-basics-03.png" alt="InnoDB 与 MyISAM 对比"></p>
 <p><strong>一句话总结</strong>：MyISAM 适合的场景极其有限（只读日志表、数据仓库类场景），面向 Java 业务开发，选 InnoDB 就对了。</p>
 <h2 id="四小结">四、小结</h2>
 <p>学完本篇，应该能回答四个问题：MySQL 分几层架构、Server 层和引擎层分别负责什么；一条 SELECT / UPDATE 在内部经历了哪些步骤；InnoDB 比 MyISAM 强在哪里、为什么是默认选择；Buffer Pool 是做什么的。</p>

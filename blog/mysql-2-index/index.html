@@ -30,7 +30,6 @@ zane
 <li>最下层是叶子节点，相当于”目的地”，存储所有记录；</li>
 <li>所有叶子节点之间用双向链表相连，方便前后遍历。</li>
 </ol>
-<p><img src="/blog/mysql-2-index/mysql-2-index-01.png" alt="B+Tree 索引结构"></p>
 <h3 id="23-四个核心优势">2.3 四个核心优势</h3>
 <table>
 <thead>
@@ -91,7 +90,13 @@ zane
 <pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>第 1 步：在 name 索引树中查找"张三" → 得到主键 id=1</span></span>
 <span class="line"><span>第 2 步：拿着 id=1 再去主键索引树中查找 → 得到整行数据</span></span></code></pre>
 <p>第 2 步就是<strong>回表</strong>——多走了一次主键索引树的查找，相当于多一倍磁盘 I/O。</p>
-<p><img src="/blog/mysql-2-index/mysql-2-index-02.png" alt="回表与覆盖索引"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Q["按 name = '张三' 查询"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    S["二级索引树（name）&#x3C;br/>叶子存 (name, 主键 id)"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    P["聚簇索引树（主键 id）&#x3C;br/>叶子存整行数据"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    R["返回完整行"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Q --> S -->|"拿到主键 id=1"| P --> R</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    S -.->|"所需列已全在索引里（覆盖索引）"| R</span></span></code></pre>
 <h3 id="34-覆盖索引一劳永逸避免回表">3.4 覆盖索引：一劳永逸避免回表</h3>
 <pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- ❌ 需要回表：name 索引只有 name + id，age、city 要回表取</span></span>
 <span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">SELECT</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> id, </span><span style="color:#D73A49;--shiki-dark:#F97583">name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, age, city </span><span style="color:#D73A49;--shiki-dark:#F97583">FROM</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> user </span><span style="color:#D73A49;--shiki-dark:#F97583">WHERE</span><span style="color:#D73A49;--shiki-dark:#F97583"> name</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '张三'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
@@ -119,7 +124,6 @@ zane
 <span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">SELECT</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> FROM</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test </span><span style="color:#D73A49;--shiki-dark:#F97583">WHERE</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> b </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#D73A49;--shiki-dark:#F97583"> AND</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> c </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;         </span><span style="color:#6A737D;--shiki-dark:#6A737D">-- 同上</span></span>
 <span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">SELECT</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> FROM</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test </span><span style="color:#D73A49;--shiki-dark:#F97583">WHERE</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> c </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;                    </span><span style="color:#6A737D;--shiki-dark:#6A737D">-- 同上</span></span></code></pre>
 <p>一句话记住：没有最左边那一列，后面的列就像断了线的珠子——散了。</p>
-<p><img src="/blog/mysql-2-index/mysql-2-index-03.png" alt="联合索引最左前缀"></p>
 <h3 id="42-索引下推mysql-56">4.2 索引下推（MySQL 5.6+）</h3>
 <pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 联合索引 idx_name_age(name, age)</span></span>
 <span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">SELECT</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> FROM</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> user </span><span style="color:#D73A49;--shiki-dark:#F97583">WHERE</span><span style="color:#D73A49;--shiki-dark:#F97583"> name</span><span style="color:#D73A49;--shiki-dark:#F97583"> LIKE</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '张%'</span><span style="color:#D73A49;--shiki-dark:#F97583"> AND</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> age </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 25</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>

@@ -64,7 +64,6 @@ zane
 <blockquote>
 <p>注意：<code>EXPLAIN ANALYZE</code> 会真正执行语句。它对多表 <code>UPDATE</code>/<code>DELETE</code> 也支持，跑下去会真改数据（单表 DML 不在支持范围内，会报 <code>ERROR 1288</code>），生产环境别随手跑。</p>
 </blockquote>
-<p><img src="/blog/mysql-8-internals/mysql-8-internals-01.png" alt="优化器成本估算"></p>
 <h2 id="二索引下推联合索引为什么只用了第一列">二、索引下推：联合索引为什么只用了第一列</h2>
 <p>假设有索引 <code>(zipcode, lastname, firstname)</code>，查询是：</p>
 <pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">SELECT</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> FROM</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> people</span></span>
@@ -191,7 +190,6 @@ zane
 </tbody>
 </table>
 <p>想知道联合索引用到了几列，看 <code>key_len</code>：它等于参与定位的列宽之和，只用到第一列时就等于第一列宽度。</p>
-<p><img src="/blog/mysql-8-internals/mysql-8-internals-02.png" alt="索引路线与回表"></p>
 <h2 id="四filesortorder-by-的成本花在哪">四、filesort：ORDER BY 的成本花在哪</h2>
 <p>看到 <code>filesort</code>，很多人第一反应是”要写磁盘了”。这个名字起得不好——<strong>它可能全程都在内存里完成，一个字节都不落盘。</strong></p>
 <h3 id="41-什么时候出现">4.1 什么时候出现</h3>
@@ -412,7 +410,11 @@ zane
 </tbody>
 </table>
 <p>两者思路一致：把存量数据搬过去、增量变更持续同步过去，最后用一个短暂的 <code>RENAME</code> 完成切换——真正”锁定”原表的时间，从”整个重建过程”压缩到最后那次改名。</p>
-<p><img src="/blog/mysql-8-internals/mysql-8-internals-03.png" alt="影子表在线变更"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    O["原表 t_order"] --> S["影子表 t_order_new（新结构）"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    S -->|"存量数据一次性拷贝"| S</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    O -->|"增量变更持续同步&#x3C;br/>触发器(pt-osc) / 监听 binlog(gh-ost)"| S</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    S -->|"短暂 RENAME 切换"| N["新表承接流量"]</span></span></code></pre>
 <h2 id="八小结">八、小结</h2>
 <p>七个机制说的是同一件事的两面：<strong>你写的是”要什么”，MySQL 干的是一堆你没说出口的决定。</strong> 慢往往不是因为写错了，而是不知道它在替你做哪些决定。</p>
 <p>三句最关键的认知：</p>

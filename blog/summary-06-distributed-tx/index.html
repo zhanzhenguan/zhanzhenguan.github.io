@@ -1,0 +1,266 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="梳理阿里高频考点总结：分布式事务主流方案与适用场景。先从 CAP 理解为什么没有通吃方案，再分强一致派（2PC/3PC）与最终一致派（TCC/Saga/可靠消息/最大努力通知）逐条拆解一致性强度、吞吐、业务侵入与短板；讲清 TCC 的空回滚、幂等、悬挂三个坑，本地消息表与 RocketMQ 事务消息的区别，以及 Seata 的 TC/TM/RM 三角色与 AT/TCC/Saga/XA 四模式、AT 的 undo_log + 全局锁原理，最后给出场景选型表。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="分布式事务 6 种方案选型：2PC/3PC、TCC、Saga、可靠消息、最大努力通知与 Seata"><meta property="og:description" content="梳理阿里高频考点总结：分布式事务主流方案与适用场景。先从 CAP 理解为什么没有通吃方案，再分强一致派（2PC/3PC）与最终一致派（TCC/Saga/可靠消息/最大努力通知）逐条拆解一致性强度、吞吐、业务侵入与短板；讲清 TCC 的空回滚、幂等、悬挂三个坑，本地消息表与 RocketMQ 事务消息的区别，以及 Seata 的 TC/TM/RM 三角色与 AT/TCC/Saga/XA 四模式、AT 的 undo_log + 全局锁原理，最后给出场景选型表。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/summary-06-distributed-tx/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>分布式事务 6 种方案选型：2PC/3PC、TCC、Saga、可靠消息、最大努力通知与 Seata</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/java/">Java 总结</a>  <span class="sep">/</span> <span class="current">分布式事务 6 种方案选型：2PC/3PC、TCC、Saga、可靠消息、最大努力通知与 Seata</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>分布式事务 6 种方案选型：2PC/3PC、TCC、Saga、可靠消息、最大努力通知与 Seata</h1> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026年11月30日</time>  <span>· 约 10 分钟</span> <span>· 3177 字</span> <span class="meta-tags"> <a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/25f9c7fa/">#总结</a><a class="tag" href="/tags/00ea564d/">#分布式</a><a class="tag" href="/tags/9f82401d/">#事务</a><a class="tag" href="/tags/tcc/">#TCC</a> </span> </div> </header>   <p>这类题在阿里系出现频率很高。坑不在前半句「有哪几种方案」——背一背就有；<strong>真正的杀招在后半句：各自适用什么场景</strong>。题目想考察的是一张选型地图：什么场景上哪个方案、各自要付什么代价。先从底层约束看透这道题，再逐条拆解。内容为通用方案示例。</p>
+<h2 id="一为什么没有标准答案">一、为什么没有「标准答案」</h2>
+<p>单机数据库里一个 <code>BEGIN ... COMMIT</code> 包住所有操作，ACID 由数据库引擎兜底。一旦业务拆成订单库、库存库、账户库三个独立数据库，<code>COMMIT</code> 就只对自己这一个库生效——<strong>没有哪个「总事务」能同时管住它们三个</strong>。所有分布式事务方案，本质上都在解决同一个问题：怎么让跨多个资源的一次操作，最终要么全成功、要么全失败。</p>
+<h3 id="11-cap-决定了所有方案的天花板">1.1 CAP 决定了所有方案的天花板</h3>
+<ul>
+<li><strong>C（Consistency）一致性</strong>：所有节点看到的数据一致；</li>
+<li><strong>A（Availability）可用性</strong>：每个请求都能得到响应；</li>
+<li><strong>P（Partition tolerance）分区容错</strong>：网络分区时系统仍能工作。</li>
+</ul>
+<p>网络分区在分布式环境里必然发生，所以 <strong>P 是必选项</strong>，真正要取舍的只有 C 和 A。由此分出两大流派：</p>
+<ul>
+<li><strong>强一致派（2PC / 3PC）</strong>：优先保 C，牺牲一部分 A——操作期间资源被锁住，别人进不来；</li>
+<li><strong>最终一致派（TCC / Saga / 可靠消息 / 最大努力通知）</strong>：优先保 A，允许中间态短暂不一致，但最终收敛到一致。</li>
+</ul>
+<blockquote>
+<p>一句话记住：<strong>强一致派用「锁」换正确，最终一致派用「补偿/重试」换吞吐。</strong></p>
+</blockquote>
+<h3 id="12-六种方案全景">1.2 六种方案全景</h3>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>一致性强度</th>
+<th>性能/吞吐</th>
+<th>业务侵入</th>
+<th>典型场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2PC / XA</td>
+<td>强一致</td>
+<td>低（同步阻塞）</td>
+<td>无（框架层）</td>
+<td>跨库短事务、并发不高</td>
+</tr>
+<tr>
+<td>3PC</td>
+<td>原子提交，分区下仍可能不一致</td>
+<td>更低</td>
+<td>无</td>
+<td>基本已淘汰</td>
+</tr>
+<tr>
+<td>TCC</td>
+<td>最终一致（强最终一致）</td>
+<td>高</td>
+<td>高（每分支写三个方法）</td>
+<td>支付、库存等核心高并发</td>
+</tr>
+<tr>
+<td>Saga</td>
+<td>最终一致</td>
+<td>高</td>
+<td>高（要写补偿）</td>
+<td>长流程履约、旅行预订</td>
+</tr>
+<tr>
+<td>可靠消息</td>
+<td>最终一致</td>
+<td>高</td>
+<td>低</td>
+<td>发积分、发通知等异步场景</td>
+</tr>
+<tr>
+<td>最大努力通知</td>
+<td>最终一致（最弱）</td>
+<td>高</td>
+<td>低</td>
+<td>对外回调、非核心通知</td>
+</tr>
+</tbody>
+</table>
+<p>表里没有一栏是「全绿」的：选了强一致，性能和业务成本就上去；选了高性能，一致性就得往后放。这就是「没有一种能通吃」的由来。</p>
+<h2 id="二强一致派2pc-与-3pc">二、强一致派：2PC 与 3PC</h2>
+<h3 id="21-2pc两阶段提交">2.1 2PC：两阶段提交</h3>
+<p>2PC（Two-Phase Commit）是分布式事务的「祖师爷」，XA 规范就是它的工程实现（MySQL、Oracle 都支持 XA）。它引入一个<strong>协调者（Coordinator）</strong>，把提交拆成两个阶段：</p>
+<ul>
+<li><strong>阶段一（准备/投票）</strong>：协调者问所有参与者「能不能提交？」，参与者执行操作但不提交，各自锁定资源、回复 yes/no；</li>
+<li><strong>阶段二（提交/回滚）</strong>：全票 yes，协调者让所有人提交；只要有一个 no，就让所有人回滚。</li>
+</ul>
+<h3 id="22-2pc-的三个致命伤">2.2 2PC 的三个致命伤</h3>
+<ol>
+<li><strong>同步阻塞</strong>：阶段一之后，所有参与者一直锁着资源等协调者最终指令，这期间别人想操作同一条记录全得排队，并发一高系统直接被拖死；</li>
+<li><strong>单点故障</strong>：协调者在阶段二之前挂了，所有参与者只能干等，资源一直锁着不放；</li>
+<li><strong>数据不一致</strong>：阶段二里协调者发出 commit 后网络抖动，只有部分参与者收到指令——收到的提交了，没收到的还锁着，数据就此分裂。</li>
+</ol>
+<p>正因如此，**2PC 只适合「跨库、短事务、并发不高」**的场景，比如内部对账、定时批处理；拿它扛高并发核心链路基本等于埋雷。</p>
+<h3 id="23-3pc打了补丁却更没人用">2.3 3PC：打了补丁，却更没人用</h3>
+<p>3PC 把两阶段拆成三段：<strong>CanCommit → PreCommit → DoCommit</strong>，两侧都引入超时机制——参与者等不到指令时，会自己根据当前状态决定提交或回滚，不再无限阻塞。</p>
+<p>但代价是：多了一次网络往返，性能更差；超时机制引入后，反而可能出现「部分参与者超时提交、部分回滚」的新不一致。真实工程里 3PC 基本被跳过，更多是一道用来衬托 TCC 的理论题。</p>
+<h2 id="三tcc用业务代码换性能">三、TCC：用业务代码换性能</h2>
+<h3 id="31-三段式try---confirm---cancel">3.1 三段式：Try - Confirm - Cancel</h3>
+<p>TCC（Try-Confirm-Cancel）把「一个分布式事务」拆成「每个参与方各写三个方法」：</p>
+<ul>
+<li><strong>Try</strong>：预留业务资源。扣库存不是真扣，而是把库存<strong>冻结</strong>；扣款不是真扣，而是把金额<strong>冻结</strong>；</li>
+<li><strong>Confirm</strong>：确认提交，真正使用预留的资源（解冻、落账）；</li>
+<li><strong>Cancel</strong>：取消操作，释放预留资源（解冻、退回）。</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// TCC 分支方法示意（每个参与方各提供三段）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> InventoryTcc</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> tryFreeze</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">txId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#E36209;--shiki-dark:#FFAB70"> skuId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#E36209;--shiki-dark:#FFAB70"> count</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// Try：冻结库存，不真正扣减</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> confirmCommit</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">txId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#E36209;--shiki-dark:#FFAB70"> skuId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#E36209;--shiki-dark:#FFAB70"> count</span><span style="color:#24292E;--shiki-dark:#E1E4E8">); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// Confirm：解冻并落账</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> cancelRelease</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">txId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#E36209;--shiki-dark:#FFAB70"> skuId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#E36209;--shiki-dark:#FFAB70"> count</span><span style="color:#24292E;--shiki-dark:#E1E4E8">); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// Cancel：解冻并退回</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>关键点：<strong>Try 阶段没有长事务锁</strong>，只是改了个「冻结状态」，资源在数据库层面仍能正常读；真正的一致性靠 Confirm/Cancel 补偿收敛。TCC 把「数据库层面的锁」换成了「业务层面的冻结标记」，性能远好于 2PC。</p>
+<h3 id="32-tcc-的三个经典坑">3.2 TCC 的三个经典坑</h3>
+<p>TCC 把复杂度从框架层推给了业务层，三个坑是高频追问点：</p>
+<table>
+<thead>
+<tr>
+<th>坑</th>
+<th>现象</th>
+<th>应对</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>空回滚</strong></td>
+<td>Try 还没执行，Cancel 就先到了（Try 超时被判失败），此时没有资源可回滚</td>
+<td>Cancel 时先查 Try 是否执行过，没执行过就只记一条「空回滚」记录</td>
+</tr>
+<tr>
+<td><strong>幂等</strong></td>
+<td>网络重试导致 Confirm/Cancel 被重复调用</td>
+<td>用事务 ID 去重，保证同一分支方法执行多次结果一致</td>
+</tr>
+<tr>
+<td><strong>悬挂</strong></td>
+<td>Cancel 先执行，之后迟到的 Try 才到达并冻结资源，导致资源永远被锁</td>
+<td>Try 执行前先查该事务是否已 Cancel，已 Cancel 则拒绝执行</td>
+</tr>
+</tbody>
+</table>
+<p><strong>适用场景</strong>：高并发、短事务、且业务能接受改造成本的核心链路——支付、库存、红包发放。换算是「性能提升」对冲「业务侵入」。</p>
+<h2 id="四saga长流程事务的解药">四、Saga：长流程事务的解药</h2>
+<p>Saga 不追求「原子提交」，而是把一个长事务拆成一串本地事务 T1、T2、……、Tn，每个 Ti 都配一个反向补偿动作 Ci：</p>
+<ul>
+<li><strong>正向执行</strong>：T1 → T2 → … → Tn，每一步都是自己库里的本地事务，不需要锁、不需要预留；</li>
+<li><strong>一旦某步失败</strong>：<strong>反向补偿</strong>，依次执行 C(n-1)、……、C1，把前面已成功的步骤撤销掉。</li>
+</ul>
+<p>Saga 有两种恢复策略：<strong>正向重试</strong>（失败就重试到成功）和<strong>反向补偿</strong>（失败就回滚）。</p>
+<p>最大优点是<strong>适合长流程</strong>：订机票、酒店、接送机、门票这种跨多个服务、跑几秒甚至几分钟的业务，用 2PC 锁几分钟根本不可想象；Saga 每步都是短本地事务，松耦合。</p>
+<p>天生短板是<strong>没有隔离性</strong>：中间状态（扣了库存但还没扣款）对外可见，别人可能读到「半成品」。一般靠业务侧兜——给中间态加状态位、用预留缓解、或限制查询入口。</p>
+<p><strong>适用场景</strong>：长流程、跨服务多步骤、能接受中间态可见的业务——旅行预订、订单履约、审批流。</p>
+<h2 id="五可靠消息本地消息表与事务消息">五、可靠消息：本地消息表与事务消息</h2>
+<p>这条路线的核心：<strong>把「分布式事务」降级成「本地事务 + 消息最终一致」</strong>。</p>
+<h3 id="51-本地消息表">5.1 本地消息表</h3>
+<p>发起方在自己的<strong>本地事务</strong>里，同时写「业务数据」和「一条待发送消息」到同一张库（业务表和消息表同库，本地事务保证这俩要么都成、要么都不成）；再由定时任务扫消息表投递到 MQ，消费方处理成功后回调改消息状态。</p>
+<p>更轻量的做法：消息成功投递到 MQ 后就标记「已发送」，下游一致性不再靠回调确认，而交给 MQ 重投 + 消费端幂等兜底。关键两点：<strong>消息表和业务表同库同事务</strong>（保证「业务成功」和「消息待发」原子），以及<strong>消费方幂等</strong>（MQ 可能重复投递）。</p>
+<h3 id="52-事务消息rocketmq">5.2 事务消息（RocketMQ）</h3>
+<p>本地消息表的升级版是 MQ 原生支持的<strong>事务消息</strong>。以 RocketMQ 为例：生产者先发一条<strong>半消息</strong>（对消费者不可见），再执行本地事务，然后根据结果向 MQ 确认 commit 或 rollback；MQ 迟迟没收到确认时，会反向<strong>回查</strong>生产者的本地事务状态，据此决定消息投不投。这套机制把「消息表 + 定时扫描」从业务代码挪进了 MQ，业务侵入更小。</p>
+<p><strong>适用场景</strong>：业务侵入最小、吞吐最高的路线，适合异步、可容忍轻微延迟的场景——下单成功后发积分、发短信、更新统计数据。</p>
+<h2 id="六最大努力通知最弱一致性最广适用">六、最大努力通知：最弱一致性，最广适用</h2>
+<p>最大努力通知（Best Effort Notification）是六种里<strong>一致性最弱、实现最简单</strong>的一种：主动方业务处理完成后<strong>尽力通知</strong>被动方结果，通知失败按策略重试（如指数退避），再不行丢定时任务补发；<strong>但不保证通知一定成功</strong>，被动方必须准备一个「主动查询/对账」兜底接口，兜住彻底失败的漏网之鱼。</p>
+<p>它和可靠消息的区别：可靠消息<strong>保证消息最终一定被消费</strong>，最大努力通知<strong>只保证尽力、不保证成功</strong>，靠对账兜底。</p>
+<p><strong>适用场景</strong>：对外系统的结果通知，最典型是支付回调——商户收到支付结果通知后返回 ACK，没收到就重试，商户侧还要能主动查单；允许个别失败，用对账补齐即可。</p>
+<h2 id="七seata把这些方案打包的落地框架">七、Seata：把这些方案打包的落地框架</h2>
+<p>上面六种是思想/模式，真到编码落地绕不开阿里开源的 <strong>Seata</strong>。它有三个角色：<strong>TC（事务协调者，独立部署的 Server）、TM（事务管理者，事务发起方）、RM（资源管理者，每个参与方）</strong>，把前面的模式封装成四种模式：</p>
+<table>
+<thead>
+<tr>
+<th>Seata 模式</th>
+<th>对应思想</th>
+<th>特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>AT</strong></td>
+<td>2PC 的自动化版本</td>
+<td>默认模式，对业务无侵入</td>
+</tr>
+<tr>
+<td><strong>TCC</strong></td>
+<td>手工 TCC</td>
+<td>需要自己写三段方法</td>
+</tr>
+<tr>
+<td><strong>Saga</strong></td>
+<td>长事务补偿</td>
+<td>适合长流程</td>
+</tr>
+<tr>
+<td><strong>XA</strong></td>
+<td>标准 2PC</td>
+<td>强一致，依赖数据库 XA 支持</td>
+</tr>
+</tbody>
+</table>
+<p><strong>AT 模式是高频追问点</strong>，原理如下：</p>
+<ul>
+<li><strong>一阶段</strong>：拦截业务 SQL，解析出执行前快照（before image）和执行后快照（after image），把回滚日志写进 <strong>undo_log 表</strong>，和业务 SQL 在同一个本地事务里一起提交；提交前向 TC 注册分支、申请该行记录的<strong>全局锁</strong>；</li>
+<li><strong>二阶段提交</strong>：TC 通知各 RM，<strong>异步删除 undo_log</strong> 即可，非常轻；</li>
+<li><strong>二阶段回滚</strong>：RM 拿 undo_log 里的 before image，把数据<strong>反向补偿</strong>回去。</li>
+</ul>
+<blockquote>
+<p>一句话概括 AT：用「undo_log + 全局锁」这套机制，把 2PC 两阶段提交做成了对业务几乎无感的自动化版本。代价是需要额外 undo_log 表和全局锁，<strong>不适合长事务</strong>。</p>
+</blockquote>
+<h2 id="八场景选型决策表">八、场景选型决策表</h2>
+<table>
+<thead>
+<tr>
+<th>场景特征</th>
+<th>推荐方案</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>跨库短事务、并发低、强一致</td>
+<td>2PC / XA</td>
+<td>简单正统，但要忍阻塞</td>
+</tr>
+<tr>
+<td>高并发核心链路（支付、库存）</td>
+<td><strong>TCC</strong></td>
+<td>无长事务锁，性能高</td>
+</tr>
+<tr>
+<td>长流程、多步骤、跨服务</td>
+<td><strong>Saga</strong></td>
+<td>每步本地事务，松耦合</td>
+</tr>
+<tr>
+<td>异步场景、可容忍延迟</td>
+<td><strong>可靠消息</strong></td>
+<td>侵入小、吞吐高</td>
+</tr>
+<tr>
+<td>对外通知、非核心</td>
+<td>最大努力通知</td>
+<td>简单，靠对账兜底</td>
+</tr>
+<tr>
+<td>想快速落地、少改业务</td>
+<td><strong>Seata AT</strong></td>
+<td>框架打包，自动化补偿</td>
+</tr>
+</tbody>
+</table>
+<h2 id="九小结">九、小结</h2>
+<ol>
+<li><strong>主线是在一致性强度和系统成本之间找平衡</strong>：强一致靠锁，最终一致靠补偿/重试；理解了 CAP 取舍，任何追问都拆得开；</li>
+<li><strong>强一致派</strong>：2PC 同步阻塞、有单点和分裂风险，只适合低并发短事务；3PC 基本淘汰；</li>
+<li><strong>最终一致派</strong>：TCC 性能好但侵入大，必须处理空回滚、幂等、悬挂；Saga 适合长流程但无隔离性；可靠消息侵入最小；最大努力通知最弱、靠对账兜底；</li>
+<li><strong>落地框架</strong>：Seata 提供 AT/TCC/Saga/XA 四模式，AT 用 undo_log + 全局锁做自动化补偿，是默认首选。</li>
+</ol>
+<blockquote>
+<p>备注：本篇为个人学习整理，内容基于公开学习资料归纳；具体方案选型需结合业务一致性要求、并发量级、团队改造成本与中间件支持情况综合评估。</p>
+</blockquote> <div class="post-copyright"> <p><strong>本文标题：</strong>分布式事务 6 种方案选型：2PC/3PC、TCC、Saga、可靠消息、最大努力通知与 Seata</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/summary-06-distributed-tx/">https://zhanzhenguan.github.io/blog/summary-06-distributed-tx/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-10-inventory-consistency/">分布式库存扣减一致性：四层防线、DB 条件更新裁决与对账补偿</a> <p>梳理库存不超卖系统设计题：先掰正线性一致性定义与「宁可少卖不可超卖」取舍；四层定位——Redis Lua 预扣减扛流量、DB 条件更新（stock &gt;= n）作一致性底线、分布式锁/分段库存减压、对账补偿闭环；讲清 Lua 原子性与主从异步丢数据、条件 UPDATE 三要点（判断写入同原子、单行串行化、失败回滚）、应用层算新值丢失更新、SELECT FOR UPDATE 与条件 UPDATE 的锁起点差异、Redisson 看门狗与丢锁窗口、分段库存天然不超卖但可能少卖、本地消息表/事务消息/唯一键幂等/定时对账以 DB 为准，以及分库分表分片键、先扣库存还是先建订单等追问。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-02-bloom-filter-dedup/">40 亿号码 1GB 内存去重：BitMap 为什么是答案，布隆过滤器为何不适用</a> <p>梳理大数据量精确去重考点总结：先算 HashSet（对象约 60 字节/个、240GB）与 long 数组（32GB）为何装不下；BitMap 用值本身当下标、2^32 位约 512MB、内存看值域不看元素个数的 Java long[] 实现与 bitCount 计数；key 非整数时位图失灵、哈希冲突导致误判等于误删；布隆过滤器多哈希位点亮、只误报不漏报的性质，按 m=-n·ln(p)/(ln2)^2 公式算账（p=0.1% 约 6.7GB，是位图 13 倍），误判率放宽到 10% 仍需 2.2GB；位图与布隆的适用界限、互补不替代，以及字符串场景的分治思路。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-03-cas-aba/">CAS 原理与 ABA 问题：CPU 原子指令、自旋实现与版本号解决方案</a> <p>梳理 CAS 高频考点总结：悲观锁与乐观锁思路对比、Compare And Swap 三参数与原子语义、AtomicInteger 的 do-while 自旋、x86 下 lock cmpxchg 指令与 lock 前缀缓存锁定/MESI 协议、CAS 为何比 synchronized 轻量，以及 CAS 在原子类/AQS/ConcurrentHashMap/无锁队列中的应用；重点讲清 ABA 问题的成因、分场景危害、链表节点丢失风险，并用 AtomicStampedReference 版本号、AtomicMarkableReference 布尔标记、自定义版本号三种方案对比解决。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/summary-05-dispatch-algo/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">1000 人抢 50 辆车：派单算法设计——就近匹配、批量最优、分片调度与公平策略</div> </a> <a class="next" href="/blog/summary-07-g1-gc/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">G1 垃圾收集器原理与调优：Region 模型、Mixed GC、SATB 并发标记</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"分布式事务 6 种方案选型：2PC/3PC、TCC、Saga、可靠消息、最大努力通知与 Seata","description":"梳理阿里高频考点总结：分布式事务主流方案与适用场景。先从 CAP 理解为什么没有通吃方案，再分强一致派（2PC/3PC）与最终一致派（TCC/Saga/可靠消息/最大努力通知）逐条拆解一致性强度、吞吐、业务侵入与短板；讲清 TCC 的空回滚、幂等、悬挂三个坑，本地消息表与 RocketMQ 事务消息的区别，以及 Seata 的 TC/TM/RM 三角色与 AT/TCC/Saga/XA 四模式、AT 的 undo_log + 全局锁原理，最后给出场景选型表。","datePublished":"2026-11-30T00:00:00.000Z","dateModified":"2026-11-30T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/summary-06-distributed-tx/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

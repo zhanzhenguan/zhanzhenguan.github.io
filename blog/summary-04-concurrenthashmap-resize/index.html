@@ -1,0 +1,340 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="字节一面并发源码题：JDK 8 ConcurrentHashMap 扩容时多线程如何协同迁移，迁移过程中读写会发生什么。从哈希表扩容原理（容量翻倍、节点留原位 i 或挪到 i+n）讲起；对比 JDK 7 Segment 分段锁与 JDK 8 桶头 synchronized + CAS；拆解 sizeCtl 的状态编码与发起/加入流程；梳理 transfer() 的 stride 分片认领（transferIndex 发号器）、逐桶四种状态、按 hash&#38;n 拆低位/高位链、lastRun 复用；说明 get 无锁遇 ForwardingNode 转发新表、写线程 helpTransfer 协助、为何不搬丢搬重，以及弱一致语义、最后一人复核换表收尾和高频追问。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="ConcurrentHashMap 扩容协同迁移：sizeCtl、ForwardingNode、分片认领与读写并发"><meta property="og:description" content="字节一面并发源码题：JDK 8 ConcurrentHashMap 扩容时多线程如何协同迁移，迁移过程中读写会发生什么。从哈希表扩容原理（容量翻倍、节点留原位 i 或挪到 i+n）讲起；对比 JDK 7 Segment 分段锁与 JDK 8 桶头 synchronized + CAS；拆解 sizeCtl 的状态编码与发起/加入流程；梳理 transfer() 的 stride 分片认领（transferIndex 发号器）、逐桶四种状态、按 hash&#38;n 拆低位/高位链、lastRun 复用；说明 get 无锁遇 ForwardingNode 转发新表、写线程 helpTransfer 协助、为何不搬丢搬重，以及弱一致语义、最后一人复核换表收尾和高频追问。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/summary-04-concurrenthashmap-resize/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>ConcurrentHashMap 扩容协同迁移：sizeCtl、ForwardingNode、分片认领与读写并发</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/java/">Java 总结</a>  <span class="sep">/</span> <span class="current">ConcurrentHashMap 扩容协同迁移：sizeCtl、ForwardingNode、分片认领与读写并发</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>ConcurrentHashMap 扩容协同迁移：sizeCtl、ForwardingNode、分片认领与读写并发</h1> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026年11月30日</time>  <span>· 约 11 分钟</span> <span>· 3778 字</span> <span class="meta-tags"> <a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/25f9c7fa/">#总结</a><a class="tag" href="/tags/065a9b80/">#并发</a><a class="tag" href="/tags/concurrenthashmap/">#ConcurrentHashMap</a><a class="tag" href="/tags/52228f8a/">#扩容</a> </span> </div> </header>   <p>这道题问的是：JDK 8 的 ConcurrentHashMap 扩容时，多个线程怎么一起把表搬完，迁移过程中其他线程的读和写会发生什么。可以先用一个仓库比喻建立直觉：16 排货架塞满了，要换 32 排的新仓库，搬货的同时还有人来存货取货，几个机器人一起搬——怎么分工、怎么保证同一箱不被两个机器人同时搬、搬的时候有人取货该去哪找。下面按扩容原理 → 两代思路 → 协同状态字段 → 迁移流水线 → 读写并发 → 收尾展开，代码为源码简化示意。</p>
+<h2 id="一哈希表的扩容到底在扩什么">一、哈希表的「扩容」到底在扩什么</h2>
+<p>HashMap 底层是一个数组，每个格子叫一个桶（bucket）。存键值对时先用 key 的 hashCode 算下标放进对应桶；两个 key 落到同桶就挂在同一条链上，链太长转红黑树。</p>
+<table>
+<thead>
+<tr>
+<th>概念</th>
+<th>通俗解释</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>桶（bucket）</td>
+<td>数组一个格子，装 hash 冲突形成的一条链</td>
+</tr>
+<tr>
+<td>容量（capacity）</td>
+<td>数组长度，默认 16，永远是 2 的幂</td>
+</tr>
+<tr>
+<td>负载因子</td>
+<td>默认 0.75，容量用到 75% 就该扩了</td>
+</tr>
+<tr>
+<td>阈值（threshold）</td>
+<td>容量 × 负载因子，默认 16 × 0.75 = 12</td>
+</tr>
+</tbody>
+</table>
+<p>元素个数超过阈值，数组扩成两倍：16→32→64。扩容不是简单复制，因为下标用「数组长度 - 1」和 hash 做与运算算出，长度变了位置也可能变，每个节点都要重新算——这一步叫 rehash。</p>
+<p>JDK 8 有个巧妙规律：扩容后，一个节点要么留在原下标 i，要么挪到 <strong>i + 旧容量</strong>。原 16 桶扩成 32 桶，旧下标 3 的节点新下标只可能是 3 或 19。原因是容量翻倍后参与定位的二进制多了一位：这一位是 0 就留下，是 1 就加上旧容量。<strong>ConcurrentHashMap 的并发迁移，就是按这一位把一条链拆成两条。</strong></p>
+<p>单线程做这件事毫无难度：建新数组、遍历旧桶、按规律拆链、放好。可一旦多线程同时动手，事情就没这么简单。</p>
+<h2 id="二多线程一起扩为什么容易出事">二、多线程一起扩为什么容易出事</h2>
+<p>HashMap 本身非线程安全。JDK 7 扩容用头插法：每遍历一个节点就插到新桶头部，两个线程同时扩容时头插顺序可能让链表首尾相连形成环，之后 get 一个不存在的 key 遍历到环上就再也出不来，CPU 被一个线程吃满。JDK 8 把头插改成尾插，环是没有了，但线程安全问题没消失：两个线程同时往同一个空桶 put，后写可能覆盖先写；扩容线程正在换表，另一个线程刚插进去的节点可能随旧表一起被丢掉。<strong>HashMap 的并发问题表现很多，本质都是同一句话：它所有操作都假设「没有别人同时在改」。</strong></p>
+<p>给整张表加一把大锁行不行？行，Hashtable 和 <code>Collections.synchronizedMap</code> 就是这么干的，但读写全部排队，一个线程扩容其他线程连读都得等，并发度太低。既想读得快、又想让扩容不拖住所有人，就得锁得更细，扩容也别让一个线程硬扛。</p>
+<h2 id="三两代思路从分段锁到桶头锁">三、两代思路：从分段锁到桶头锁</h2>
+<h3 id="31-jdk-7segment-分段锁">3.1 JDK 7：Segment 分段锁</h3>
+<p>JDK 7 把整张表切成 16 个 Segment，每个 Segment 自带一把 ReentrantLock，里面再挂一个小数组。读写先定位到 Segment；写操作锁住对应 Segment，读通过 volatile 语义无锁读取。扩容按段进行——哪段达到条件，就由持有该段锁的线程完成迁移，其他段照常工作。这比一把大锁好很多，但同一段内并发仍串行，段数初始化时就固定了。</p>
+<h3 id="32-jdk-8锁到每个桶全表协作扩容">3.2 JDK 8：锁到每个桶，全表协作扩容</h3>
+<p>JDK 8 删掉 Segment，只留一张 <code>Node[] table</code>，锁粒度细到每个桶头节点：</p>
+<ul>
+<li>往空桶放第一个节点，用 CAS，不加锁；</li>
+<li>往已有数据的桶放，用 synchronized 锁住这个桶头节点；</li>
+<li>读操作完全不加锁，因为桶头是 volatile 的，改了别的线程能看见。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>名词</th>
+<th>一句话解释</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CAS</td>
+<td>Compare-And-Swap：「我看到的值还是 A，就改成 B；不是就重来」，靠 CPU 指令保证原子性，不加锁</td>
+</tr>
+<tr>
+<td>synchronized</td>
+<td>Java 内置互斥锁，锁住一个对象，同一时刻只有一个线程能进去</td>
+</tr>
+<tr>
+<td>volatile</td>
+<td>保证一个线程写了，另一个线程马上能看到最新值</td>
+</tr>
+</tbody>
+</table>
+<p>扩容也跟着变：不再「扩某一段」，而是整张表一起扩。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>JDK 7</th>
+<th>JDK 8</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>结构</td>
+<td>Segment[] + HashEntry[]</td>
+<td>Node[] + 链表/红黑树</td>
+</tr>
+<tr>
+<td>锁粒度</td>
+<td>段（默认 16 段）</td>
+<td>桶头节点 + CAS</td>
+</tr>
+<tr>
+<td>扩容范围</td>
+<td>单个 Segment</td>
+<td>整张表</td>
+</tr>
+<tr>
+<td>迁移方式</td>
+<td>锁住该段的单线程迁移</td>
+<td>多线程分片协同迁移</td>
+</tr>
+<tr>
+<td>迁移标记</td>
+<td>无</td>
+<td>ForwardingNode</td>
+</tr>
+<tr>
+<td>读操作</td>
+<td>无锁</td>
+<td>无锁，遇标记去新表找</td>
+</tr>
+</tbody>
+</table>
+<h2 id="四协同底座sizectl-告示牌">四、协同底座：sizeCtl 告示牌</h2>
+<p>讲分工前先认识最忙的字段 <code>sizeCtl</code>，可以想成仓库门口告示牌，用不同取值表示不同状态：</p>
+<table>
+<thead>
+<tr>
+<th>取值</th>
+<th>意思</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>table 尚未初始化，初始化用默认容量 16</td>
+</tr>
+<tr>
+<td>正数</td>
+<td>初始化前表示初始容量；初始化后表示下一次扩容阈值</td>
+</tr>
+<tr>
+<td>-1</td>
+<td>有人正在建仓库（初始化 table）</td>
+</tr>
+<tr>
+<td>其他负数</td>
+<td>正在搬家：高位记「搬的是哪一场」，低位记「有几个人在搬」（人数 + 1）</td>
+</tr>
+</tbody>
+</table>
+<p><code>sizeCtl</code> 只是一个 32 位 int，为什么塞这么多信息？并发场景下状态判断必须是一次原子读，没法先读 A 字段再读 B 字段——两个线程中间可能插进来改。<strong>把「是否在扩容、扩的是哪张表、有几个人参与」打包进一个 int，一次 CAS 就能完成状态变更，这是整个协同扩容的底座。</strong></p>
+<h3 id="41-发起和加入">4.1 发起和加入</h3>
+<p>put 成功后元素个数可能超过阈值，进入 <code>addCount</code>，扩容从这里开始。简化关键逻辑：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rs </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> resizeStamp</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(n) </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> RESIZE_STAMP_SHIFT;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (sc </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 已经有人在搬：确认仍可加入，登记 +1 后协助</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (sc </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rs </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> MAX_RESIZERS </span><span style="color:#D73A49;--shiki-dark:#F97583">||</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> sc </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rs </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            ||</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (nt </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> nextTable) </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ||</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> transferIndex </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">break</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (U.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">compareAndSwapInt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, SIZECTL, sc, sc </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)) {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        transfer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(tab, nt);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">} </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#D73A49;--shiki-dark:#F97583"> if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (U.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">compareAndSwapInt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, SIZECTL, sc, rs </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 我来发起，新表由我创建</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    transfer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(tab, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>抓住两件事：</p>
+<ul>
+<li>把 sizeCtl 从正数改成 <code>rs + 2</code> 的线程是<strong>发起者</strong>：负责创建两倍大的新表，并登记为第 1 个搬运工；</li>
+<li>把 sizeCtl 从负数再 +1 的线程是<strong>帮忙者</strong>：确认「这场搬家还没结束、任务还没被领完」，就登记加入一起搬。</li>
+</ul>
+<p><code>transferIndex &#x3C;= 0</code> 表示活儿已经被领完，再进来也没事干，直接退出。</p>
+<h3 id="42-rs-是什么进阶">4.2 rs 是什么（进阶）</h3>
+<p><code>resizeStamp(n)</code> 根据旧表长度 n 生成一个「指纹」：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> resizeStamp</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> n) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Integer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">numberOfLeadingZeros</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(n) </span><span style="color:#D73A49;--shiki-dark:#F97583">|</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#D73A49;--shiki-dark:#F97583"> &#x3C;&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (RESIZE_STAMP_BITS </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>n 永远是 2 的幂，<code>numberOfLeadingZeros(n)</code> 能唯一对应一个长度；再把第 15 位置 1，左移 16 位后整个 int 必然为负。sizeCtl 一为负，所有人立刻知道「在扩容」，高 16 位还能核对「你加入的是不是同一场扩容」，低 16 位记录参与人数（存人数 + 1，所以发起时是 <code>rs + 2</code>，这也是收尾判断 <code>sc - 2 == rs</code> 的由来）。核对是为了防止上一场扩容刚收尾时，带着旧表信息过来的线程把两场计数搅在一起。</p>
+<h2 id="五transfer一条搬家流水线">五、transfer()：一条搬家流水线</h2>
+<h3 id="51-第一步划片领任务">5.1 第一步：划片领任务</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> n </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> tab.length, stride;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((stride </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (NCPU </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (n </span><span style="color:#D73A49;--shiki-dark:#F97583">>>></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> NCPU </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> n) </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> MIN_TRANSFER_STRIDE) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    stride </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> MIN_TRANSFER_STRIDE; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 步长至少 16</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (nextTab </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 发起者负责建新表</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">K</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#D73A49;--shiki-dark:#F97583">V</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>[] nt </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (Node</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">K,V</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">[]) </span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>[n </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">];</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    nextTable </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> nextTab </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> nt;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    transferIndex </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> n; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 还没人领的桶，从后往前发</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>stride</code> 是每次领取任务的目标步长，最小值 16；注意最小的是步长，不是每次实际领取的桶数。不一个桶一个桶领，是因为「领任务」本身也要抢：所有线程都对 <code>transferIndex</code> 做 CAS，谁成功谁领走一段。一格一格领，抢任务次数会和搬货次数一样多，开销反而更大。</p>
+<p><code>transferIndex</code> 是个发号器，初始值旧表长度 n。每个线程 CAS 把它减去 stride，成功就领到 <code>[nextBound, nextIndex)</code> 这一段，从表末尾往前发；每次通常领 stride 个桶，不足一整段时领剩余桶，最后一批可能少于 16。领完一段回头再抢下一段，直到发号器归零。</p>
+<h3 id="52-第二步逐桶处理">5.2 第二步：逐桶处理</h3>
+<p>领到一段后，线程挨个看段里的桶，共四种情况：</p>
+<table>
+<thead>
+<tr>
+<th>桶的状态</th>
+<th>处理方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>空桶</td>
+<td>CAS 放一块「已搬走」的牌子（ForwardingNode）</td>
+</tr>
+<tr>
+<td>已经是牌子</td>
+<td>别人搬过了，跳过</td>
+</tr>
+<tr>
+<td>普通链表</td>
+<td>锁住桶头，拆成低位链和高位链</td>
+</tr>
+<tr>
+<td>红黑树</td>
+<td>锁住桶头，拆成两棵树，节点太少退回链表</td>
+</tr>
+</tbody>
+</table>
+<p>牌子叫 ForwardingNode，hash 被设成特殊值 <code>MOVED = -1</code>。它有两个作用：告诉来取货的读线程「这格已搬到新仓库，去那边找」；告诉来存货的写线程「这格已迁走，先尝试协助迁移，再回到新表完成操作」。</p>
+<h3 id="53-第三步一条链怎么拆">5.3 第三步：一条链怎么拆</h3>
+<p>按 <code>hash &#x26; n</code> 这一位把一条链拆成两条：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">synchronized</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (f) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// f 是这个桶的头节点</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#6F42C1;--shiki-dark:#B392F0">tabAt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(tab, i) </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> f) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 再确认一次：锁的还是原来那个头</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 按 (hash &#x26; n) 构造 ln（留原位）和 hn（去 i + n）</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        setTabAt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(nextTab, i, ln);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        setTabAt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(nextTab, i </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> n, hn);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        setTabAt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(tab, i, fwd); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 最后把旧桶标记为已迁移</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        advance </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><strong>为什么只锁一个桶就够？因为 put 往这个桶插数据时，锁的也是同一个头节点。</strong> 搬家的人和存货的人在同一个桶上排队，就不会出现「一边拆链、一边往旧链挂新节点」的错乱；不同桶的锁互不影响，多个线程才能真正并行。</p>
+<p>搬家线程刚拿到锁，另一个写线程也来锁这个桶，会阻塞在锁上；轮到自己时先确认头节点没变，如果已被换成 ForwardingNode，说明桶刚被搬走，就转去新表处理。<strong>锁的是同一个对象，迁移和写入的顺序天然有保证。</strong></p>
+<p>代码里还有个 lastRun 优化：从桶头向链尾遍历，每次 <code>hash &#x26; n</code> 结果变化就更新 lastRun，最终找到链尾一段结果相同的节点。这一整段可原样复用，不用挨个 new 新节点；lastRun 之前的节点复制到两条新链。链尾越稳定，省下的对象分配越多。</p>
+<h2 id="六搬家时别人来存取货怎么办">六、搬家时别人来存取货怎么办</h2>
+<h3 id="61-读不加锁看到牌子就去新仓库">6.1 读：不加锁，看到牌子就去新仓库</h3>
+<p>get 完全不加锁。读到的桶头是 volatile 的，要么是一条完整旧链，要么是一块 ForwardingNode。遇到牌子，<code>find()</code> 顺着 <code>nextTable</code> 去新表继续找：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">Node</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">K,V</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#6F42C1;--shiki-dark:#B392F0"> find</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> h, Object k) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    outer</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">K</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#D73A49;--shiki-dark:#F97583">V</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>[] tab </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> nextTable;;) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // ...</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        else</span><span style="color:#D73A49;--shiki-dark:#F97583"> if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (e </span><span style="color:#D73A49;--shiki-dark:#F97583">instanceof</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ForwardingNode) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            tab </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((ForwardingNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">K,V</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) e).nextTable;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            continue</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> outer; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 新表里可能还有牌子，继续跟</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>读线程正在遍历链表、搬家线程把链拆了，会不会读到「半条链」？不会。迁移复制 lastRun 之前的节点并复用 lastRun 后缀，不修改旧节点的 next；最后只是把旧桶头替换成 ForwardingNode。因此已持有旧链引用的读线程仍能完整遍历。</p>
+<h3 id="62-写撞上了就顺手帮一把">6.2 写：撞上了就顺手帮一把</h3>
+<p>写线程正好落在已经搬走的桶上，会看到牌子，然后调用 helpTransfer：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#D73A49;--shiki-dark:#F97583"> if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((fh </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> f.hash) </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> MOVED) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    tab </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> helpTransfer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(tab, f);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>helpTransfer 检查当前是否仍是同一场扩容、是否还有任务、协助线程数是否达上限；条件满足时参与人数 +1，调用 transfer 帮忙迁移再返回新表；任务领完或正在收尾则直接返回新表。原来的 put 最终在新表重试插入。<strong>扩容不是某个后台线程的独角戏，但也不是每个撞上牌子的写线程都会实际参与搬运。</strong></p>
+<h3 id="63-为什么不会搬丢搬重">6.3 为什么不会搬丢、搬重</h3>
+<ul>
+<li>每个桶只可能被一个线程认领：认领靠 transferIndex 的 CAS；</li>
+<li>认领后处理要锁桶头，还要二次确认桶头没变；</li>
+<li>处理完立刻放牌子，后来者看到就跳过。</li>
+</ul>
+<p>扩容期间新写入也有明确去处：桶还没搬，就锁旧桶插进去；桶已经搬走，就通过 helpTransfer 去新表插。<strong>这套设计的精髓不是消灭并发，而是把并发限制在「一个桶」这个粒度上，再用牌子把跨桶协作串起来。</strong></p>
+<h3 id="64-单次读与遍历的一致性不一样">6.4 单次读与遍历的一致性不一样</h3>
+<p>扩容不是一瞬间完成。单次 get 只查一个 key，不会返回「新旧混合的值」；它能反映操作开始前已完成的对应 key 更新，但不提供整个 Map 的全局快照。连续读多个 key，或遍历、聚合 Map 时，不同结果可能分别反映扩容的不同阶段。ConcurrentHashMap 的迭代器等遍历结果是<strong>弱一致</strong>的，但不会抛出 ConcurrentModificationException。<strong>用不加锁换来吞吐，不等于整个扩容过程存在一个全局一致的快照。</strong></p>
+<h2 id="七最后一个人怎么收尾">七、最后一个人怎么收尾</h2>
+<p>每个线程搬完自己领的段，把 sizeCtl 减 1 表示退出。最后一个线程怎么知道自己是最后一个？</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (i </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583"> ||</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">>=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> n </span><span style="color:#D73A49;--shiki-dark:#F97583">||</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> n </span><span style="color:#D73A49;--shiki-dark:#F97583">>=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> nextn) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> sc;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (finishing) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 复核完毕，正式换表</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        nextTable </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        table </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> nextTab;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        sizeCtl </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (n </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (n </span><span style="color:#D73A49;--shiki-dark:#F97583">>>></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 新容量的 0.75 倍</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (U.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">compareAndSwapInt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, SIZECTL, sc </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> sizeCtl, sc </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((sc </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> resizeStamp</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(n) </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> RESIZE_STAMP_SHIFT) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 还有别人，我先撤</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        finishing </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> advance </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> n; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 从头再扫一遍</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>减之前读到的旧值如果正好是 <code>rs + 2</code>，说明除自己之外已经没人了——它就是最后一个。</p>
+<p>最后一个线程没有直接换表，而是把 <code>i</code> 置回 n，从尾到头再把所有桶检查一遍，确认所有旧桶都完成迁移。复核通过后才做三件事：</p>
+<ol>
+<li><code>nextTable = null</code>，清空临时表引用；</li>
+<li><code>table = nextTab</code>，正式启用新表；</li>
+<li><code>sizeCtl</code> 更新为新容量的 0.75 倍，等下一次扩容。</li>
+</ol>
+<p><strong>整个过程没有全局暂停、没有锁整张表，只有一段段被认领的桶、一块块被放下的牌子，和最后那次从头到尾的复核。</strong></p>
+<h2 id="八高频追问速查">八、高频追问速查</h2>
+<table>
+<thead>
+<tr>
+<th>追问</th>
+<th>参考回答</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>为什么要 ForwardingNode，空着不行吗</td>
+<td>空着分不清「本来没数据」还是「已经搬走」；牌子让读线程知道去哪找，写线程知道可以帮忙</td>
+</tr>
+<tr>
+<td>stride 为什么最小是 16</td>
+<td>粒度太细，CAS 抢任务本身会成瓶颈；16 是源码经验值 MIN_TRANSFER_STRIDE</td>
+</tr>
+<tr>
+<td>扩容时 get 为什么不用加锁</td>
+<td>读的是 volatile 桶头；未迁移桶能读到完整数据，已迁移桶被转发到新表</td>
+</tr>
+<tr>
+<td>多线程同时 put 会怎样</td>
+<td>同一个桶靠 synchronized 串行，不同桶互不影响；撞上扩容会 helpTransfer</td>
+</tr>
+<tr>
+<td>会不会同时发生两场扩容</td>
+<td>不会，sizeCtl 为负期间进不来新扩容；换表后阈值恢复正数，才可能触发下一场</td>
+</tr>
+<tr>
+<td>扩容期间 size() 准吗</td>
+<td>扩容本身不改变元素数量，无并发增删时计数准确；有并发增删时是估计值，不适合用作精确业务控制条件</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>容易答错的点：扩容期间并不是「只读不写」，读写都在继续；也不是「所有线程都参与迁移」。<code>addCount()</code> 和预分配时的 <code>tryPresize()</code> 都可能让写路径发起或加入扩容，撞上 ForwardingNode 的写线程通过 helpTransfer 尝试协助；只有满足条件的线程实际迁移，读线程不参与，仍照常无锁读取。</p>
+</blockquote>
+<h2 id="九小结">九、小结</h2>
+<ol>
+<li><strong>扩容规律</strong>：容量翻倍后节点留原位 i 或挪到 i+n，迁移按 <code>hash &#x26; n</code> 这一位拆链；</li>
+<li><strong>协同底座 sizeCtl</strong>：一个 int 用 CAS 原子编码「是否扩容、哪一场、几人参与」，发起者建表登记，帮忙者 +1 加入；</li>
+<li><strong>分片流水线</strong>：transferIndex 发号器按 stride（最小 16）认领桶段；空桶放牌子、有牌子跳过、链表/红黑树锁桶头拆链，lastRun 后缀复用；</li>
+<li><strong>读写并发</strong>：get 无锁遇牌子转发新表；写遇牌子 helpTransfer；桶粒度锁保证不搬丢搬重；遍历弱一致、无全局快照；</li>
+<li><strong>收尾复核</strong>：最后一人减计数到初始值，从头复核全表后换表、重置阈值。</li>
+</ol>
+<blockquote>
+<p>备注：本篇为个人学习整理，内容基于公开学习资料与 JDK 8 源码归纳；位运算细节以当前使用 JDK 版本源码为准。</p>
+</blockquote> <div class="post-copyright"> <p><strong>本文标题：</strong>ConcurrentHashMap 扩容协同迁移：sizeCtl、ForwardingNode、分片认领与读写并发</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/summary-04-concurrenthashmap-resize/">https://zhanzhenguan.github.io/blog/summary-04-concurrenthashmap-resize/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-03-cas-aba/">CAS 原理与 ABA 问题：CPU 原子指令、自旋实现与版本号解决方案</a> <p>梳理 CAS 高频考点总结：悲观锁与乐观锁思路对比、Compare And Swap 三参数与原子语义、AtomicInteger 的 do-while 自旋、x86 下 lock cmpxchg 指令与 lock 前缀缓存锁定/MESI 协议、CAS 为何比 synchronized 轻量，以及 CAS 在原子类/AQS/ConcurrentHashMap/无锁队列中的应用；重点讲清 ABA 问题的成因、分场景危害、链表节点丢失风险，并用 AtomicStampedReference 版本号、AtomicMarkableReference 布尔标记、自定义版本号三种方案对比解决。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-16-synchronized-lock/">synchronized 底层原理与锁升级：Mark Word、Monitor 与偏向/轻量/重量级锁</a> <p>梳理 synchronized 高频考点总结：对象头 Mark Word 的锁状态位与可复用布局、Monitor（_owner/_EntryList/_WaitSet/_count）管程结构、代码块与同步方法的字节码差异，以及偏向锁→轻量级锁→重量级锁的单向升级链路、自旋与自适应自旋、可重入实现，和 synchronized 与 ReentrantLock 的选型对比、偏向锁在 JDK 15 后被废弃的原因。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-02-bloom-filter-dedup/">40 亿号码 1GB 内存去重：BitMap 为什么是答案，布隆过滤器为何不适用</a> <p>梳理大数据量精确去重考点总结：先算 HashSet（对象约 60 字节/个、240GB）与 long 数组（32GB）为何装不下；BitMap 用值本身当下标、2^32 位约 512MB、内存看值域不看元素个数的 Java long[] 实现与 bitCount 计数；key 非整数时位图失灵、哈希冲突导致误判等于误删；布隆过滤器多哈希位点亮、只误报不漏报的性质，按 m=-n·ln(p)/(ln2)^2 公式算账（p=0.1% 约 6.7GB，是位图 13 倍），误判率放宽到 10% 仍需 2.2GB；位图与布隆的适用界限、互补不替代，以及字符串场景的分治思路。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/summary-03-cas-aba/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">CAS 原理与 ABA 问题：CPU 原子指令、自旋实现与版本号解决方案</div> </a> <a class="next" href="/blog/summary-05-dispatch-algo/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">1000 人抢 50 辆车：派单算法设计——就近匹配、批量最优、分片调度与公平策略</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"ConcurrentHashMap 扩容协同迁移：sizeCtl、ForwardingNode、分片认领与读写并发","description":"字节一面并发源码题：JDK 8 ConcurrentHashMap 扩容时多线程如何协同迁移，迁移过程中读写会发生什么。从哈希表扩容原理（容量翻倍、节点留原位 i 或挪到 i+n）讲起；对比 JDK 7 Segment 分段锁与 JDK 8 桶头 synchronized + CAS；拆解 sizeCtl 的状态编码与发起/加入流程；梳理 transfer() 的 stride 分片认领（transferIndex 发号器）、逐桶四种状态、按 hash&n 拆低位/高位链、lastRun 复用；说明 get 无锁遇 ForwardingNode 转发新表、写线程 helpTransfer 协助、为何不搬丢搬重，以及弱一致语义、最后一人复核换表收尾和高频追问。","datePublished":"2026-11-30T00:00:00.000Z","dateModified":"2026-11-30T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/summary-04-concurrenthashmap-resize/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

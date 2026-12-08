@@ -111,7 +111,6 @@ zane
 <span class="line"><span>UPDATE → undo log 记录逆 UPDATE（回滚时把值改回旧的）</span></span>
 <span class="line"><span>DELETE → undo log 记录 INSERT（回滚时重新插入）</span></span></code></pre>
 <p>MVCC 中的版本链就是通过 undo log 串起来的：每行的 <code>DB_ROLL_PTR</code> 指向 undo log 中的上一个版本，读事务据此回溯到适合自己的历史版本。</p>
-<p><img src="/blog/mysql-4-log-ha/mysql-4-log-ha-01.png" alt="三种日志分工"></p>
 <h2 id="二两阶段提交redo-log-和-binlog-的握手协议">二、两阶段提交：redo log 和 binlog 的握手协议</h2>
 <h3 id="21-为什么需要两阶段提交">2.1 为什么需要两阶段提交</h3>
 <p>如果没有协调机制，两种写顺序都可能造成主从不一致：</p>
@@ -157,7 +156,15 @@ zane
 <li>Slave 的 <strong>IO 线程</strong>连接 Master，拉取 binlog 并写入本地 relay log（中继日志）；</li>
 <li>Slave 的 <strong>SQL 线程</strong>读取 relay log，逐条执行，把 Master 的变更重放到 Slave。</li>
 </ol>
-<p><img src="/blog/mysql-4-log-ha/mysql-4-log-ha-02.png" alt="主从复制架构"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sequenceDiagram</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant M as Master（主库·写）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant IO as Slave IO 线程</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant RL as Slave relay log</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant SQL as Slave SQL 线程</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    M->>IO: 推送 binlog</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    IO->>RL: 写入中继日志 relay log</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    SQL->>RL: 读取 relay log</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    SQL->>SQL: 逐条重放变更</span></span></code></pre>
 <h3 id="32-主从延迟最常见的生产问题">3.2 主从延迟：最常见的生产问题</h3>
 <p><strong>延迟原因</strong>：</p>
 <ul>
@@ -362,7 +369,6 @@ zane
 </tr>
 </tbody>
 </table>
-<p><img src="/blog/mysql-4-log-ha/mysql-4-log-ha-03.png" alt="分库分表"></p>
 <p>分库分表是一把双刃剑：能解决海量数据的存储和查询问题，但也极大增加系统复杂度。没有到真正瓶颈之前，不要为了”架构好看”而做分库分表。</p>
 <h2 id="五小结">五、小结</h2>
 <p>学完本篇，应能回答：redo log 和 binlog 分别是什么、用途是什么；为什么需要两阶段提交、如何保证一致性；主从复制如何实现、主从延迟怎么解决；Java 项目如何实现读写分离；什么时候需要分库分表、垂直与水平拆分的区别；ShardingSphere-JDBC 怎么配置、分片策略有哪几种；分库分表后会带来哪些新挑战。</p>

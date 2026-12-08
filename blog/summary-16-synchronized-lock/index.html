@@ -1,0 +1,275 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="梳理 synchronized 高频考点总结：对象头 Mark Word 的锁状态位与可复用布局、Monitor（_owner/_EntryList/_WaitSet/_count）管程结构、代码块与同步方法的字节码差异，以及偏向锁→轻量级锁→重量级锁的单向升级链路、自旋与自适应自旋、可重入实现，和 synchronized 与 ReentrantLock 的选型对比、偏向锁在 JDK 15 后被废弃的原因。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="synchronized 底层原理与锁升级：Mark Word、Monitor 与偏向/轻量/重量级锁"><meta property="og:description" content="梳理 synchronized 高频考点总结：对象头 Mark Word 的锁状态位与可复用布局、Monitor（_owner/_EntryList/_WaitSet/_count）管程结构、代码块与同步方法的字节码差异，以及偏向锁→轻量级锁→重量级锁的单向升级链路、自旋与自适应自旋、可重入实现，和 synchronized 与 ReentrantLock 的选型对比、偏向锁在 JDK 15 后被废弃的原因。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/summary-16-synchronized-lock/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>synchronized 底层原理与锁升级：Mark Word、Monitor 与偏向/轻量/重量级锁</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/java/">Java 总结</a>  <span class="sep">/</span> <span class="current">synchronized 底层原理与锁升级：Mark Word、Monitor 与偏向/轻量/重量级锁</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>synchronized 底层原理与锁升级：Mark Word、Monitor 与偏向/轻量/重量级锁</h1> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026年11月30日</time>  <span>· 约 6 分钟</span> <span>· 1920 字</span> <span class="meta-tags"> <a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/25f9c7fa/">#总结</a><a class="tag" href="/tags/065a9b80/">#并发</a><a class="tag" href="/tags/synchronized/">#synchronized</a><a class="tag" href="/tags/f631c0a2/">#锁升级</a> </span> </div> </header>   <p>这篇整理并发模块出场率很高的一道题：<code>synchronized</code> 的底层实现与锁升级过程。回答不能停留在「它是一把重量级锁」，要讲清对象头 Mark Word、Monitor 管程，以及偏向锁 → 轻量级锁 → 重量级锁的完整链路。代码与流程为通用示例。</p>
+<h2 id="一先搭骨架synchronized-是怎么工作的">一、先搭骨架：synchronized 是怎么工作的</h2>
+<p>理解锁升级之前，先掌握三个基础概念：对象头 Mark Word、Monitor 管程、三种同步方式的字节码差异。</p>
+<h3 id="11-对象头object-header与-mark-word">1.1 对象头（Object Header）与 Mark Word</h3>
+<p>Java 对象在堆内存中都有一个对象头，其中最关键的部分是 <strong>Mark Word</strong>，相当于对象的一张身份证，记录哈希码、GC 分代年龄以及锁状态信息。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">Object lock </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Object</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">synchronized</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (lock) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 进入同步块后，lock 的 Mark Word 已经发生了变化</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>Mark Word 的特点是<strong>可复用</strong>：同一个 64 位空间，在不同锁状态下存放的内容不同。低 2 bit 的 <code>lock</code> 标志位决定锁状态：<code>01</code>（无锁/偏向锁）、<code>00</code>（轻量级锁）、<code>10</code>（重量级锁）、<code>11</code>（GC 标记）；偏向锁再由前面 1 bit 的 <code>biased_lock</code> 位进一步区分。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>64 位 Mark Word 在不同状态下的复用（简化）</span></span>
+<span class="line"><span>┌──────────────┬──────────────────────────────────────────┐</span></span>
+<span class="line"><span>│ 无锁          │ unused(25) | hash(31) | age(4) | biased=0 | lock=01 │</span></span>
+<span class="line"><span>├──────────────┼──────────────────────────────────────────┤</span></span>
+<span class="line"><span>│ 偏向锁        │ threadId(54) | epoch(2) | age(4) | biased=1 | lock=01 │</span></span>
+<span class="line"><span>├──────────────┼──────────────────────────────────────────┤</span></span>
+<span class="line"><span>│ 轻量级锁      │ 指向栈帧 Lock Record 的指针(62)       │ lock=00 │</span></span>
+<span class="line"><span>├──────────────┼──────────────────────────────────────────┤</span></span>
+<span class="line"><span>│ 重量级锁      │ 指向 Monitor 对象的指针(62)           │ lock=10 │</span></span>
+<span class="line"><span>└──────────────┴──────────────────────────────────────────┘</span></span></code></pre>
+<h3 id="12-monitor-管程synchronized-的幕后总控">1.2 Monitor 管程：synchronized 的幕后总控</h3>
+<p>每个 Java 对象都可以关联一个 <strong>Monitor</strong>（管程），它才是 synchronized 真正的调度者。写 <code>synchronized(lock)</code> 后，JVM 通过 <code>monitorenter</code> 和 <code>monitorexit</code> 指令操作这个 Monitor：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> syncMethod</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    synchronized</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 编译后：monitorenter</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        doSomething</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 编译后：monitorexit（正常出口）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 编译后：monitorexit（异常出口，编译器会插入两条 monitorexit）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>Monitor 的核心字段：</p>
+<ul>
+<li><strong><code>_owner</code></strong>：持有锁的线程；</li>
+<li><strong><code>_EntryList</code></strong>：抢锁失败的线程在此排队，处于 BLOCKED；</li>
+<li><strong><code>_WaitSet</code></strong>：调用 <code>wait()</code> 的线程在此等待，被 <code>notify()</code> 唤醒，处于 WAITING；</li>
+<li><strong><code>_count</code></strong>：重入计数器，同一线程每进入一次 +1，退出一次 -1，归零时释放锁。</li>
+</ul>
+<h3 id="13-三种同步方式的字节码差异">1.3 三种同步方式的字节码差异</h3>
+<table>
+<thead>
+<tr>
+<th>同步方式</th>
+<th>字节码实现</th>
+<th>锁对象</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>同步代码块</td>
+<td><code>monitorenter</code> / <code>monitorexit</code> 指令</td>
+<td>显式指定，可为任意 Object</td>
+</tr>
+<tr>
+<td>普通同步方法</td>
+<td><code>ACC_SYNCHRONIZED</code> 标志</td>
+<td><code>this</code>（实例方法）或 <code>Class</code> 对象（静态方法）</td>
+</tr>
+<tr>
+<td>静态同步方法</td>
+<td><code>ACC_SYNCHRONIZED</code> + <code>ACC_STATIC</code> 标志</td>
+<td>类的 <code>Class</code> 对象</td>
+</tr>
+</tbody>
+</table>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SyncDemo</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 实例同步方法：锁是 this</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> synchronized</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> instanceMethod</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 静态同步方法：锁是 SyncDemo.class</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> synchronized</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> staticMethod</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 同步代码块：锁是 lock 对象</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> blockMethod</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Object lock </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Object</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        synchronized</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (lock) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h2 id="二核心锁升级的完整链路">二、核心：锁升级的完整链路</h2>
+<p>JDK 1.6 之前，synchronized 一上来就是重量级锁，每次加锁都要切入内核态，开销很大。从 JDK 1.6 起，HotSpot 引入**锁膨胀（Lock Inflation）**机制，根据竞争烈度在不同锁状态间自动升级。</p>
+<blockquote>
+<p>关键点：<strong>锁升级是单向的、不可逆</strong>，升级后不会再降回去。</p>
+</blockquote>
+<h3 id="21-偏向锁biased-locking这个锁大概率只有我用">2.1 偏向锁（Biased Locking）：这个锁大概率只有我用</h3>
+<p><strong>核心思想</strong>：大部分同步块实际只有一个线程访问，没必要每次都加锁解锁，直接把锁「偏向」给这个线程。</p>
+<p>典型场景是 <code>Vector</code>、<code>StringBuffer</code> 这类被设计成线程安全、但实际常被单线程使用的类：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">Vector&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> vec </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Vector&#x3C;>();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">vec.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"hello"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// add 是 synchronized 的，但多数场景下单线程访问</span></span></code></pre>
+<p><strong>工作流程</strong>：第一个线程 T1 访问同步块时，JVM 通过一次 CAS 把 T1 的线程 ID 写进 Mark Word；此后 T1 再进出同步块，只需检查 Mark Word 里的线程 ID 是不是自己，是就直接进入，不需要额外同步操作。</p>
+<p><strong>偏向锁的撤销条件</strong>：</p>
+<ul>
+<li>另一个线程尝试 CAS 竞争该锁；</li>
+<li>调用了锁对象的 <code>hashCode()</code>（偏向锁状态下 Mark Word 没有空间存哈希码）；</li>
+<li>调用了 <code>Object.wait()</code> / <code>notify()</code>，会直接膨胀为重量级锁。</li>
+</ul>
+<blockquote>
+<p>版本注意：偏向锁在 JDK 15 被标记为 deprecated，JDK 18 起默认禁用。现代应用大量使用线程池和并发集合，单线程反复持锁的场景变少，而偏向锁撤销需要在全局 Safepoint 停顿，维护成本高于收益。</p>
+</blockquote>
+<h3 id="22-轻量级锁lightweight-locking先做一次-cas-尝试">2.2 轻量级锁（Lightweight Locking）：先做一次 CAS 尝试</h3>
+<p><strong>核心思想</strong>：偏向锁被撤销，或一开始就检测到竞争时，JVM 不会立刻升到重量级锁，而是先尝试轻量级锁，通过一次 CAS 获取锁。</p>
+<p><strong>工作流程</strong>：</p>
+<ol>
+<li>线程在自己的栈帧中创建 <strong>Lock Record</strong>（锁记录）；</li>
+<li>把锁对象的 Mark Word 拷贝到 Lock Record；</li>
+<li>通过 CAS 尝试把 Mark Word 替换为指向 Lock Record 的指针；</li>
+<li>CAS 成功 → 获取轻量级锁；CAS 失败 → 直接膨胀为重量级锁。</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>自旋策略</th>
+<th>机制</th>
+<th>特点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>固定自旋</td>
+<td>自旋固定次数（默认 10 次）</td>
+<td>简单，无法区分「偶尔忙」和「一直忙」</td>
+</tr>
+<tr>
+<td>自适应自旋</td>
+<td>根据上次同一把锁的自旋结果动态调整次数</td>
+<td>上次成功就多自旋，上次失败就少自旋或不自旋</td>
+</tr>
+</tbody>
+</table>
+<p>JDK 1.6 之后默认使用自适应自旋。当 CAS 获取失败、说明已有其他线程持锁时，轻量级锁膨胀为重量级锁。</p>
+<h3 id="23-重量级锁heavyweight-locking进内核排队">2.3 重量级锁（Heavyweight Locking）：进内核排队</h3>
+<p><strong>核心思想</strong>：竞争激烈到自旋解决不了时，升级为重量级锁，依赖操作系统的 <strong>Mutex Lock</strong>。未拿到锁的线程进入 BLOCKED 状态，由操作系统调度，不再消耗 CPU。</p>
+<p>此时 Mark Word 里存的是指向 Monitor 对象的指针，Monitor 的 <code>_EntryList</code> 维护所有等待线程。重量级锁的核心代价是<strong>用户态与内核态切换</strong>，每次加锁/解锁都要系统调用（<code>futex</code> 或 <code>pthread_mutex</code>），这也是 synchronized 历史上被认为「性能差」的根源；但有了锁升级后，大多数场景根本走不到这一步。</p>
+<h2 id="三四种锁状态横向对比">三、四种锁状态横向对比</h2>
+<table>
+<thead>
+<tr>
+<th>锁状态</th>
+<th>Mark Word 标志位</th>
+<th>获取方式</th>
+<th>线程状态</th>
+<th>适用场景</th>
+<th>CPU 消耗</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>无锁</td>
+<td><code>01</code> + biased=0</td>
+<td>无</td>
+<td>—</td>
+<td>无同步</td>
+<td>无</td>
+</tr>
+<tr>
+<td>偏向锁</td>
+<td><code>01</code> + biased=1</td>
+<td>CAS 设置线程 ID</td>
+<td>RUNNABLE</td>
+<td>单线程反复进出同步块</td>
+<td>极低</td>
+</tr>
+<tr>
+<td>轻量级锁</td>
+<td><code>00</code></td>
+<td>CAS</td>
+<td>RUNNABLE</td>
+<td>多线程交替执行、竞争短暂</td>
+<td>耗费 CPU（空转）</td>
+</tr>
+<tr>
+<td>重量级锁</td>
+<td><code>10</code></td>
+<td>系统调用 Mutex</td>
+<td>BLOCKED</td>
+<td>多线程激烈竞争</td>
+<td>不耗 CPU（阻塞等待）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="四常见追问">四、常见追问</h2>
+<h3 id="41-synchronized-是可重入的吗怎么实现">4.1 synchronized 是可重入的吗？怎么实现？</h3>
+<p><strong>是可重入的</strong>。Monitor 里的 <code>_count</code> 计数器负责这件事：同一线程每进入一次同步块 <code>_count++</code>，退出一次 <code>_count--</code>，归零时代表锁完全释放。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ReentrantDemo</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> synchronized</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> methodA</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"进入 A，_count = 1"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        methodB</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 同一个线程再次获取同一把锁</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> synchronized</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> methodB</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"进入 B，_count = 2"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 退出 B 时 _count 回到 1，退出 A 时回到 0，锁释放</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="42-synchronized-和-reentrantlock-怎么选">4.2 synchronized 和 ReentrantLock 怎么选？</h3>
+<table>
+<thead>
+<tr>
+<th>对比维度</th>
+<th>synchronized</th>
+<th>ReentrantLock</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>实现层面</td>
+<td>JVM 内置关键字，C++ 实现</td>
+<td>JDK 层面的 Java 类</td>
+</tr>
+<tr>
+<td>锁释放</td>
+<td>自动释放（退出同步块/异常）</td>
+<td>必须手动 <code>unlock()</code>，通常放 finally</td>
+</tr>
+<tr>
+<td>公平性</td>
+<td>非公平锁</td>
+<td>可选公平/非公平（构造函数传参）</td>
+</tr>
+<tr>
+<td>等待可中断</td>
+<td>不支持</td>
+<td><code>lockInterruptibly()</code> 支持</td>
+</tr>
+<tr>
+<td>超时获取</td>
+<td>不支持</td>
+<td><code>tryLock(timeout, unit)</code> 支持</td>
+</tr>
+<tr>
+<td>条件变量</td>
+<td>单条件（wait/notify）</td>
+<td>多条件（可创建多个 Condition）</td>
+</tr>
+<tr>
+<td>性能</td>
+<td>JDK 6+ 锁升级后差距很小</td>
+<td>高竞争下略优</td>
+</tr>
+</tbody>
+</table>
+<p>选型结论：能用 synchronized 解决的场景就用 synchronized，除非需要公平锁、可中断、超时获取、多条件变量等高级特性。简单即安全——你永远不会忘记释放 synchronized 的锁。</p>
+<h3 id="43-偏向锁为什么在-jdk-15-被废弃">4.3 偏向锁为什么在 JDK 15 被废弃？</h3>
+<ol>
+<li><strong>收益递减</strong>：现代应用大量使用线程池和非阻塞数据结构，单线程反复持锁的场景越来越少，省下的开销有限；</li>
+<li><strong>代价不小</strong>：偏向锁撤销需要在全局 Safepoint 进行（Stop-The-World），高并发下频繁撤销反而拖累吞吐量。</li>
+</ol>
+<h2 id="五小结">五、小结</h2>
+<p>回答这道题可以按「骨架 → 升级链路 → 对比 → 追问」的顺序展开：</p>
+<ol>
+<li><strong>骨架是 Mark Word + Monitor</strong>：锁信息存在对象头 Mark Word，真正排队与重入计数由 Monitor 管程负责；代码块用 <code>monitorenter/monitorexit</code>，方法用 <code>ACC_SYNCHRONIZED</code> 标志；</li>
+<li><strong>升级单向不可逆</strong>：无锁 → 偏向锁（CAS 记线程 ID，零开销）→ 轻量级锁（CAS + 自适应自旋）→ 重量级锁（操作系统 Mutex，阻塞排队）；</li>
+<li><strong>日常首选 synchronized</strong>：锁升级后无竞争/轻度竞争几乎零开销，只有需要公平、可中断、超时、多条件等高级特性时才上 ReentrantLock。</li>
+</ol>
+<blockquote>
+<p>备注：本篇为个人学习整理，内容基于公开学习资料归纳；JDK 版本差异（偏向锁废弃、自适应自旋默认开启）以当前使用版本为准。</p>
+</blockquote> <div class="post-copyright"> <p><strong>本文标题：</strong>synchronized 底层原理与锁升级：Mark Word、Monitor 与偏向/轻量/重量级锁</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/summary-16-synchronized-lock/">https://zhanzhenguan.github.io/blog/summary-16-synchronized-lock/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-03-cas-aba/">CAS 原理与 ABA 问题：CPU 原子指令、自旋实现与版本号解决方案</a> <p>梳理 CAS 高频考点总结：悲观锁与乐观锁思路对比、Compare And Swap 三参数与原子语义、AtomicInteger 的 do-while 自旋、x86 下 lock cmpxchg 指令与 lock 前缀缓存锁定/MESI 协议、CAS 为何比 synchronized 轻量，以及 CAS 在原子类/AQS/ConcurrentHashMap/无锁队列中的应用；重点讲清 ABA 问题的成因、分场景危害、链表节点丢失风险，并用 AtomicStampedReference 版本号、AtomicMarkableReference 布尔标记、自定义版本号三种方案对比解决。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-04-concurrenthashmap-resize/">ConcurrentHashMap 扩容协同迁移：sizeCtl、ForwardingNode、分片认领与读写并发</a> <p>字节一面并发源码题：JDK 8 ConcurrentHashMap 扩容时多线程如何协同迁移，迁移过程中读写会发生什么。从哈希表扩容原理（容量翻倍、节点留原位 i 或挪到 i+n）讲起；对比 JDK 7 Segment 分段锁与 JDK 8 桶头 synchronized + CAS；拆解 sizeCtl 的状态编码与发起/加入流程；梳理 transfer() 的 stride 分片认领（transferIndex 发号器）、逐桶四种状态、按 hash&amp;n 拆低位/高位链、lastRun 复用；说明 get 无锁遇 ForwardingNode 转发新表、写线程 helpTransfer 协助、为何不搬丢搬重，以及弱一致语义、最后一人复核换表收尾和高频追问。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-02-bloom-filter-dedup/">40 亿号码 1GB 内存去重：BitMap 为什么是答案，布隆过滤器为何不适用</a> <p>梳理大数据量精确去重考点总结：先算 HashSet（对象约 60 字节/个、240GB）与 long 数组（32GB）为何装不下；BitMap 用值本身当下标、2^32 位约 512MB、内存看值域不看元素个数的 Java long[] 实现与 bitCount 计数；key 非整数时位图失灵、哈希冲突导致误判等于误删；布隆过滤器多哈希位点亮、只误报不漏报的性质，按 m=-n·ln(p)/(ln2)^2 公式算账（p=0.1% 约 6.7GB，是位图 13 倍），误判率放宽到 10% 仍需 2.2GB；位图与布隆的适用界限、互补不替代，以及字符串场景的分治思路。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/summary-15-reference-types/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">强/软/弱/虚四种引用：回收时机、ReferenceQueue 与 ThreadLocal 泄漏</div> </a> <a class="next" href="/blog/summary-17-top100-search/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">100 亿搜索日志找 Top100 热词：Hash 分片、小顶堆、流式窗口与近似计数</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"synchronized 底层原理与锁升级：Mark Word、Monitor 与偏向/轻量/重量级锁","description":"梳理 synchronized 高频考点总结：对象头 Mark Word 的锁状态位与可复用布局、Monitor（_owner/_EntryList/_WaitSet/_count）管程结构、代码块与同步方法的字节码差异，以及偏向锁→轻量级锁→重量级锁的单向升级链路、自旋与自适应自旋、可重入实现，和 synchronized 与 ReentrantLock 的选型对比、偏向锁在 JDK 15 后被废弃的原因。","datePublished":"2026-11-30T00:00:00.000Z","dateModified":"2026-11-30T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/summary-16-synchronized-lock/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

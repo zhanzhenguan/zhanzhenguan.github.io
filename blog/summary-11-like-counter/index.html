@@ -1,0 +1,251 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="梳理高并发计数系统设计题：量级换算与「Redis 扛写、异步落库」核心思路；Redis String 每视频一 key 与 Hash 分片的对比、为何分片 256 个及 Cluster slot 分布；写入链路网关限流鉴权→Set 幂等→HINCRBY 原子自增→Kafka 攒批落库，Lua 防止取消点赞减成负数；读取三级缓存 Caffeine/Redis/MySQL、热 key 与 singleflight 请求合并；最终一致性、AOF+RDB、计数表与明细表分离，以及 Redis 宕机降级、防刷、点赞列表查询等追问。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="百万级 QPS 点赞计数器设计：Redis Hash 分片、异步落库与三级缓存"><meta property="og:description" content="梳理高并发计数系统设计题：量级换算与「Redis 扛写、异步落库」核心思路；Redis String 每视频一 key 与 Hash 分片的对比、为何分片 256 个及 Cluster slot 分布；写入链路网关限流鉴权→Set 幂等→HINCRBY 原子自增→Kafka 攒批落库，Lua 防止取消点赞减成负数；读取三级缓存 Caffeine/Redis/MySQL、热 key 与 singleflight 请求合并；最终一致性、AOF+RDB、计数表与明细表分离，以及 Redis 宕机降级、防刷、点赞列表查询等追问。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/summary-11-like-counter/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>百万级 QPS 点赞计数器设计：Redis Hash 分片、异步落库与三级缓存</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/java/">Java 总结</a>  <span class="sep">/</span> <span class="current">百万级 QPS 点赞计数器设计：Redis Hash 分片、异步落库与三级缓存</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>百万级 QPS 点赞计数器设计：Redis Hash 分片、异步落库与三级缓存</h1> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026年11月30日</time>  <span>· 约 6 分钟</span> <span>· 1939 字</span> <span class="meta-tags"> <a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/25f9c7fa/">#总结</a><a class="tag" href="/tags/ebe7e5b0/">#系统设计</a><a class="tag" href="/tags/2353e633/">#高并发</a><a class="tag" href="/tags/redis/">#Redis</a> </span> </div> </header>   <p>这篇整理一道高并发系统设计题：支撑百万级 QPS 的短视频点赞计数器。点赞、收藏、转发计数本质是同一套思路。题目没有标准答案，拼的是对高并发架构的完整建模能力。代码与配置为通用示例。</p>
+<h2 id="一量级换算与核心思路">一、量级换算与核心思路</h2>
+<p>先建立量级概念：</p>
+<table>
+<thead>
+<tr>
+<th>业务场景</th>
+<th>峰值 QPS</th>
+<th>应对方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>普通管理后台接口</td>
+<td>~100</td>
+<td>单机 + MySQL</td>
+</tr>
+<tr>
+<td>电商大促核心接口</td>
+<td>~1 万</td>
+<td>加缓存、加机器</td>
+</tr>
+<tr>
+<td>电商大促下单</td>
+<td>~10 万</td>
+<td>Redis + MQ + 分库分表</td>
+</tr>
+<tr>
+<td>本题：点赞写入</td>
+<td>~100 万</td>
+<td>Redis 集群分片 + 全链路异步化</td>
+</tr>
+</tbody>
+</table>
+<p>一台普通物理机上 Redis 单实例写入约 5~10 万 QPS，百万级写入靠单实例绝对扛不住，至少要 10 台以上 Redis 主节点分担。</p>
+<p>考察通常分四条线：存储选型（为什么 Redis、为什么用 Hash）、写入链路（如何分流与异步化）、数据一致性（Redis 与 MySQL 怎么对齐、丢了怎么办）、极端场景（热点视频、刷赞）。</p>
+<blockquote>
+<p>核心思路八个字：<strong>Redis 扛写、异步落库</strong>。写实时高频、读也实时高频，而 MySQL 扛不住这个写入量。</p>
+</blockquote>
+<h2 id="二存储选型string-还是-hash-分片">二、存储选型：String 还是 Hash 分片</h2>
+<p>直觉方案是每个视频一个 key，<code>INCR</code> 自增：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>SET like:cnt:10001 0</span></span>
+<span class="line"><span>INCR like:cnt:10001   # (integer) 1</span></span></code></pre>
+<p>数据量小时没问题，但撑不起短视频量级：一是 key 数量爆炸，亿级视频对应亿级 key，元数据开销巨大；二是管理成本极高。更聪明的做法是 <strong>Hash 分片</strong>：一个 Hash 装一批视频计数，field 是 videoId，value 是点赞数。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span># 分片数 N 取 256，shard = hash(videoId) % 256</span></span>
+<span class="line"><span>HSET like:cnt:0 10001 0      # 视频 10001 落到分片 0</span></span>
+<span class="line"><span>HINCRBY like:cnt:0 10001 1   # 原子自增 (integer) 1</span></span></code></pre>
+<table>
+<thead>
+<tr>
+<th>对比维度</th>
+<th>String（每视频一 key）</th>
+<th>Hash 分片</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>key 数量</td>
+<td>亿级</td>
+<td>固定 256 个</td>
+</tr>
+<tr>
+<td>内存</td>
+<td>每个 key 的 dictEntry + key 字符串元数据开销巨大</td>
+<td>外层固定 N 个 key，元数据省得多；field 少且 value 小时走 listpack/ziplist 紧凑编码，field 多则走 hashtable</td>
+</tr>
+<tr>
+<td>原子自增</td>
+<td><code>INCR</code></td>
+<td><code>HINCRBY</code>，同样原子</td>
+</tr>
+<tr>
+<td>分片</td>
+<td>依赖 Cluster 自动分布</td>
+<td>按 videoId 哈希取模，可控地摊到不同 slot</td>
+</tr>
+<tr>
+<td>批量管理</td>
+<td>逐个 key</td>
+<td>一个 hash 一次遍历</td>
+</tr>
+</tbody>
+</table>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 分片 key 计算</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">likeCountKey</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> videoId) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> shard </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) (videoId </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x26;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 255</span><span style="color:#24292E;--shiki-dark:#E1E4E8">); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 非负 ID，与 videoId % 256 等价，位运算更快</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "like:cnt:"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> shard;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><strong>为什么分片数取 256 而不是 1</strong>：Redis Cluster 里同一个 key 只能落在一个节点上（按 <code>CRC16(key) &#x26; 16383</code> 算 slot）。所有视频塞进一个 Hash，这个 Hash 只在一个节点，百万 QPS 全砸一台机器直接崩。分片越大热点越分散，理论 QPS 天花板越高。N 是吞吐量与可维护性的平衡点，定下来后扩容要迁数据，一般取 256 或 512 留足空间。</p>
+<h2 id="三写入链路一次点赞的完整旅程">三、写入链路：一次点赞的完整旅程</h2>
+<p>写入路径分四步：<strong>网关挡流量 → Redis 扛计数 → MQ 削峰 → 攒批落库</strong>。</p>
+<h3 id="31-网关限流--鉴权">3.1 网关限流 + 鉴权</h3>
+<p>百万级 QPS 混着大量刷子，网关层先做令牌桶限流（同一用户/同一 IP 每秒点赞次数上限），把恶意流量挡在门外。</p>
+<h3 id="32-点赞幂等判断">3.2 点赞幂等判断</h3>
+<p>一个用户对同一视频只能算一次赞。实时判断用 Redis Set：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 用户维度 Set：记录该用户点过赞的视频</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (redis.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sismember</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"like:user:"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userId, videoId)) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 已点赞，返回当前状态，不做自增</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">} </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 未点赞：HINCRBY 原子自增 + 记录点赞关系</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    redis.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hincrby</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">likeCountKey</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(videoId), videoId, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    redis.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sadd</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"like:user:"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userId, videoId);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="33-redis-原子自增">3.3 Redis 原子自增</h3>
+<p><code>HINCRBY</code> 本身原子，单条命令在 Redis 单线程内串行执行，同一视频并发十万个点赞也不会丢一个；取消点赞则 <code>HINCRBY ... -1</code>。</p>
+<p>容易踩的坑：取消点赞可能把计数减成负数（用户没点过赞却调取消接口）。用 Lua 保证「大于 0 才减」：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="lua"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 原子操作：只有当前值 > 0 时才自减，防止负数</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">call</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'HEXISTS'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, KEYS[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">], KEYS[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]) </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    and</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> tonumber</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(redis.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">call</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'HGET'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, KEYS[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">], KEYS[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])) </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583"> then</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">call</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'HINCRBY'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, KEYS[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">], KEYS[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">], </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">end</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#D73A49;--shiki-dark:#F97583"> -</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span></span></code></pre>
+<h3 id="34-异步落库">3.4 异步落库</h3>
+<p>点赞数是实时值，但 MySQL 扛不住每秒百万次 UPDATE。点赞事件只发一条消息到 Kafka，由消费端攒批后批量写库，这就是异步削峰：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 点赞服务只做：幂等判断 + Redis 自增 + 发 MQ，全程无 DB 写</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">kafkaTemplate.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">send</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"like_event_topic"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, userId, </span><span style="color:#6F42C1;--shiki-dark:#B392F0">likeEvent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(userId, videoId));</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 消费端：攒够 1000 条或每 1 秒批量 UPSERT 一次</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 接收 List 需配置批量监听容器（BatchMessageListenerContainer）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">KafkaListener</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">topics</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "like_event_topic"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">containerFactory</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "batchFactory"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> onMessage</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(List</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">ConsumerRecord</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> records) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 1. 内存合并：同一 videoId 的多个点赞聚合成一条增量</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Map&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">Long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> delta </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> aggregate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(records);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 2. 批量写计数表（INSERT ... ON DUPLICATE KEY UPDATE）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    jdbcTemplate.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">batchUpdate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        "INSERT INTO video_like_count(video_id, like_count) VALUES(?, ?) "</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        "ON DUPLICATE KEY UPDATE like_count = like_count + VALUES(like_count)"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        delta);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h2 id="四读取链路三级缓存与热点保护">四、读取链路：三级缓存与热点保护</h2>
+<p>详情页打开频率极高，点赞数必须毫秒级返回，读取是一条三级缓存链路：</p>
+<ul>
+<li><strong>本地缓存（Caffeine）</strong>：扛住 90% 以上读请求，完全不访问 Redis，QPS 上限由 JVM 内存决定；</li>
+<li><strong>Redis</strong>：本地缓存 miss 后走 Redis，<code>HGET</code> 一次拿回计数；</li>
+<li><strong>MySQL</strong>：兜底数据源，只在 Redis 也没有时回源，回填后继续服务。</li>
+</ul>
+<h3 id="41-热点视频的读放大">4.1 热点视频的读放大</h3>
+<p>头部视频一秒被打开几百万次，请求都打到 Redis 同一个 key 就成了热 key——单个节点被打满，拖垮整个分片。两个解法：</p>
+<ol>
+<li><strong>本地缓存 + 短过期</strong>：热门视频计数在应用内存缓存 1~5 秒，批量请求在本地就被合并；</li>
+<li><strong>请求合并（singleflight）</strong>：同一时刻同一 videoId 的并发读，只放一个请求到 Redis，其余等待这个结果一起返回。</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 请求合并：同一 videoId 的并发读，只发一次 Redis 请求</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">ConcurrentHashMap&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, CompletableFuture&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>> inflight </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ConcurrentHashMap&#x3C;>();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> CompletableFuture</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">Long</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#6F42C1;--shiki-dark:#B392F0"> getLikeCount</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> videoId) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    CompletableFuture&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> newFuture </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> CompletableFuture&#x3C;>();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    CompletableFuture&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> prev </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> inflight.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">putIfAbsent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(videoId, newFuture);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (prev </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> prev; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 已有在途请求，直接复用</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 只有 putIfAbsent 成功（prev == null）的线程才真正发请求</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    redis.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hgetAsync</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">likeCountKey</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(videoId), videoId).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">thenAccept</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(v </span><span style="color:#D73A49;--shiki-dark:#F97583">-></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        inflight.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">remove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(videoId);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        newFuture.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">complete</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(v);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    });</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> newFuture;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h2 id="五兜底与一致性redis-与-mysql-怎么对齐">五、兜底与一致性：Redis 与 MySQL 怎么对齐</h2>
+<p>Redis 是内存会丢，MySQL 是硬盘写得慢。答案是<strong>最终一致性</strong>：Redis 是写入主入口（热数据），MySQL 是持久化权威（冷数据）。三个关键设计：</p>
+<ol>
+<li><strong>批量落库 + 定时对账</strong>：计数表与明细表都异步攒批写入；再加对账任务，每隔几分钟扫描 Redis 与 DB 的计数差值，以 Redis 为准修正 DB；</li>
+<li><strong>持久化兜底</strong>：Redis 开启 AOF（<code>appendfsync everysec</code>）+ RDB 快照，最多丢 1 秒数据；极端情况 Redis 全挂，启动时从 MySQL 把存量计数重新加载回 Redis；</li>
+<li><strong>明细与计数分离</strong>：计数表是聚合值，可容忍短暂不准；明细表记录「谁在什么时候给谁点了赞」，用联合主键 <code>(user_id, video_id)</code> 保证一个用户对一个视频只有一条记录，这是防刷去重的最终依据。</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>表</th>
+<th>作用</th>
+<th>写入方式</th>
+<th>一致性要求</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>video_like_count</code></td>
+<td>计数聚合值</td>
+<td>异步攒批 UPSERT</td>
+<td>最终一致即可</td>
+</tr>
+<tr>
+<td><code>user_video_like</code></td>
+<td>点赞明细、防刷依据</td>
+<td>异步批量插入（幂等）</td>
+<td>强一致（联合主键去重）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="六常见追问">六、常见追问</h2>
+<h3 id="61-redis-宕机了点赞还能用吗">6.1 Redis 宕机了点赞还能用吗</h3>
+<ul>
+<li><strong>部分分片宕机</strong>：Cluster 主从切换，几秒内自动恢复；期间该分片写入短暂失败，客户端降级为「点赞先记本地/MQ，恢复后补写」；</li>
+<li><strong>Redis 全挂</strong>：点赞接口降级——计数展示走 DB 兜底，点赞操作直接异步写 MQ 暂存，Redis 重建后从 MQ 回放补计数。核心原则：点赞动作的持久性靠 DB/MQ 保证，Redis 只负责「快」。</li>
+</ul>
+<h3 id="62-怎么防止刷赞">6.2 怎么防止刷赞</h3>
+<table>
+<thead>
+<tr>
+<th>层级</th>
+<th>手段</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>接入层</td>
+<td>网关令牌桶限流，限制单用户/单 IP 点赞频率</td>
+</tr>
+<tr>
+<td>业务层</td>
+<td>Redis 判断是否已点赞，重复点赞直接拦截</td>
+</tr>
+<tr>
+<td>存储层</td>
+<td>MySQL 明细表 <code>(user_id, video_id)</code> 联合唯一索引，物理上杜绝同一用户刷多次</td>
+</tr>
+<tr>
+<td>风控</td>
+<td>对高频、大量陌生 IP、凌晨集中操作等异常行为打标拦截</td>
+</tr>
+</tbody>
+</table>
+<h3 id="63-用户点赞数怎么查询">6.3 用户点赞数怎么查询</h3>
+<ul>
+<li><strong>查「这个视频我是否点过赞」</strong>：Redis Set <code>like:user:{userId}</code> + <code>SISMEMBER</code>，O(1) 实时判断；</li>
+<li><strong>查「我的点赞列表」（分页）</strong>：明细表按 <code>(user_id, created_at)</code> 建索引，走 MySQL 分页。</li>
+</ul>
+<h3 id="64-不用-redis-还能怎么做">6.4 不用 Redis 还能怎么做</h3>
+<p>可对比两种纯 MySQL 思路：乐观锁自增（<code>UPDATE ... SET cnt = cnt + 1 WHERE video_id = ?</code>，靠行锁串行化，DB 压力极大）和计数合并写（先攒 JVM 内存，定期批量写）。但单机 DB 撑不到百万 QPS，最终都要回到「内存聚合 + 异步落库」模型——这正是本题标准答案的内核。</p>
+<h2 id="七小结">七、小结</h2>
+<ol>
+<li><strong>Redis 扛写、异步落库</strong>：Hash 分片 + <code>HINCRBY</code> 原子自增扛百万写入，Kafka 攒批 UPSERT 保证持久化；</li>
+<li><strong>读靠多级缓存与合并</strong>：Caffeine 挡大头、Redis 挡次大头、DB 兜底，热点用本地短缓存 + singleflight 避免打爆单 key；</li>
+<li><strong>最终一致 + 对账兜底</strong>：AOF/RDB 持久化，定时对账以 Redis 为准，明细表联合唯一索引防刷；Redis 只负责快，持久性交给 DB/MQ。</li>
+</ol>
+<blockquote>
+<p>备注：本篇为个人学习整理，内容基于公开学习资料归纳；分片数、缓存时长、批量阈值需结合实际压测与业务调整。</p>
+</blockquote> <div class="post-copyright"> <p><strong>本文标题：</strong>百万级 QPS 点赞计数器设计：Redis Hash 分片、异步落库与三级缓存</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/summary-11-like-counter/">https://zhanzhenguan.github.io/blog/summary-11-like-counter/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-09-hot-event-surge/">千万级热点瞬间涌入怎么不崩：热点探测、资源隔离、读写拆分与降级取舍</a> <p>新浪热点高并发考点总结：顶流官宣，千万级评论转发一小时内涌入、所有人刷同一页面，系统按日常峰值配容量、事先无信号，如何保证不崩。先认清热点流量的特点是「偏」不是「大」；分析全站扩容为什么救不了单条热点（冷缓存回源、热点 Key 仍落同一分片、扩容有预热窗口）；再讲滑动窗口热点探测与阈值权衡；读侧本地缓存/CDN/Key 打散/线程池隔离，写侧 MQ 排队匀速消费、限流异步化；最后给出按用户感知排序的降级清单与分层防御链，核心取舍是核心链路优先、非核心可牺牲。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-01-anti-fraud/">防刷单/刷优惠券系统设计：四层纵深防御、算法收敛与存储兜底</a> <p>梳理电商风控系统设计考点总结：先认清黑产产业链与「攻击成本 &gt; 收益」的风控本质；再展开接入层（多维度设备指纹、令牌桶限流）、验证层（关键节点验证码、陀螺仪/按压面积/操作间隔/滑动轨迹生物探针）、算法层（基于获客成本的用户权重分档、芝诺悖论收敛、单位置换）、存储层（Long 微单位金额、Lua 原子领券、数据库唯一索引、幽灵路由），并给出 Redis 脑裂/锁超时/MQ 失败/探针被模拟等场景兜底，以及拼多多社交裂变、低客单价、下沉市场的特殊性。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-14-qps-surge/">QPS 暴涨 10 倍的四层保命链路：限流降级、多级缓存、MQ 削峰与存储兜底</a> <p>梳理高并发应急系统设计题：先追问流量形状（脉冲/持续、单点/全站、真实/攻击）并按监控指标定位瓶颈；扩容为何是最后一步（分钟级追不上秒级、冷启动反压下游）；四层链路——限流降级（粒度、令牌桶 SmoothBursty/WarmingUp、Redis+Lua 集群固定/滑动窗口、排队/兜底/拒绝三类降级、Sentinel blockHandler、阈值靠压测）、多级缓存（Caffeine+Redis、穿透/击穿/雪崩、热 key 本地缓存与打散）、MQ 削峰（Redis 预扣+异步落库、摊平非提速、积压三招、幂等）、存储兜底（连接池参数、条件 UPDATE、库存分桶三代价、读写分离与慢 SQL 熔断），以及 HPA 预热渐进放量、客户端重试放大、功能取舍等追问。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/summary-01-anti-fraud/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">防刷单/刷优惠券系统设计：四层纵深防御、算法收敛与存储兜底</div> </a> <a class="next" href="/blog/summary-12-median-1b/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">10 亿整数、2GB 内存找中位数：外部排序、分桶统计、位图与值域二分</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"百万级 QPS 点赞计数器设计：Redis Hash 分片、异步落库与三级缓存","description":"梳理高并发计数系统设计题：量级换算与「Redis 扛写、异步落库」核心思路；Redis String 每视频一 key 与 Hash 分片的对比、为何分片 256 个及 Cluster slot 分布；写入链路网关限流鉴权→Set 幂等→HINCRBY 原子自增→Kafka 攒批落库，Lua 防止取消点赞减成负数；读取三级缓存 Caffeine/Redis/MySQL、热 key 与 singleflight 请求合并；最终一致性、AOF+RDB、计数表与明细表分离，以及 Redis 宕机降级、防刷、点赞列表查询等追问。","datePublished":"2026-11-30T00:00:00.000Z","dateModified":"2026-11-30T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/summary-11-like-counter/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

@@ -1,0 +1,305 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="海量数据经典题：给定存于磁盘的 10 亿个整数、可用内存 2GB，求中位数。先厘清「找中位数等价于求第 k 小」，不必全量排序；再对比五种解法的时间空间取舍——外部排序（多路归并到第 k 个提前终止）、分桶统计（两遍扫描 O(n)）、位图法（512MB 压到 1/8，怕重复）、值域二分（不怕倾斜、额外空间 O(1)）、双堆法（流式只读一遍、空间 O(n)），并给出选型对照表。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="10 亿整数、2GB 内存找中位数：外部排序、分桶统计、位图与值域二分"><meta property="og:description" content="海量数据经典题：给定存于磁盘的 10 亿个整数、可用内存 2GB，求中位数。先厘清「找中位数等价于求第 k 小」，不必全量排序；再对比五种解法的时间空间取舍——外部排序（多路归并到第 k 个提前终止）、分桶统计（两遍扫描 O(n)）、位图法（512MB 压到 1/8，怕重复）、值域二分（不怕倾斜、额外空间 O(1)）、双堆法（流式只读一遍、空间 O(n)），并给出选型对照表。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/summary-12-median-1b/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>10 亿整数、2GB 内存找中位数：外部排序、分桶统计、位图与值域二分</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/java/">Java 总结</a>  <span class="sep">/</span> <span class="current">10 亿整数、2GB 内存找中位数：外部排序、分桶统计、位图与值域二分</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>10 亿整数、2GB 内存找中位数：外部排序、分桶统计、位图与值域二分</h1> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026年11月30日</time>  <span>· 约 6 分钟</span> <span>· 2054 字</span> <span class="meta-tags"> <a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/25f9c7fa/">#总结</a><a class="tag" href="/tags/046a899e/">#算法</a><a class="tag" href="/tags/81243dd5/">#海量数据</a><a class="tag" href="/tags/c3003703/">#中位数</a> </span> </div> </header>   <p>这是一道海量数据处理经典题：10 亿个整数存在磁盘文件里，可用内存只有 2GB，找出中位数；可以分多次读入，只要求产出中位数，不要求整体排序输出。题目真正考的不是会不会写排序，而是<strong>内存装不下数据时，怎么在时间和空间之间做取舍</strong>。下面按算账 → 五种解法 → 选型的顺序展开，代码为通用示例。</p>
+<h2 id="一先算一笔账内存为什么不够">一、先算一笔账：内存为什么不够</h2>
+<p>一个 int 占 4 字节，10 亿个数就是 10⁹ × 4 = 4×10⁹ 字节 ≈ <strong>4GB</strong>，而可用内存只有 2GB——光把数据原样装进数组就已经超了，更谈不上全量读进来排序。</p>
+<p>就算内存无限大，全排序复杂度也是 O(n log n)，10 亿个数的比较次数在 300 亿量级，还没算把 4GB 数据从磁盘读进来的 IO 开销。</p>
+<blockquote>
+<p>关键认知：<strong>找中位数本质上不是排序题，而是「第 k 小」题</strong>。10 亿是偶数，中位数是第 5 亿小和第 5 亿零 1 小的平均值。问题可以抽象成一句话：求 10 亿个数里第 k 小的数。我们不需要知道每个数的精确位置，只需要数清楚「比某个值小的数有多少个」。</p>
+</blockquote>
+<p>想明白这一点，就该意识到：排序把大量并不关心的顺序信息也算出来了，纯属浪费。</p>
+<h2 id="二解法一基线外部排序兜底">二、解法一（基线）：外部排序兜底</h2>
+<p>最直观的思路：把数据排好序，取第 5 亿个（或两个的平均值）。内存放不下，用<strong>外部排序（External Sort）</strong>，分两步：</p>
+<ol>
+<li><strong>分块排序</strong>：把大文件切成 N 个小块，每块控制在内存装得下的范围（如 200MB），逐块读进内存排好序，写回磁盘临时文件；</li>
+<li><strong>多路归并</strong>：用小顶堆维护所有有序文件的当前指针，每弹出一个最小值就计数一次，<strong>数到第 5 亿个就停</strong>，不必把整个文件归并完。</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 第一阶段：分块排序（真实场景每块写完落盘为临时文件）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> sortInChunks</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] data, </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> chunkSize) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; i </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> data.length; i </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> chunkSize) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> end </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">min</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(i </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> chunkSize, data.length);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Arrays.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sort</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(data, i, end);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 把 [i, end) 这段写回磁盘临时文件，再处理下一块</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 第二阶段：k 路归并，小顶堆维护各文件当前指针，弹出第 k 个即提前返回</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> kthAfterMerge</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(List</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">BufferedReader</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> files, </span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> k) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 堆大小 = 文件个数，每次弹出所有指针里的最小值</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 弹出第 k 个就返回，无需读完整个文件</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UnsupportedOperationException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"示意"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>表现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>时间复杂度</td>
+<td>O(n log n)，10 亿量级下并不轻松</td>
+</tr>
+<tr>
+<td>空间复杂度</td>
+<td>O(块大小)，内存够用</td>
+</tr>
+<tr>
+<td>真正瓶颈</td>
+<td><strong>磁盘 IO</strong>：数据落盘再读回，反复归并开销大</td>
+</tr>
+</tbody>
+</table>
+<p>这个方案只能算「给个能跑通的基线」。下一个追问自然是：磁盘 IO 太慢，难道非得把 10 亿个数全排一遍？</p>
+<h2 id="三解法二进阶分桶统计两遍扫描-on">三、解法二（进阶）：分桶统计，两遍扫描 O(n)</h2>
+<p>既然只需计数，就没必要排序，用桶排序思想分两遍扫描。</p>
+<p><strong>第一遍扫描：分桶计数。</strong> 先确定值域，再切成 M 个等宽区间（桶），扫一遍数据统计每个桶落了多少个数。</p>
+<p><strong>第二遍扫描：处理目标桶。</strong> 从最小的桶开始累加计数，累加到第 k 个时，中位数一定落在当前桶里；记下它在桶内的排名 offset，再扫第二遍只把这个桶里的数捡出来，桶内数据量小，直接排序取第 offset 小。如果目标桶还是太大内存放不下，就对这单个桶递归再分桶，层层缩小直到能装进内存。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 求第 k 小（真实场景下 arr 是两次磁盘扫描的抽象）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> kthByBucket</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] arr, </span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> k) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (arr.length </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 100_000</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {          </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 数据量小，直接排序</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Arrays.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sort</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(arr);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> arr[(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) (k </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)];</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> min </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> arr[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">], max </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> arr[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">];</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> v </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> arr) {                  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 第一遍：确定值域</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        min </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">min</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(min, v);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        max </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">max</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(max, v);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> m </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1000</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;                        </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 桶的数量</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> range </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) max </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> min;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> width </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> range </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> m </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] cnt </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#D73A49;--shiki-dark:#F97583"> long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) (range </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> width) </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">];</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> v </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> arr) {                  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 第一遍：统计每桶计数</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        cnt[(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) (((</span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) v </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> min) </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> width)]</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> acc </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> target </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> offset </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; i </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cnt.length; i</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 累加定位目标桶</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (acc </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cnt[i] </span><span style="color:#D73A49;--shiki-dark:#F97583">>=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> k) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            target </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            offset </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> k </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> acc;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            break</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        acc </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cnt[i];</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 第二遍：只收集目标桶内的数</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> lo </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> min </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) target </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> width;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hi </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> lo </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> width;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] bucket </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Arrays.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">stream</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(arr).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">filter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(v </span><span style="color:#D73A49;--shiki-dark:#F97583">-></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> v </span><span style="color:#D73A49;--shiki-dark:#F97583">>=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> lo </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x26;&#x26;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> v </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hi).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">toArray</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Arrays.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sort</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(bucket);                 </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 桶内排序（数据量已很小）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> bucket[(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) (offset </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)];</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>表现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>时间</td>
+<td>两遍扫描，每遍 O(n)，合计 <strong>O(n)</strong></td>
+</tr>
+<tr>
+<td>空间</td>
+<td>只需 M 个桶的计数数组，<strong>O(M)</strong>，不用担心 4GB 放不下</td>
+</tr>
+<tr>
+<td>磁盘 IO</td>
+<td>两遍顺序扫描，比外部排序的反复归并轻得多</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>软肋：桶排序<strong>依赖数据分布</strong>。如果数据严重倾斜（10 亿个数全挤在极小值域内），大量数据落进同一个桶，桶内排序规模退化成接近全量排序，O(n) 也就名存实亡。</p>
+</blockquote>
+<h2 id="四解法三极致省空间位图法4gb-压进-512mb">四、解法三（极致省空间）：位图法，4GB 压进 512MB</h2>
+<p>前面两遍扫描本质上还在「搬运数据」。能不能连数据本身都不存，只用一个 bit 表示一个数的存在性？这就是<strong>位图法（Bitmap）</strong>，前提是数据为整数、值域已知。</p>
+<p>以 32 位非负整数为例，取值范围 [0, 2³²)，共 2³² 个可能值：</p>
+<ul>
+<li>每个值用 <strong>1 个 bit</strong> 表示有没有出现过；</li>
+<li>整个位图需要 2³² bit = 2³² / 8 字节 = <strong>512MB</strong>；</li>
+<li>对比原数据 4GB，空间压到约 1/8——一个 bit 顶替了原本一个 4 字节的 int。</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 用 long 数组实现位图：每个 long 存 64 个 bit</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 32 位无符号整数需要 2^32 / 64 = 2^26 个 long ≈ 512MB</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] bits </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#D73A49;--shiki-dark:#F97583"> long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#D73A49;--shiki-dark:#F97583"> &#x3C;&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 26</span><span style="color:#24292E;--shiki-dark:#E1E4E8">];</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 第一遍：置位</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] bits, </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> v) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    bits[v </span><span style="color:#D73A49;--shiki-dark:#F97583">>>></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 6</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">|=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1L</span><span style="color:#D73A49;--shiki-dark:#F97583"> &#x3C;&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (v </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x26;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 63</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 定位到第几个 long、第几位</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 第二遍：按位扫描，找第 k 个 "1"</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> kthByBitmap</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] bits, </span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> k) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> count </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; i </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> bits.length; i</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> word </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> bits[i];</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (count </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Long.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">bitCount</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(word) </span><span style="color:#D73A49;--shiki-dark:#F97583">>=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> k) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 在这个 long 内部逐位找第 (k - count) 个 1</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> b </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; b </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 64</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; b</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((word </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x26;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1L</span><span style="color:#D73A49;--shiki-dark:#F97583"> &#x3C;&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> b)) </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583"> &#x26;&#x26;</span><span style="color:#D73A49;--shiki-dark:#F97583"> ++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">count </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> k) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) i </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 64</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> b;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        count </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Long.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">bitCount</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(word);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> IllegalArgumentException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"k 超出数据范围"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>表现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>时间复杂度</td>
+<td>O(n + V)，V 是值域大小（这里 2³²）</td>
+</tr>
+<tr>
+<td>空间复杂度</td>
+<td>O(V / 8)，本例 512MB</td>
+</tr>
+<tr>
+<td>适用前提</td>
+<td>整数、值域可控、通常无重复</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>必须主动交代的坑：普通位图每个数只有 1 个 bit，只能表示「出现过/没出现过」，<strong>一旦有重复值就统计不准</strong>。数据可能重复时，两个补救方向：一是给每个数分配多个 bit 做<strong>计数位图</strong>（如 2 bit 表示 0 次 / 1 次 / 2 次及以上）；二是退回分桶统计法，它处理重复毫无压力。</p>
+</blockquote>
+<h2 id="五两种兜底追问">五、两种兜底追问</h2>
+<h3 id="51-数据有重复值域未知值域二分法">5.1 数据有重复、值域未知：值域二分法</h3>
+<p>位图怕重复、桶排序怕倾斜。有没有既不怕倾斜、额外空间又几乎为零的方法？有，就是<strong>值域二分法</strong>。</p>
+<p>在数值范围 [min, max] 上做二分：每轮取中点 mid，扫描一遍数据统计「小于等于 mid 的数有多少个」。如果这个数量不到 k，说明中位数比 mid 大，区间收紧到右半边；否则收紧到左半边。反复收敛，最终定位到中位数本身。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 值域二分：额外空间 O(1)，不依赖数据分布</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> kthByBinarySearch</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] arr, </span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> k) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> lo </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Integer.MIN_VALUE;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hi </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Integer.MAX_VALUE;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    while</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (lo </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hi) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mid </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> lo </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (hi </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> lo) </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 用 long 防溢出</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cnt </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> v </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> arr) {             </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 每轮扫描一遍，统计 ≤ mid 的个数</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (v </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mid) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                cnt</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (cnt </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> k) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            lo </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mid </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            hi </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mid;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) lo;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>复杂度 <strong>O(n · log V)</strong>（V 是值域跨度，32 位整数约 32 轮），比分桶的 O(n) 慢，但它不依赖数据分布、额外空间只要 O(1)，代价是要把数据多扫 log V 遍，适合「数据可反复扫描、但值域未知」的场景，能兜住「重复 + 未知范围 + 倾斜」这类脏数据。</p>
+<h3 id="52-数据只能扫一遍流式双堆法">5.2 数据只能扫一遍（流式）：双堆法</h3>
+<p>如果数据实时流进来、不允许二次扫描，前面所有「两遍扫描」的思路全部作废。改用<strong>双堆法</strong>：维护一个大顶堆（存较小的一半，堆顶是左半边最大）和一个小顶堆（存较大的一半，堆顶是右半边最小），保证两边元素个数差不超过 1；数据过完，中位数就落在两个堆顶。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> MedianFinder</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> PriorityQueue&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Integer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> small </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> PriorityQueue&#x3C;>((a, b) </span><span style="color:#D73A49;--shiki-dark:#F97583">-></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> b </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> a);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 左半边：大顶堆</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> PriorityQueue&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Integer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> large </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> PriorityQueue&#x3C;>();                    </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 右半边：小顶堆</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#E36209;--shiki-dark:#FFAB70"> num</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        small.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">offer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(num);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        large.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">offer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(small.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">poll</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 保证左边最大值 ≤ 右边最小值</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (large.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">size</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> small.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">size</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            small.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">offer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(large.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">poll</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 平衡两边数量</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    double</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> findMedian</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (small.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">size</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> large.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">size</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> small.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">peek</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> small.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">peek</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2.0</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> large.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">peek</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>代价是需要把数据全部驻留内存（两个堆），空间从 O(1) 又回到 <strong>O(n)</strong>。这就是实时性换来的成本——每多一个约束，就少一条路，正是这道题想考察的取舍思维。</p>
+<h2 id="六五种解法选型对照">六、五种解法选型对照</h2>
+<table>
+<thead>
+<tr>
+<th>解法</th>
+<th>时间复杂度</th>
+<th>空间复杂度</th>
+<th>关键前提</th>
+<th>主要短板</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>外部排序</td>
+<td>O(n log n)</td>
+<td>O(块大小)</td>
+<td>无特殊要求</td>
+<td>磁盘 IO 重</td>
+</tr>
+<tr>
+<td>分桶统计</td>
+<td>O(n)</td>
+<td>O(M)</td>
+<td>值域可探明</td>
+<td>数据倾斜时退化</td>
+</tr>
+<tr>
+<td>位图法</td>
+<td>O(n + V)</td>
+<td>O(V / 8)</td>
+<td>整数、值域可控</td>
+<td>有重复时需改造</td>
+</tr>
+<tr>
+<td>值域二分</td>
+<td>O(n · log V)</td>
+<td>O(1)</td>
+<td>数据可反复扫描</td>
+<td>多扫 log V 遍</td>
+</tr>
+<tr>
+<td>双堆法</td>
+<td>O(n · log n)</td>
+<td>O(n)</td>
+<td>流式只读一遍</td>
+<td>全量驻留内存</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>一句话决策：数据能被反复扫描、想稳妥，用分桶统计；数据是范围确定的整数、想极致省空间，上位图；数据有重复或值域未知，用值域二分兜底；只能流式读一遍，用双堆；实在没有额外约束、先求能跑通，外部排序兜底。</p>
+</blockquote>
+<h2 id="七小结">七、小结</h2>
+<ol>
+<li><strong>先抽象问题</strong>：找中位数 = 求第 k 小，只需计数、不必全量排序；</li>
+<li><strong>按约束选武器</strong>：内存是硬约束时，优先分桶或位图把空间压下来；倾斜、重复、值域未知时用值域二分；流式场景才回到双堆；</li>
+<li><strong>讲清取舍</strong>：每种方案的时间、空间、IO、分布依赖都要主动说清短板，比死记某一种算法更让人信服。</li>
+</ol>
+<blockquote>
+<p>备注：本篇为个人学习整理，内容基于公开学习资料归纳；复杂度与内存数值为量级估算，实际选型需结合数据分布、是否可重复扫描等约束压测验证。</p>
+</blockquote> <div class="post-copyright"> <p><strong>本文标题：</strong>10 亿整数、2GB 内存找中位数：外部排序、分桶统计、位图与值域二分</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/summary-12-median-1b/">https://zhanzhenguan.github.io/blog/summary-12-median-1b/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-02-bloom-filter-dedup/">40 亿号码 1GB 内存去重：BitMap 为什么是答案，布隆过滤器为何不适用</a> <p>梳理大数据量精确去重考点总结：先算 HashSet（对象约 60 字节/个、240GB）与 long 数组（32GB）为何装不下；BitMap 用值本身当下标、2^32 位约 512MB、内存看值域不看元素个数的 Java long[] 实现与 bitCount 计数；key 非整数时位图失灵、哈希冲突导致误判等于误删；布隆过滤器多哈希位点亮、只误报不漏报的性质，按 m=-n·ln(p)/(ln2)^2 公式算账（p=0.1% 约 6.7GB，是位图 13 倍），误判率放宽到 10% 仍需 2.2GB；位图与布隆的适用界限、互补不替代，以及字符串场景的分治思路。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-03-cas-aba/">CAS 原理与 ABA 问题：CPU 原子指令、自旋实现与版本号解决方案</a> <p>梳理 CAS 高频考点总结：悲观锁与乐观锁思路对比、Compare And Swap 三参数与原子语义、AtomicInteger 的 do-while 自旋、x86 下 lock cmpxchg 指令与 lock 前缀缓存锁定/MESI 协议、CAS 为何比 synchronized 轻量，以及 CAS 在原子类/AQS/ConcurrentHashMap/无锁队列中的应用；重点讲清 ABA 问题的成因、分场景危害、链表节点丢失风险，并用 AtomicStampedReference 版本号、AtomicMarkableReference 布尔标记、自定义版本号三种方案对比解决。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-04-concurrenthashmap-resize/">ConcurrentHashMap 扩容协同迁移：sizeCtl、ForwardingNode、分片认领与读写并发</a> <p>字节一面并发源码题：JDK 8 ConcurrentHashMap 扩容时多线程如何协同迁移，迁移过程中读写会发生什么。从哈希表扩容原理（容量翻倍、节点留原位 i 或挪到 i+n）讲起；对比 JDK 7 Segment 分段锁与 JDK 8 桶头 synchronized + CAS；拆解 sizeCtl 的状态编码与发起/加入流程；梳理 transfer() 的 stride 分片认领（transferIndex 发号器）、逐桶四种状态、按 hash&amp;n 拆低位/高位链、lastRun 复用；说明 get 无锁遇 ForwardingNode 转发新表、写线程 helpTransfer 协助、为何不搬丢搬重，以及弱一致语义、最后一人复核换表收尾和高频追问。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/summary-11-like-counter/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">百万级 QPS 点赞计数器设计：Redis Hash 分片、异步落库与三级缓存</div> </a> <a class="next" href="/blog/summary-13-moments-feed/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">朋友圈 Feed 流设计：读扩散 vs 写扩散，以及好友上限 5000 的架构含义</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"10 亿整数、2GB 内存找中位数：外部排序、分桶统计、位图与值域二分","description":"海量数据经典题：给定存于磁盘的 10 亿个整数、可用内存 2GB，求中位数。先厘清「找中位数等价于求第 k 小」，不必全量排序；再对比五种解法的时间空间取舍——外部排序（多路归并到第 k 个提前终止）、分桶统计（两遍扫描 O(n)）、位图法（512MB 压到 1/8，怕重复）、值域二分（不怕倾斜、额外空间 O(1)）、双堆法（流式只读一遍、空间 O(n)），并给出选型对照表。","datePublished":"2026-11-30T00:00:00.000Z","dateModified":"2026-11-30T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/summary-12-median-1b/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

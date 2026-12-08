@@ -1,0 +1,988 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="讲解最早的自平衡二叉搜索树之一 AVL 树：平衡因子定义与 ±1 平衡条件；添加导致失衡的 LL/RR/LR/RL 四种情况及单旋、双旋修复；统一旋转与删除导致的失衡向上传播；附 AVLTree 完整源码与运行测试示例。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="AVL 树：平衡因子与四种旋转失衡修复"><meta property="og:description" content="讲解最早的自平衡二叉搜索树之一 AVL 树：平衡因子定义与 ±1 平衡条件；添加导致失衡的 LL/RR/LR/RL 四种情况及单旋、双旋修复；统一旋转与删除导致的失衡向上传播；附 AVLTree 完整源码与运行测试示例。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/dsa-11-avl-tree/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>AVL 树：平衡因子与四种旋转失衡修复</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/14db252e/">数据结构与算法</a>  <span class="sep">/</span> <span class="current">AVL 树：平衡因子与四种旋转失衡修复</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>AVL 树：平衡因子与四种旋转失衡修复</h1> <div class="meta"> <time datetime="2022-05-18T00:00:00.000Z">2022年5月18日</time>  <span>· 约 4 分钟</span> <span>· 1425 字</span> <span class="meta-tags"> <a class="tag" href="/tags/0fea7c47/">#数据结构</a><a class="tag" href="/tags/046a899e/">#算法</a><a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/507395bd/">#树形结构</a><a class="tag" href="/tags/avl/">#AVL树</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：数据结构与算法学习笔记 </div> <ol> <li><a href="/blog/dsa-01-complexity/">算法复杂度：大 O 表示法、常见量级与斐波那契数列分析</a></li><li><a href="/blog/dsa-02-dynamic-array/">动态数组：线性表基础、ArrayList 逐步实现、扩容缩容与取模优化</a></li><li><a href="/blog/dsa-03-linked-list/">链表：单向链表、虚拟头结点与双向链表的逐步实现及对比</a></li><li><a href="/blog/dsa-04-circular-linked-list/">循环链表：单向/双向循环链表、约瑟夫问题与静态链表</a></li><li><a href="/blog/dsa-05-stack/">栈：LIFO 线性表、接口设计、动态数组组合实现与典型应用</a></li><li><a href="/blog/dsa-06-queue/">队列：FIFO 队列、双端队列、循环队列与循环双端队列</a></li><li><a href="/blog/dsa-07-binary-tree/">二叉树基础：真二叉树、满二叉树、完全二叉树与四种遍历</a></li><li><a href="/blog/dsa-08-binary-tree-code/">通用二叉树实现：遍历、求高、完全二叉树判断与前驱后继</a></li><li><a href="/blog/dsa-09-bst/">二叉搜索树 BST：插入、查找与三类节点删除</a></li><li><a href="/blog/dsa-10-balanced-bst/">平衡二叉搜索树 BBST：为什么需要平衡与经典实现</a></li><li class="current">AVL 树：平衡因子与四种旋转失衡修复（本文）</li><li><a href="/blog/dsa-12-b-tree/">B 树：平衡多路搜索树、上溢分裂与下溢合并</a></li><li><a href="/blog/dsa-13-b-plus-tree/">B+树：B 树变体结构、磁盘 IO 背景与数据库索引优势</a></li><li><a href="/blog/dsa-14-red-black-tree/">红黑树：五条颜色性质、与 4 阶 B 树等价及继承结构</a></li><li><a href="/blog/dsa-15-set/">集合 Set：去重特性与 ListSet、TreeSet、HashSet 实现</a></li><li><a href="/blog/dsa-16-map/">映射 Map：TreeMap、HashMap、LinkedHashMap 实现</a></li><li><a href="/blog/dsa-17-hash-table/">哈希表：原理、哈希冲突与哈希值计算</a></li><li><a href="/blog/dsa-18-binary-heap/">二叉堆原理及实现、最小堆解决 TOP K 问题</a></li><li><a href="/blog/dsa-19-priority-queue/">二叉堆实现优先级队列</a></li><li><a href="/blog/dsa-20-huffman-tree/">哈夫曼树与哈夫曼编码：最优前缀编码</a></li><li><a href="/blog/dsa-21-trie/">字典树 Trie</a></li><li><a href="/blog/dsa-22-sort-setup/">排序算法前置知识及代码环境准备</a></li><li><a href="/blog/dsa-23-bubble-selection-heap/">冒泡排序、选择排序、堆排序</a></li><li><a href="/blog/dsa-24-insertion-sort/">插入排序及二分搜索优化</a></li><li><a href="/blog/dsa-25-merge-sort/">归并排序 + LeetCode 真题</a></li><li><a href="/blog/dsa-26-quick-sort/">快速排序</a></li><li><a href="/blog/dsa-27-shell-sort/">希尔排序</a></li><li><a href="/blog/dsa-28-counting-sort/">计数排序</a></li><li><a href="/blog/dsa-29-radix-bucket-sleep/">基数排序、桶排序、休眠排序</a></li><li><a href="/blog/dsa-30-union-find/">并查集 Union Find</a></li><li><a href="/blog/dsa-31-graph-basics/">图基础知识介绍</a></li><li><a href="/blog/dsa-32-graph-traverse/">图代码实现、BFS、DFS、拓扑排序</a></li><li><a href="/blog/dsa-33-graph-mst-sp/">最小生成树 Prim/Kruskal、最短路径 Dijkstra/Bellman-Ford/Floyd</a></li><li><a href="/blog/dsa-34-bloom-filter/">布隆过滤器（Bloom Filter）原理及实现</a></li><li><a href="/blog/dsa-35-skip-list/">跳表（Skip List）原理及实现</a></li><li><a href="/blog/dsa-36-recursion/">递归：函数调用过程、斐波那契、上楼梯、汉诺塔、递归转非递归、尾调用</a></li><li><a href="/blog/dsa-37-backtracking/">回溯、剪枝（八皇后、N 皇后）与 LeetCode 51/52</a></li><li><a href="/blog/dsa-38-greedy-divide/">贪心（最优装载、零钱兑换、0-1 背包）与分治（最大连续子序列和、大数乘法）</a></li><li><a href="/blog/dsa-39-dp/">动态规划（找零钱、最大连续子序列和、LIS、LCS、最长公共子串、0-1 背包）</a></li><li><a href="/blog/dsa-40-string-match/">串匹配算法（蛮力匹配、KMP、Boyer-Moore、Karp-Rabin、Sunday）</a></li> </ol> </div> <h2 id="一avl-树概念">一、AVL 树概念</h2>
+<p>AVL 树是最早发明的自平衡二叉搜索树之一，名称取自两位发明者 Adelson-Velsky 与 Landis。每个节点记录一个<strong>平衡因子（Balance Factor）</strong>：左子树高度减去右子树高度。</p>
+<ul>
+<li>每个节点的平衡因子只可能是 1、0、−1（绝对值 ≤ 1），超过 1 称为失衡；</li>
+<li>每个节点左右子树高度差不超过 1；</li>
+<li>搜索、添加、删除时间复杂度为 O(log n)。</li>
+</ul>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-01.png" alt="AVL 树节点平衡因子示意"></p>
+<p>普通二叉搜索树在有序插入时容易退化成链表，AVL 树则始终维持适度平衡。下面以同一组输入数据 35、37、34、56、25、62、57、9、74、32、94、80、75、100、16、82 对比两者形态：</p>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-02.png" alt="普通二叉搜索树与 AVL 树对比"></p>
+<h2 id="二继承-bst">二、继承 BST</h2>
+<p>AVLTree 继承自 BST，BST 又继承通用二叉树 BinaryTree；AVLTree 只在父类基础上补充高度维护与失衡修复能力。</p>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-03.png" alt="BinaryTree → BST → AVLTree/RBTree 继承结构"></p>
+<p>为支持子类在增删后做平衡调整，父类 BST 在添加、删除的收尾处预留了钩子方法 <code>afterAdd</code>、<code>afterRemove</code>，并通过工厂方法 <code>createNode</code> 创建节点：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> java.util.Comparator;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * 二叉搜索树</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">SuppressWarnings</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"unchecked"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BST</span><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#D73A49;--shiki-dark:#F97583">extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BinaryTree</span><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 比较器，根据传入的比较器实现 compareTo() 方法</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Comparator&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> comparator;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BST</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Comparator&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">comparator</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 可以传一个比较器</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.comparator </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> comparator;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BST</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 不传比较器，相当于传入一个 null</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">); </span><span style="color:#6A737D;--shiki-dark:#6A737D">//</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 添加元素</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(E </span><span style="color:#E36209;--shiki-dark:#FFAB70">element</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        elementNotNullCheck</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 不能传入空节点</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 传入第一个节点, 若根节点为null, 则该节点为根节点</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (root </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            root </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> createNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            size</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 新添加节点之后的处理</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            afterAdd</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(root);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 添加的不是第一个节点, 找到父节点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> root;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> root;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cmp </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        do</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 比较【传入节点的元素值】与【父节点的元素值】</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            cmp </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> compareTo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element, node.element); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 方向</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 父节点</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (cmp </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 传入节点比父节点要大, 往右</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node.right;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#D73A49;--shiki-dark:#F97583"> if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (cmp </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 传入节点比父节点要小, 往左</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node.left;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 相等，最好是覆盖掉, 也可以采取其他操作, 看具体需求</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                node.element </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> element;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                return</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">while</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 上面只是找到了要添加位置的父节点, 下面要将元素添加进去</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> newNode </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> createNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element, parent);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (cmp </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            parent.right </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> newNode;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            parent.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> newNode;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        size</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 新添加节点之后的处理</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        afterAdd</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(newNode);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 根据传入的值删除元素</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> remove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(E </span><span style="color:#E36209;--shiki-dark:#FFAB70">element</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        remove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">node</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 根据节点删除元素</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> remove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">node</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        size</span><span style="color:#D73A49;--shiki-dark:#F97583">--</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hasTwoChildren</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 度为2的节点</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 找到后继节点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> s </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> successor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 用后继节点的值覆盖度为2的节点的值</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            node.element </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> s.element;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 删除后继节点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> s;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 删除node节点(node的度必然是1或者0)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> replacement </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node.left </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ?</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node.left </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node.right;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (replacement </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// node是度为1的节点</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 更改parent</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            replacement.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node.parent;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 更改parent的left、right的指向</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// node是度为1的节点并且是根节点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                root </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> replacement;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#D73A49;--shiki-dark:#F97583"> if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node.parent.left) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                node.parent.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> replacement;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// node == node.parent.right</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                node.parent.right </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> replacement;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 删除节点后的调整</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            afterRemove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#D73A49;--shiki-dark:#F97583"> if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// node是叶子节点并且是根节点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            root </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 删除节点后的调整</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            afterRemove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// node是叶子节点，但不是根节点</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node.parent.left) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                node.parent.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// node == node.parent.right</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                node.parent.right </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 删除节点后的调整</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            afterRemove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 添加node之后的调整</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    protected</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> afterAdd</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">node</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 删除node之后的调整</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    protected</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> afterRemove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">node</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 根据元素值获取节点元素</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#6F42C1;--shiki-dark:#B392F0">node</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(E </span><span style="color:#E36209;--shiki-dark:#FFAB70">element</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        elementNotNullCheck</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> root;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        while</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cmp </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> compareTo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element, node.element);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (cmp </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node.left;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#D73A49;--shiki-dark:#F97583"> if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (cmp </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node.right;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// cmp == 0</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 节点元素比较</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> compareTo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(E </span><span style="color:#E36209;--shiki-dark:#FFAB70">e1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, E </span><span style="color:#E36209;--shiki-dark:#FFAB70">e2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (comparator </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 传入比较器则通过比较器比较</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> comparator.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">compare</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(e1, e2);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 没传比较器，元素内部必须自行实现了 Comparable 接口</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((Comparable</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) e1).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">compareTo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(e2);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 检测传入的节点是否为空</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> elementNotNullCheck</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(E </span><span style="color:#E36209;--shiki-dark:#FFAB70">element</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (element </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 不能传入空节点</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> IllegalArgumentException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"element must not null"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h2 id="三avl-树基础">三、AVL 树基础</h2>
+<p>AVL 节点在 BST 节点基础上多维护一个 <code>height</code> 高度属性（高度放入普通二叉树节点里会浪费空间），由此计算平衡因子、更新高度、选出较高子节点。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AVLTree</span><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#D73A49;--shiki-dark:#F97583">extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BST</span><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AVLTree</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Comparator&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">comparator</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        super</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(comparator);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AVLTree</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // AVL树的节点，需要计算平衡因子，因此比普通二叉树多维护一个height属性(将height放入普通二叉树里没有用处，浪费空间)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AVLNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#D73A49;--shiki-dark:#F97583">extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Node</span><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> height </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AVLNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(E </span><span style="color:#E36209;--shiki-dark:#FFAB70">element</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">parent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">            super</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element, parent);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        public</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> balanceFactor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 获取该节点平衡因子(左子树高度 - 右子树高度)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> leftHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> left </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ?</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583"> :</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) left).height;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rightHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> right </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ?</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583"> :</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) right).height;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> leftHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rightHeight;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 更新高度</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> leftHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> left </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ?</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583"> :</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) left).height;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rightHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> right </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ?</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583"> :</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) right).height;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            height </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">max</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(leftHeight, rightHeight);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#6F42C1;--shiki-dark:#B392F0">tallerChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> leftHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> left </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ?</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583"> :</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) left).height;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rightHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> right </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ?</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583"> :</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) right).height;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (leftHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rightHeight) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> left;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (rightHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> leftHeight) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> right;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 高度一样则返回同方向的，左子节点则返回左，否则返回右</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isLeftChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> left </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> right;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">toString</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            String parentString </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "null"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (parent </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                parentString </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> parent.element.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">toString</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> element </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "_p("</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> parentString </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> ")_h("</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> height </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> ")"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    </span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 重写父类中的 createNode</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 返回 AVLNode</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    protected</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#6F42C1;--shiki-dark:#B392F0">createNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(E </span><span style="color:#E36209;--shiki-dark:#FFAB70">element</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">parent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> AVLNode&#x3C;>(element, parent);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 判断传入节点是否平衡（平衡因子的绝对值 &#x3C;= 1）</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isBalanced</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">node</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">abs</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) node).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">balanceFactor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 更新高度</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">node</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) node).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h2 id="四添加节点导致的失衡">四、添加节点导致的失衡</h2>
+<p>往子树中添加节点，最坏情况下可能导致所有祖先节点失衡；父节点、非祖先节点都不可能失衡。根据新节点插入的位置，分为 LL、RR、LR、RL 四种情况。</p>
+<blockquote>
+<p>有些教程里把右旋转叫做 zig，旋转之后的状态叫做 zigged；把左旋转叫做 zag，旋转之后的状态叫做 zagged。</p>
+</blockquote>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-04.png" alt="添加节点导致失衡示意"></p>
+<h3 id="41-ll--右旋转单旋">4.1 LL – 右旋转（单旋）</h3>
+<p>新节点插入在失衡节点 g 的左子树的左子树，对 g 做右旋转：</p>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-05.png" alt="LL 右旋转示意"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * 右旋转</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> rotateRight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grand) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grand.left;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> child </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> parent.right;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    grand.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> child;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    parent.right </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grand;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    afterRotate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand, parent, child);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="42-rr--左旋转单旋">4.2 RR – 左旋转（单旋）</h3>
+<p>新节点插入在失衡节点 g 的右子树的右子树，对 g 做左旋转：</p>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-06.png" alt="RR 左旋转示意"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * 左旋转</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> rotateLeft</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grand) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grand.right;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> child </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> parent.left;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	grand.right </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> child;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	parent.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grand;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">	afterRotate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand, parent, child);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="43-lr--先左旋再右旋双旋">4.3 LR – 先左旋，再右旋（双旋）</h3>
+<p>插入在左子树的右子树：先对 parent 做 RR 左旋转，再对 grand 做 LL 右旋转。</p>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-07.png" alt="LR 双旋示意"></p>
+<h3 id="44-rl--先右旋再左旋双旋">4.4 RL – 先右旋，再左旋（双旋）</h3>
+<p>插入在右子树的左子树：先对 parent 做 LL 右旋转，再对 grand 做 RR 左旋转。</p>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-08.png" alt="RL 双旋示意"></p>
+<h2 id="五旋转之后维护的内容">五、旋转之后维护的内容</h2>
+<p>不管是左旋转还是右旋转，旋转后都要执行公共收尾逻辑：让 parent 成为子树根节点，交换子树引用，更新 parent、grand 的 parent 指向，最后更新高度。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * 公共代码：不管是左旋转、右旋转，都要执行的</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * </span><span style="color:#D73A49;--shiki-dark:#F97583">@param</span><span style="color:#E36209;--shiki-dark:#FFAB70"> grand</span><span style="color:#6A737D;--shiki-dark:#6A737D"> 失衡节点</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * </span><span style="color:#D73A49;--shiki-dark:#F97583">@param</span><span style="color:#E36209;--shiki-dark:#FFAB70"> parent</span><span style="color:#6A737D;--shiki-dark:#6A737D"> 失衡节点的tallerChild</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * </span><span style="color:#D73A49;--shiki-dark:#F97583">@param</span><span style="color:#E36209;--shiki-dark:#FFAB70"> child</span><span style="color:#6A737D;--shiki-dark:#6A737D"> child g和p需要交换的子树(本来是p的子树, 后面会变成g的子树)</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> afterRotate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grand, Node</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> parent, Node</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> child) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 让parent成为子树的根节点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    parent.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grand.parent;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (grand.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isLeftChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        grand.parent.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> parent;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#D73A49;--shiki-dark:#F97583"> if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (grand.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isRightChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        grand.parent.right </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> parent;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span><span style="color:#6A737D;--shiki-dark:#6A737D">// grand是root节点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        root </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> parent;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 更新child的parent</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (child </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        child.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grand;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 更新grand的parent</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    grand.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> parent;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 更新高度</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(parent);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h2 id="六添加之后的修复图解">六、添加之后的修复图解</h2>
+<p>输入数据：13、14、15、12、11、17、16、8、9、1。逐次插入并观察失衡与修复：</p>
+<ul>
+<li>输入 13：正常；输入 14：正常；输入 15：13 节点失衡，RR，左旋转。</li>
+</ul>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-09.png" alt="RR 左旋转数值示例"></p>
+<ul>
+<li>输入 12：正常；输入 11：13 节点失衡，LL，右旋转。</li>
+</ul>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-10.png" alt="LL 右旋转数值示例"></p>
+<ul>
+<li>输入 17：正常；输入 16：15 节点失衡，RL，先右旋转、再左旋转。</li>
+</ul>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-11.png" alt="RL 先右旋再左旋数值示例"></p>
+<ul>
+<li>输入 8：正常；输入 9：11 节点失衡，LR，先左旋转、再右旋转。</li>
+</ul>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-12.png" alt="LR 先左旋再右旋数值示例"></p>
+<ul>
+<li>输入 1：12 节点失衡，LL，右旋转。</li>
+</ul>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-13.png" alt="LL 右旋转数值示例"></p>
+<h2 id="七添加之后的修复---代码实现">七、添加之后的修复 - 代码实现</h2>
+<p>添加后沿父节点向上修复：若节点平衡则更新高度，失衡则恢复平衡；只要恢复了最下面子树的平衡，整棵树即恢复平衡。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * 增加节点后的调整</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">protected</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> afterAdd</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    while</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node.parent) </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isBalanced</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node)) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 如果平衡</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 更新高度</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 如果不平衡</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 恢复平衡</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            rebalance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 只要恢复了最下面的子树的平衡, 则整棵树恢复平衡</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            break</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>根据 parent、node 相对 grand 的左右方向，选择对应的单旋或双旋组合：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * 恢复平衡</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * </span><span style="color:#D73A49;--shiki-dark:#F97583">@param</span><span style="color:#E36209;--shiki-dark:#FFAB70"> grand</span><span style="color:#6A737D;--shiki-dark:#6A737D"> 高度最低的那个不平衡节点</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> rebalance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grand) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) grand).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">tallerChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) parent).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">tallerChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (parent.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isLeftChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span><span style="color:#6A737D;--shiki-dark:#6A737D">//L</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isLeftChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span><span style="color:#6A737D;--shiki-dark:#6A737D">//LL</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            rotateRight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand);</span><span style="color:#6A737D;--shiki-dark:#6A737D">//LL则右旋</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span><span style="color:#6A737D;--shiki-dark:#6A737D">//LR</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            rotateLeft</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(parent);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            rotateRight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span><span style="color:#6A737D;--shiki-dark:#6A737D">//R</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isLeftChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span><span style="color:#6A737D;--shiki-dark:#6A737D">//RL</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            rotateRight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(parent);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            rotateLeft</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span><span style="color:#6A737D;--shiki-dark:#6A737D">//RR</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            rotateLeft</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand);</span><span style="color:#6A737D;--shiki-dark:#6A737D">//RR则左旋</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h2 id="八统一所有的旋转操作">八、统一所有的旋转操作</h2>
+<p>LL、RR、LR、RL 四种旋转可以统一成一个 <code>rotate</code> 方法，按 a–g 七个位置的子树关系统一调整：</p>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-14.png" alt="四种旋转的字母位置统一示意"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * 统一旋转</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> rotate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Node</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> r, </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 子树的根节点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Node</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> b, Node</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> c,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Node</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> d,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Node</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> e, Node</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> f) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 让d成为这颗子树的根结点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    d.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> r.parent;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (r.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isLeftChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        r.parent.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> d;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#D73A49;--shiki-dark:#F97583"> if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (r.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isRightChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        r.parent.right </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> d;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        root </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> d;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // b-c</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    b.right </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> c;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (c </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        c.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> b;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(b);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // e-f</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    f.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> e;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (e </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        e.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> f;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(f);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // b-d-f</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    d.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> b;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    d.right </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> f;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    b.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> d;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    f.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> d;</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(d);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>统一旋转后的 <code>rebalance</code> 直接按方向传入对应节点：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> rebalance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grand) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) grand).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">tallerChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) parent).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">tallerChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (parent.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isLeftChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span><span style="color:#6A737D;--shiki-dark:#6A737D">//L</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isLeftChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span><span style="color:#6A737D;--shiki-dark:#6A737D">//LL</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            rotate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand, node, node.right, parent, parent.right, grand);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span><span style="color:#6A737D;--shiki-dark:#6A737D">//LR</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            rotate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand, parent, node.left, node, node.right, grand);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span><span style="color:#6A737D;--shiki-dark:#6A737D">//R</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isLeftChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span><span style="color:#6A737D;--shiki-dark:#6A737D">//RL</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            rotate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand, grand, node.left, node, node.right, parent);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span><span style="color:#6A737D;--shiki-dark:#6A737D">//RR</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            rotate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand, grand, parent.left, parent, node.left, node);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h2 id="九删除节点导致的失衡">九、删除节点导致的失衡</h2>
+<p>删除节点可能导致父节点或祖先节点失衡（只有 1 个节点先失衡）。若对应子节点不存在，更高层祖先也可能失衡，需要继续恢复平衡，极端情况下所有祖先都要调整。</p>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-15.png" alt="删除 16 后失衡示意 1"></p>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-16.png" alt="删除 16 后失衡示意 2"></p>
+<h3 id="91-ll--右旋转单旋">9.1 LL – 右旋转（单旋）</h3>
+<p>如果绿色节点不存在，更高层的祖先节点可能也会失衡，需要再次恢复平衡，然后又可能导致更高层的祖先节点失衡……极端情况下，所有祖先节点都需要进行恢复平衡的操作，共 O(log n) 次调整。</p>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-17.png" alt="删除场景 LL 右旋转"></p>
+<h3 id="92-rr--左旋转单旋">9.2 RR – 左旋转（单旋）</h3>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-18.png" alt="删除场景 RR 左旋转"></p>
+<h3 id="93-lr--rr-左旋转ll-右旋转双旋">9.3 LR – RR 左旋转，LL 右旋转（双旋）</h3>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-19.png" alt="删除场景 LR 双旋"></p>
+<h3 id="94-rl--ll-右旋转rr-左旋转双旋">9.4 RL – LL 右旋转，RR 左旋转（双旋）</h3>
+<p><img src="/blog/dsa-11-avl-tree/dsa-11-avl-tree-20.png" alt="删除场景 RL 双旋"></p>
+<h2 id="十删除之后的修复">十、删除之后的修复</h2>
+<p>删除后同样沿父节点向上修复：节点平衡则更新高度，失衡则恢复平衡。与添加不同，删除后即使当前子树恢复平衡，失衡仍可能继续向上传播，因此需要一直向上检查到根节点。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * 删除节点后的调整</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">protected</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> afterRemove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    while</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node.parent) </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isBalanced</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node)) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 更新高度</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 恢复平衡</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            rebalance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h2 id="十一avl-树总结">十一、AVL 树总结</h2>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>失衡传播</th>
+<th>调整次数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>添加</td>
+<td>可能导致所有祖先节点失衡；让高度最低的失衡节点恢复平衡，整棵树即恢复平衡</td>
+<td>O(1) 次旋转</td>
+</tr>
+<tr>
+<td>删除</td>
+<td>可能导致父节点或祖先节点失衡；恢复平衡后可能继续向上传播</td>
+<td>最多 O(log n) 次旋转</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>搜索：O(log n)；</li>
+<li>添加：O(log n)，仅需 O(1) 次旋转；</li>
+<li>删除：O(log n)，最多 O(log n) 次旋转。</li>
+</ul>
+<p>AVL 树通过严格的高度差控制与旋转修复，保证任意操作下树高维持在 O(log n)，适合读多写少、对查找效率要求高的场景。</p>
+<h2 id="十二avl-树完整源码">十二、AVL 树完整源码</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">package</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> com.mj.tree;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> java.util.Comparator;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AVLTree</span><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#D73A49;--shiki-dark:#F97583">extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BST</span><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AVLTree</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Comparator&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">comparator</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        super</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(comparator);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AVLTree</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // AVL树的节点，需要计算平衡因子，因此比普通二叉树多维护一个height属性(将height放入普通二叉树里没有用处，浪费空间)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AVLNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#D73A49;--shiki-dark:#F97583">extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Node</span><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> height </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AVLNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(E </span><span style="color:#E36209;--shiki-dark:#FFAB70">element</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">parent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">            super</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element, parent);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        public</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> balanceFactor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 获取该节点平衡因子(左子树高度 - 右子树高度)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> leftHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> left </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ?</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583"> :</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) left).height;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rightHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> right </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ?</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583"> :</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) right).height;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> leftHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rightHeight;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 更新高度</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> leftHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> left </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ?</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583"> :</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) left).height;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rightHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> right </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ?</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583"> :</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) right).height;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            height </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">max</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(leftHeight, rightHeight);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#6F42C1;--shiki-dark:#B392F0">tallerChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> leftHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> left </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ?</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583"> :</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) left).height;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rightHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> right </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ?</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583"> :</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) right).height;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (leftHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rightHeight) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> left;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (rightHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> leftHeight) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> right;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 高度一样则返回同方向的，左子节点则返回左，否则返回右</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isLeftChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> left </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> right;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">toString</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            String parentString </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "null"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (parent </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                parentString </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> parent.element.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">toString</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> element </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "_p("</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> parentString </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> ")_h("</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> height </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> ")"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 增加节点后的调整</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    protected</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> afterAdd</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">node</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        while</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node.parent) </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isBalanced</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node)) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 如果平衡</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">                // 更新高度</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 如果不平衡</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">                // 恢复平衡</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                rebalance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">                // AVL树中, 只要恢复了最下面的子树的平衡, 则整棵树恢复平衡</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                break</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 删除节点后的调整</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    protected</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> afterRemove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">node</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        while</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node.parent) </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isBalanced</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node)) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">                // 更新高度</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">                // 恢复平衡</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                rebalance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 重写父类中的 createNode</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 返回 AVLNode</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    protected</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#6F42C1;--shiki-dark:#B392F0">createNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(E </span><span style="color:#E36209;--shiki-dark:#FFAB70">element</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">parent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> AVLNode&#x3C;>(element, parent);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 判断传入节点是否平衡（平衡因子的绝对值 &#x3C;= 1）</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isBalanced</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">node</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">abs</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) node).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">balanceFactor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 更新高度</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">node</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) node).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 恢复平衡</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * </span><span style="color:#D73A49;--shiki-dark:#F97583">@param</span><span style="color:#E36209;--shiki-dark:#FFAB70"> grand</span><span style="color:#6A737D;--shiki-dark:#6A737D"> 高度最低的那个不平衡节点</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> rebalance2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">grand</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) grand).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">tallerChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) parent).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">tallerChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (parent.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isLeftChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// L</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isLeftChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// LL</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                rotateRight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// LL则右旋</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// LR</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                rotateLeft</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(parent);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                rotateRight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// R</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isLeftChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// RL</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                rotateRight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(parent);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                rotateLeft</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { </span><span style="color:#6A737D;--shiki-dark:#6A737D">// RR</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                rotateLeft</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// RR则左旋</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> rebalance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">grand</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) grand).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">tallerChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((AVLNode</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">E</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) parent).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">tallerChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (parent.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isLeftChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span><span style="color:#6A737D;--shiki-dark:#6A737D">//L</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isLeftChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span><span style="color:#6A737D;--shiki-dark:#6A737D">//LL</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                rotate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand, node, node.right, parent, parent.right, grand);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span><span style="color:#6A737D;--shiki-dark:#6A737D">//LR</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                rotate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand, parent, node.left, node, node.right, grand);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span><span style="color:#6A737D;--shiki-dark:#6A737D">//R</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isLeftChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span><span style="color:#6A737D;--shiki-dark:#6A737D">//RL</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                rotate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand, grand, node.left, node, node.right, parent);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span><span style="color:#6A737D;--shiki-dark:#6A737D">//RR</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                rotate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand, grand, parent.left, parent, node.left, node);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 统一旋转</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> rotate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">r</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 子树的根节点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">b</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">c</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">d</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">e</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">f</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 让d成为这颗子树的根结点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        d.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> r.parent;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (r.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isLeftChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            r.parent.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> d;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#D73A49;--shiki-dark:#F97583"> if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (r.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isRightChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            r.parent.right </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> d;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            root </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> d;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // b-c</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        b.right </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> c;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (c </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            c.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> b;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(b);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // e-f</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        f.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> e;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (e </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            e.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> f;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(f);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // b-d-f</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        d.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> b;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        d.right </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> f;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        b.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> d;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        f.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> d;</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(d);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	/*private void rotate(</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			Node&#x3C;E> r, // 子树的根节点</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			Node&#x3C;E> a, Node&#x3C;E> b, Node&#x3C;E> c,</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			Node&#x3C;E> d,</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			Node&#x3C;E> e, Node&#x3C;E> f, Node&#x3C;E> g) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// 让d成为这颗子树的根结点</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			d.parent = r.parent;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			if(r.isLeftChild()){</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				r.parent.left = d;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			}else if(r.isRightChild()){</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				r.parent.right = d;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			}else{</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				root = d;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			}</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// a-b-c</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			b.left = a;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			if(a!=null){</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				a.parent = b;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			}</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			b.right = c;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			if(c!=null){</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				c.parent = b;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			}</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			updateHeight(b);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// e-f-g</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			f.left = e;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			if(e != null){</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				e.parent = f;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			}</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			f.right = g;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			if(g != null){</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				g.parent = f;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			}</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			updateHeight(f);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// b-d-f</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			d.left = b;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			d.right = f;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			b.parent = d;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			f.parent = d;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			updateHeight(d);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">		}*/</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 左旋转</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> rotateLeft</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">grand</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grand.right;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> child </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> parent.left;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        grand.right </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> child;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        parent.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grand;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        afterRotate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand, parent, child);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 右旋转</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> rotateRight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">grand</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grand.left;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> child </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> parent.right;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        grand.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> child;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        parent.right </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grand;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        afterRotate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand, parent, child);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 公共代码：不管是左旋转、右旋转，都要执行的</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * </span><span style="color:#D73A49;--shiki-dark:#F97583">@param</span><span style="color:#E36209;--shiki-dark:#FFAB70"> grand</span><span style="color:#6A737D;--shiki-dark:#6A737D"> 失衡节点</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * </span><span style="color:#D73A49;--shiki-dark:#F97583">@param</span><span style="color:#E36209;--shiki-dark:#FFAB70"> parent</span><span style="color:#6A737D;--shiki-dark:#6A737D"> 失衡节点的tallerChild</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * </span><span style="color:#D73A49;--shiki-dark:#F97583">@param</span><span style="color:#E36209;--shiki-dark:#FFAB70"> child</span><span style="color:#6A737D;--shiki-dark:#6A737D"> child g和p需要交换的子树(本来是p的子树, 后面会变成g的子树)</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> afterRotate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">grand</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">parent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Node&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">E</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#E36209;--shiki-dark:#FFAB70">child</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 让parent成为子树的根节点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        parent.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grand.parent;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (grand.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isLeftChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            grand.parent.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> parent;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#D73A49;--shiki-dark:#F97583"> if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (grand.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isRightChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            grand.parent.right </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> parent;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span><span style="color:#6A737D;--shiki-dark:#6A737D">// grand是root节点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            root </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> parent;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 更新child的parent</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (child </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            child.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grand;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 更新grand的parent</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        grand.parent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> parent;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 更新高度</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grand);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        updateHeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(parent);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h2 id="十三测试">十三、测试</h2>
+<blockquote>
+<p>测试类依赖工程内的 <code>BinaryTrees</code> 打印工具与 <code>AVLTree</code>，完整示例源码可参考公开仓库 <a href="https://github.com/szluyu99/Data_Structure_Note">Data_Structure_Note</a>。</p>
+</blockquote>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">package</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> com.mj;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> com.mj.printer.BinaryTrees;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> com.mj.tree.AVLTree;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Main</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// Integer类型的数据</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> test1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(){</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		Integer date[] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#D73A49;--shiki-dark:#F97583"> Integer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">			75</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">94</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">21</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">7</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">93</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">31</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">83</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">65</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">43</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">50</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">57</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">56</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			};</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		AVLTree&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Integer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> avl </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> AVLTree&#x3C;>();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; i </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> date.length; i</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			avl.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(date[i]);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"【"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> date[i] </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "】"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			BinaryTrees.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(avl);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"-----------------------------------------"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 删除</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> test2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(){</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		Integer data[] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#D73A49;--shiki-dark:#F97583"> Integer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">				35</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">37</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">34</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">56</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">25</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">62</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">57</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">9</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">74</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">32</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">94</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">80</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">75</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">100</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">16</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">82</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			};</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		AVLTree&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Integer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> avl </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> AVLTree&#x3C;>();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; i </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> data.length; i</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			avl.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(data[i]);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">//			System.out.println("【" + data[i] + "】");</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">//			BinaryTrees.println(avl);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">//			System.out.println("---------------------------------------");</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; i </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> data.length; i</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			avl.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">remove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(data[i]);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"【"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> data[i] </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "】"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			BinaryTrees.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(avl);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"---------------------------------------"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		BinaryTrees.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(avl);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	}</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> main</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] </span><span style="color:#E36209;--shiki-dark:#FFAB70">args</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">		// test1();</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">		test2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>test2()</code> 依次删除 16 个元素，每次删除后的树形输出如下：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plaintext"><code><span class="line"><span>【35】</span></span>
+<span class="line"><span>             ┌──────────37_p(null)──────────┐</span></span>
+<span class="line"><span>             │                              │</span></span>
+<span class="line"><span>   ┌─────25_p(37)─────┐         ┌────────62_p(37)────────┐</span></span>
+<span class="line"><span>   │                  │         │                        │</span></span>
+<span class="line"><span>9_p(25)─┐        ┌─34_p(25) 56_p(62)─┐         ┌──────80_p(62)─────┐</span></span>
+<span class="line"><span>        │        │                   │         │                   │</span></span>
+<span class="line"><span>     16_p(9) 32_p(34)             57_p(56) 74_p(80)─┐         ┌─94_p(80)─┐</span></span>
+<span class="line"><span>                                                    │         │          │</span></span>
+<span class="line"><span>                                                 75_p(74) 82_p(94)   100_p(94)</span></span>
+<span class="line"><span>---------------------------------------</span></span>
+<span class="line"><span>【37】</span></span>
+<span class="line"><span>             ┌───────────56_p(null)──────────┐</span></span>
+<span class="line"><span>             │                               │</span></span>
+<span class="line"><span>   ┌─────25_p(56)─────┐           ┌───────80_p(56)──────┐</span></span>
+<span class="line"><span>   │                  │           │                     │</span></span>
+<span class="line"><span>9_p(25)─┐        ┌─34_p(25) ┌─62_p(80)─┐           ┌─94_p(80)─┐</span></span>
+<span class="line"><span>        │        │          │          │           │          │</span></span>
+<span class="line"><span>     16_p(9) 32_p(34)   57_p(62)    74_p(62)─┐ 82_p(94)   100_p(94)</span></span>
+<span class="line"><span>                                             │</span></span>
+<span class="line"><span>                                          75_p(74)</span></span>
+<span class="line"><span>---------------------------------------</span></span>
+<span class="line"><span>【34】</span></span>
+<span class="line"><span>         ┌─────────56_p(null)────────┐</span></span>
+<span class="line"><span>         │                           │</span></span>
+<span class="line"><span>   ┌─25_p(56)─┐           ┌───────80_p(56)──────┐</span></span>
+<span class="line"><span>   │          │           │                     │</span></span>
+<span class="line"><span>9_p(25)─┐  32_p(25) ┌─62_p(80)─┐           ┌─94_p(80)─┐</span></span>
+<span class="line"><span>        │           │          │           │          │</span></span>
+<span class="line"><span>     16_p(9)    57_p(62)    74_p(62)─┐ 82_p(94)   100_p(94)</span></span>
+<span class="line"><span>                                     │</span></span>
+<span class="line"><span>                                  75_p(74)</span></span>
+<span class="line"><span>---------------------------------------</span></span>
+<span class="line"><span>【56】</span></span>
+<span class="line"><span>         ┌────────57_p(null)────────┐</span></span>
+<span class="line"><span>         │                          │</span></span>
+<span class="line"><span>   ┌─25_p(57)─┐           ┌──────80_p(57)─────┐</span></span>
+<span class="line"><span>   │          │           │                   │</span></span>
+<span class="line"><span>9_p(25)─┐  32_p(25) ┌─74_p(80)─┐         ┌─94_p(80)─┐</span></span>
+<span class="line"><span>        │           │          │         │          │</span></span>
+<span class="line"><span>     16_p(9)    62_p(74)    75_p(74) 82_p(94)   100_p(94)</span></span>
+<span class="line"><span>---------------------------------------</span></span>
+<span class="line"><span>【25】</span></span>
+<span class="line"><span>         ┌────────57_p(null)────────┐</span></span>
+<span class="line"><span>         │                          │</span></span>
+<span class="line"><span>   ┌─16_p(57)─┐           ┌──────80_p(57)─────┐</span></span>
+<span class="line"><span>   │          │           │                   │</span></span>
+<span class="line"><span>9_p(16)    32_p(16) ┌─74_p(80)─┐         ┌─94_p(80)─┐</span></span>
+<span class="line"><span>                    │          │         │          │</span></span>
+<span class="line"><span>                62_p(74)    75_p(74) 82_p(94)   100_p(94)</span></span>
+<span class="line"><span>---------------------------------------</span></span>
+<span class="line"><span>【62】</span></span>
+<span class="line"><span>         ┌───────57_p(null)───────┐</span></span>
+<span class="line"><span>         │                        │</span></span>
+<span class="line"><span>   ┌─16_p(57)─┐         ┌──────80_p(57)─────┐</span></span>
+<span class="line"><span>   │          │         │                   │</span></span>
+<span class="line"><span>9_p(16)    32_p(16) 74_p(80)─┐         ┌─94_p(80)─┐</span></span>
+<span class="line"><span>                             │         │          │</span></span>
+<span class="line"><span>                          75_p(74) 82_p(94)   100_p(94)</span></span>
+<span class="line"><span>---------------------------------------</span></span>
+<span class="line"><span>【57】</span></span>
+<span class="line"><span>         ┌─────74_p(null)────┐</span></span>
+<span class="line"><span>         │                   │</span></span>
+<span class="line"><span>   ┌─16_p(74)─┐         ┌─80_p(74)─┐</span></span>
+<span class="line"><span>   │          │         │          │</span></span>
+<span class="line"><span>9_p(16)    32_p(16) 75_p(80)  ┌─94_p(80)─┐</span></span>
+<span class="line"><span>                              │          │</span></span>
+<span class="line"><span>                          82_p(94)   100_p(94)</span></span>
+<span class="line"><span>---------------------------------------</span></span>
+<span class="line"><span>【9】</span></span>
+<span class="line"><span>    ┌─────74_p(null)────┐</span></span>
+<span class="line"><span>    │                   │</span></span>
+<span class="line"><span>16_p(74)─┐         ┌─80_p(74)─┐</span></span>
+<span class="line"><span>         │         │          │</span></span>
+<span class="line"><span>      32_p(16) 75_p(80)  ┌─94_p(80)─┐</span></span>
+<span class="line"><span>                         │          │</span></span>
+<span class="line"><span>                     82_p(94)   100_p(94)</span></span>
+<span class="line"><span>---------------------------------------</span></span>
+<span class="line"><span>【74】</span></span>
+<span class="line"><span>    ┌─────75_p(null)────┐</span></span>
+<span class="line"><span>    │                   │</span></span>
+<span class="line"><span>16_p(75)─┐         ┌─94_p(75)─┐</span></span>
+<span class="line"><span>         │         │          │</span></span>
+<span class="line"><span>      32_p(16) 80_p(94)─┐ 100_p(94)</span></span>
+<span class="line"><span>                        │</span></span>
+<span class="line"><span>                     82_p(80)</span></span>
+<span class="line"><span>---------------------------------------</span></span>
+<span class="line"><span>【32】</span></span>
+<span class="line"><span>          ┌─80_p(null)─┐</span></span>
+<span class="line"><span>          │            │</span></span>
+<span class="line"><span>    ┌─75_p(80)    ┌─94_p(80)─┐</span></span>
+<span class="line"><span>    │             │          │</span></span>
+<span class="line"><span>16_p(75)      82_p(94)   100_p(94)</span></span>
+<span class="line"><span>---------------------------------------</span></span>
+<span class="line"><span>【94】</span></span>
+<span class="line"><span>          ┌─80_p(null)─┐</span></span>
+<span class="line"><span>          │            │</span></span>
+<span class="line"><span>    ┌─75_p(80)   ┌─100_p(80)</span></span>
+<span class="line"><span>    │            │</span></span>
+<span class="line"><span>16_p(75)     82_p(100)</span></span>
+<span class="line"><span>---------------------------------------</span></span>
+<span class="line"><span>【80】</span></span>
+<span class="line"><span>          ┌─82_p(null)─┐</span></span>
+<span class="line"><span>          │            │</span></span>
+<span class="line"><span>    ┌─75_p(82)     100_p(82)</span></span>
+<span class="line"><span>    │</span></span>
+<span class="line"><span>16_p(75)</span></span>
+<span class="line"><span>---------------------------------------</span></span>
+<span class="line"><span>【75】</span></span>
+<span class="line"><span>    ┌─82_p(null)─┐</span></span>
+<span class="line"><span>    │            │</span></span>
+<span class="line"><span>16_p(82)     100_p(82)</span></span>
+<span class="line"><span>---------------------------------------</span></span>
+<span class="line"><span>【100】</span></span>
+<span class="line"><span>    ┌─82_p(null)</span></span>
+<span class="line"><span>    │</span></span>
+<span class="line"><span>16_p(82)</span></span>
+<span class="line"><span>---------------------------------------</span></span>
+<span class="line"><span>【16】</span></span>
+<span class="line"><span>82_p(null)</span></span>
+<span class="line"><span>---------------------------------------</span></span>
+<span class="line"><span>【82】</span></span>
+<span class="line"><span>---------------------------------------</span></span></code></pre> <div class="post-copyright"> <p><strong>本文标题：</strong>AVL 树：平衡因子与四种旋转失衡修复</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/dsa-11-avl-tree/">https://zhanzhenguan.github.io/blog/dsa-11-avl-tree/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2022-05-18T00:00:00.000Z">2022-05-18</time> </div> <a class="title" href="/blog/dsa-10-balanced-bst/">平衡二叉搜索树 BBST：为什么需要平衡与经典实现</a> <p>分析二叉搜索树在有序插入或删除后退化成链表的问题；引入平衡与理想平衡概念；说明改进思路是在增删后用尽量少的调整达到适度平衡；介绍平衡二叉搜索树（BBST）及 AVL 树、红黑树两类经典实现与典型应用场景。</p> </li><li> <div class="meta"> <time datetime="2022-05-18T00:00:00.000Z">2022-05-18</time> </div> <a class="title" href="/blog/dsa-09-bst/">二叉搜索树 BST：插入、查找与三类节点删除</a> <p>讲解二叉搜索树（BST，又称二叉查找树/二叉排序树）的性质：左子树均小于根、右子树均大于根；接口设计与比较方案（Comparator / Comparable）；节点插入流程；删除叶子节点、度为 1 的节点、度为 2 的节点三种情况的处理方法；附完整 BST 源码与运行测试示例。</p> </li><li> <div class="meta"> <time datetime="2022-05-18T00:00:00.000Z">2022-05-18</time> </div> <a class="title" href="/blog/dsa-07-binary-tree/">二叉树基础：真二叉树、满二叉树、完全二叉树与四种遍历</a> <p>从树形结构引入二叉树：节点/度/深度/高度等基本概念，真/满/完全二叉树的判定与性质；前序、中序、后序、层序四种遍历的访问顺序、示例结果与 Java 实现；由遍历序列重构二叉树的条件；表达式树；翻转二叉树、最大深度两道练习。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/dsa-20-huffman-tree/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">哈夫曼树与哈夫曼编码：最优前缀编码</div> </a> <a class="next" href="/blog/dsa-21-trie/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">字典树 Trie</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"AVL 树：平衡因子与四种旋转失衡修复","description":"讲解最早的自平衡二叉搜索树之一 AVL 树：平衡因子定义与 ±1 平衡条件；添加导致失衡的 LL/RR/LR/RL 四种情况及单旋、双旋修复；统一旋转与删除导致的失衡向上传播；附 AVLTree 完整源码与运行测试示例。","datePublished":"2022-05-18T00:00:00.000Z","dateModified":"2022-05-18T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/dsa-11-avl-tree/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

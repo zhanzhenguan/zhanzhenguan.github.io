@@ -1,0 +1,201 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="海量数据 TopK 经典题：100 亿条搜索日志、单机 16G 内存、分钟级刷新，找出出现次数最多的 100 个词。先算清单机 HashMap 为什么内存爆掉；再讲离线批处理骨架——本地预聚合（Combiner）→ Hash 分片（floorMod 防负下标）→ 分片内小顶堆 TopK → 全局归并，以及每片只留 K 个为什么不会漏；接着讲流式链路 Kafka + Flink 窗口聚合的乱序、状态、热点 Key 与 Checkpoint；最后对比 Count-Min Sketch、Space-Saving 等近似算法在超大基数下的取舍，给出精确/实时/内存选型表。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="100 亿搜索日志找 Top100 热词：Hash 分片、小顶堆、流式窗口与近似计数"><meta property="og:description" content="海量数据 TopK 经典题：100 亿条搜索日志、单机 16G 内存、分钟级刷新，找出出现次数最多的 100 个词。先算清单机 HashMap 为什么内存爆掉；再讲离线批处理骨架——本地预聚合（Combiner）→ Hash 分片（floorMod 防负下标）→ 分片内小顶堆 TopK → 全局归并，以及每片只留 K 个为什么不会漏；接着讲流式链路 Kafka + Flink 窗口聚合的乱序、状态、热点 Key 与 Checkpoint；最后对比 Count-Min Sketch、Space-Saving 等近似算法在超大基数下的取舍，给出精确/实时/内存选型表。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/summary-17-top100-search/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>100 亿搜索日志找 Top100 热词：Hash 分片、小顶堆、流式窗口与近似计数</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/java/">Java 总结</a>  <span class="sep">/</span> <span class="current">100 亿搜索日志找 Top100 热词：Hash 分片、小顶堆、流式窗口与近似计数</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>100 亿搜索日志找 Top100 热词：Hash 分片、小顶堆、流式窗口与近似计数</h1> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026年11月30日</time>  <span>· 约 9 分钟</span> <span>· 2908 字</span> <span class="meta-tags"> <a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/25f9c7fa/">#总结</a><a class="tag" href="/tags/ebe7e5b0/">#系统设计</a><a class="tag" href="/tags/2c657e7d/">#大数据</a><a class="tag" href="/tags/topk/">#TopK</a> </span> </div> </header>   <p>题目背景：每天 100 亿条搜索日志，每条至少一个查询词，找出出现次数最多的 100 个词给热搜榜用；单机 16G 内存、不能全量读进内存，且榜单要分钟级刷新。先把口径问清楚：按次数还是 UV、全天还是最近窗口——本文按「全天出现次数」推演。这道题拉开差距的不是小顶堆怎么写，而是三层判断：能不能把装不下的大问题拆小、能不能说清每片只留 K 个为什么不会漏、能不能在精确和实时之间明确取舍。代码与参数均为示例。</p>
+<h2 id="一先算账一个-hashmap-数到底为什么会崩">一、先算账：一个 HashMap 数到底为什么会崩</h2>
+<p>第一反应是读日志、解析 query、往 <code>HashMap&#x3C;String, Long></code> 累加，最后排序取前 100。思路没错，但前提是机器能把所有查询词装进内存。粗算一下：</p>
+<table>
+<thead>
+<tr>
+<th>存法</th>
+<th>内存粗算</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>200GB 原始日志全读进内存</td>
+<td>200GB+</td>
+<td>16G 直接爆</td>
+</tr>
+<tr>
+<td>HashMap 存 1 亿个去重词</td>
+<td>约 12GB+</td>
+<td>勉强能跑，GC 压力很大</td>
+</tr>
+<tr>
+<td>HashMap 存 5 亿个去重词</td>
+<td>约 60GB+</td>
+<td>必爆</td>
+</tr>
+</tbody>
+</table>
+<p>Java 里 HashMap 装数据成本不低：一个节点、一个 String 对象、一个 <code>byte[]</code>、一个 Long，再加哈希槽位，摊下来每个词约 120 字节；真正吃内存的是对象头和哈希槽位，而不是词本身。看似只是「数个数」，实际是在内存里建了一张巨大词典。计数用 <code>long</code> 更稳妥——100 亿条日志的总量摆在这，用 <code>int</code> 总量不能超过 21.4 亿。</p>
+<p>就算内存侥幸扛住，单机扫 200GB 也要很久：按 200MB/s 顺序读，光读一遍约 1000 秒，T+1 可以接受，分钟级刷新就别想了。第一个卡点很明显：算法代码好写，但单机内存和 IO 撑不住这个量级。</p>
+<h2 id="二hash-分片把大问题拆成小问题">二、Hash 分片：把大问题拆成小问题</h2>
+<p>一张大表装不下，就拆成很多张小表。规则只有一条：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">shard </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">floorMod</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(query.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hashCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), N);</span></span></code></pre>
+<p>同一个查询词 hash 值固定，永远落到同一个分片；<strong>必须保证同一个词进同一个分片</strong>，否则词频被拆到不同文件，最后加不起来。</p>
+<blockquote>
+<p>坑：Java 里别直接写 <code>hashCode() % N</code>——<code>hashCode()</code> 可能返回负数，<code>%</code> 结果也为负，分片下标落到负数区间。<code>Math.floorMod</code> 才能保证结果在 <code>0..N-1</code>；也不要用 <code>Math.abs</code>，因为 <code>Math.abs(Integer.MIN_VALUE)</code> 仍然是负数。</p>
+</blockquote>
+<p>分片数 N 看「去重后词数」和「单机内存」：假设去重后 1 亿个词，分 32 片，每片约 312 万个词，一个 HashMap 几百 MB，16G 机器一次处理一片完全够；去重后 5 亿个词就把 N 加到 128 或 256，还不够继续递归拆。</p>
+<h3 id="21-先本地预聚合再搬运combiner">2.1 先本地预聚合，再搬运（Combiner）</h3>
+<p>Hash 分片解决的是内存问题，代价是多一轮 IO，本身不减少总计算量：第一遍要把 100 亿行按 query 重新写到 N 个文件，等于把 200GB 完整搬一次家。更麻烦的是数据倾斜：某个词特别热，上千万次出现全涌进同一个分片，作业完成时间由最慢的那片决定，典型木桶效应。</p>
+<p><strong>洗牌之前先做一次本地预聚合</strong>：日志分块读进来，每个输入分块先在本地数一遍，输出的不再是原始日志行，而是 <code>(query, 本地 count)</code> 的聚合结果。热词在每个输入分块里最多输出一条，而不是几百万条；再按 <code>hash(query)</code> 把聚合结果送到对应分片，分片把同词局部 count 加起来，就得到全局词频。</p>
+<p>输入块控制在几十到一百多 MB；本地 map 超过阈值就溢写临时文件，或再按 hash 拆一次，否则块内 query 太多，预聚合自己就会把内存吃满。这就是 MapReduce 里 Combiner 的思路：<strong>先把能合并的合并掉，再跨网络/跨磁盘搬运</strong>，跨分片传输量降到「每个输入分块的不同词数」级别，热词倾斜也被大幅削平。</p>
+<h2 id="三分片内-topk为什么用小顶堆">三、分片内 TopK：为什么用小顶堆</h2>
+<p>每片手里已有一张 <code>query -> 总次数</code> 的表，接下来怎么挑前 100？</p>
+<p>把每片 HashMap 按 count 全排序取前 100，代价是 O(U log U)（U 是本片去重词数），而且数据源源不断时排序得等全部到齐。其实我们不需要「把所有人排好队」，只要「当前最大的 100 个」，这时用<strong>小顶堆</strong>。</p>
+<p>维护一个大小为 100 的小顶堆：堆顶是这 100 个元素里 count 最小的那个。来一个新词：</p>
+<ul>
+<li>堆没满，直接放进去；</li>
+<li>堆满了，比较新词和堆顶：比堆顶大，就淘汰堆顶、新词入堆；否则直接丢弃。</li>
+</ul>
+<blockquote>
+<p>小顶堆的堆顶不是「第一名」，而是「当前第 100 名」，它才是淘汰线。用最大堆反而拿不到这条线——最大堆堆顶是当前最大值，还得额外去找第 100 名是谁。</p>
+</blockquote>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">PriorityQueue&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Map</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#D73A49;--shiki-dark:#F97583">Entry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">Long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>> heap </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> PriorityQueue&#x3C;>(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">100</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Map.Entry.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">comparingByValue</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (Map.Entry&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">Long</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> e </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> counts.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">entrySet</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (heap.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">size</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 100</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        heap.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">offer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(e);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#D73A49;--shiki-dark:#F97583"> if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (e.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getValue</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> heap.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">peek</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getValue</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        heap.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">poll</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        heap.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">offer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(e);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>复杂度从全排序 O(U log U) 降到 <strong>O(U log 100)</strong>，额外空间只有 100 个元素；K=100 时 log 100 约等于 7，基本就是线性扫一遍。</p>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>时间</th>
+<th>额外空间</th>
+<th>适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全排序</td>
+<td>O(U log U)</td>
+<td>O(U)</td>
+<td>数据量小，要求完整排名</td>
+</tr>
+<tr>
+<td>快速选择</td>
+<td>平均 O(U)，最坏 O(U²)</td>
+<td>O(U)</td>
+<td>单机、数据能全部进内存</td>
+</tr>
+<tr>
+<td>小顶堆</td>
+<td>O(U log K)</td>
+<td>O(K)</td>
+<td>海量数据、分片、流式</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>每片只保留 Top100 会不会漏掉全局 Top100？不会。如果某个词在本片排第 101，说明这片里至少有 100 个词出现次数不比它少；这 100 个词也会进入全局比较，所以它不可能严格挤进全局前 100（同分边界另说）。这就是「每片取 K 个，再全局归并」能成立的原因。</p>
+</blockquote>
+<p>最后把 N 个分片的 Top100 收集起来，最多 N×100 个候选，再维护一个 100 的小顶堆（或直接排序这几千个候选），得到全局 Top100。候选集大到内存放不下时再上外部排序；一般 N×100 只有几千到几万，一个堆就够。注意堆出来的是「集合」不是有序榜单，给运营看最后还得按 count 排一次。</p>
+<h2 id="四数据一直在涨离线批处理追不上分钟级热搜">四、数据一直在涨：离线批处理追不上分钟级热搜</h2>
+<p>批处理的问题是「全量重算」：100 亿条日志跑一次要扫 200GB，不可能每分钟把过去一天的数据重扫一遍。分钟级热搜本质是<strong>只算最近一个窗口的数据，并随新日志不断更新</strong>，这就轮到流式处理。</p>
+<p>典型链路：日志进 Kafka，Flink 按 query 做窗口聚合，各并行子任务先算本地 TopK，再归并成全局 TopK，最后写进 Redis 供热搜服务读取。几个工程点：</p>
+<ul>
+<li><strong>窗口</strong>：按 5 分钟窗口、1 分钟滑动统计（size=5min，slide=1min），或直接 1 分钟滚动窗口。前者视角更平滑，但同一份数据被多个窗口重复计算、算力成倍；后者更轻，但只有 1 分钟视角；</li>
+<li><strong>乱序</strong>：日志到达顺序不等于发生顺序，用事件时间和 Watermark 处理迟到数据，并设置允许延迟；</li>
+<li><strong>状态</strong>：精确计数需要把每个 query 的窗口计数存在状态里，去重词一多状态就膨胀；窗口状态由 watermark + allowedLateness 到期自动清理，窗口之外若还维护每 query 全局计数，用 RocksDB 状态后端 + TTL 兜底清理过期 key；</li>
+<li><strong>热点 Key</strong>：<code>keyBy(query)</code> 会把同一热词的所有更新送到同一子任务，热词又成单点。解决思路和批处理一样：先本地预聚合，再跨节点合并，避免一条热词打满单个 subtask；</li>
+<li><strong>故障恢复</strong>：靠 Checkpoint 做状态快照，作业重启后从上次快照继续，避免从头再算。</li>
+</ul>
+<p>流式解决了「新鲜」，但没解决「无限」：数据一直来，精确计数所需状态随不同 query 数量增长；基数大到内存和状态都扛不住时，就得接受近似。</p>
+<h2 id="五终局要精确还是要新鲜">五、终局：要精确还是要新鲜</h2>
+<p>query 基数可控时，流式精确计数当然最好：每个窗口每个词都算准，榜单没有误差。但真实搜索场景长尾极长，不同 query 可能上亿，精确状态很快变成新的内存黑洞。这时用两类近似算法：</p>
+<p><strong>Count-Min Sketch（CMS）</strong>：开一个 <code>d × w</code> 的计数器矩阵，用 d 个哈希函数把 query 映射到每行某个格子，更新时每个对应格子都加一；查询时取 d 个格子里的最小值。它只会高估、不会低估，内存固定，和不同 query 数量无关。宽度和深度按误差 ε、置信度 δ 取，常见 <code>w ≈ e/ε</code>、<code>d ≈ ln(1/δ)</code>。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 简化版 Count-Min Sketch：d 行哈希，取最小值作为估计；floorMod 保证下标非负</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String query, </span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> delta) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; i </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> depth; i</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        counters[i][Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">floorMod</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hash</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(query, i), width)] </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> delta;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> estimate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String query) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> min </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Long.MAX_VALUE;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; i </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> depth; i</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        min </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">min</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(min, counters[i][Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">floorMod</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hash</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(query, i), width)]);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> min;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>CMS 不直接给 TopK，只负责「用固定内存估频率」。通常再配一个候选堆，或用 <strong>Space-Saving</strong> 这类重尾算法：维护 K 个计数器，新词进不来时把当前最小计数器替换掉，新词计数设为 min+1。Space-Saving 内存 O(K)，比 CMS 更贴近「只要 TopK」的目标，误差上界约为总流量的 1/K，适合重尾分布。</p>
+<p>再叠一层时间维度：热搜要的是「最近热」不是「历史总热」，可以用滑动窗口，或对计数做指数衰减，让老数据影响逐渐变小。窗口越短越新鲜，但波动噪声越大；窗口越长越平滑，但对突发事件反应越慢。</p>
+<blockquote>
+<p>业务层的坑：按原始次数排很容易被刷——同一台设备反复搜同一个词，次数就上去了。工程上常见做法是排序仍用次数，但额外引入 UV、设备指纹、行为序列等风控信号，对异常词降权或剔除。要不要为防刷牺牲一部分实时性，是产品和技术一起定的策略。</p>
+</blockquote>
+<h2 id="六四条路线取舍对照">六、四条路线取舍对照</h2>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>内存</th>
+<th>准确性</th>
+<th>时效</th>
+<th>适合</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>单机 HashMap</td>
+<td>随去重词数线性增长</td>
+<td>精确</td>
+<td>T+1</td>
+<td>小数据量</td>
+</tr>
+<tr>
+<td>Hash 分片 + 小顶堆</td>
+<td>每片可控</td>
+<td>精确</td>
+<td>小时/T+1</td>
+<td>离线批处理</td>
+</tr>
+<tr>
+<td>流式精确计数</td>
+<td>随去重词数增长</td>
+<td>精确</td>
+<td>秒/分钟</td>
+<td>基数可控、状态扛得住</td>
+</tr>
+<tr>
+<td>CMS / Space-Saving</td>
+<td>固定或 O(K)</td>
+<td>近似，有误差上界</td>
+<td>秒/分钟</td>
+<td>超大基数、允许近似</td>
+</tr>
+</tbody>
+</table>
+<p><strong>没有免费的方案：精确就要花内存，实时就要牺牲一部分准确性。</strong> 热搜这类业务通常选「近似 + 可解释的误差」，因为第 101 名和第 100 名差几个搜索量用户根本感知不到；但如果是资金流水、计费账单，就必须精确，宁可慢一点、贵一点。</p>
+<h2 id="七小结">七、小结</h2>
+<ol>
+<li><strong>离线批处理骨架</strong>：本地预聚合（Combiner）→ Hash 分片 → 分片内计数 → 分片内小顶堆 TopK → 全局归并；</li>
+<li><strong>小顶堆是淘汰线</strong>：堆顶即当前第 K 名，每片取 K 个再全局归并不会漏全局 TopK；复杂度 O(U log K)、空间 O(K)；</li>
+<li><strong>流式把骨架搬到无界数据</strong>：Kafka + Flink 窗口聚合，处理好乱序 Watermark、状态 TTL、热点 Key 预聚合、Checkpoint 恢复；</li>
+<li><strong>基数失控时接受近似</strong>：CMS 固定内存估频率、Space-Saving 直接维护 TopK，再叠滑动窗口或指数衰减；最终在精确、实时、内存三者间按业务容忍度取舍。</li>
+</ol>
+<blockquote>
+<p>备注：本篇为个人学习整理，内容基于公开学习资料归纳；分片数、窗口大小、Sketch 参数等需结合真实日志基数、延迟要求与压测结果调整。</p>
+</blockquote> <div class="post-copyright"> <p><strong>本文标题：</strong>100 亿搜索日志找 Top100 热词：Hash 分片、小顶堆、流式窗口与近似计数</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/summary-17-top100-search/">https://zhanzhenguan.github.io/blog/summary-17-top100-search/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-05-dispatch-algo/">1000 人抢 50 辆车：派单算法设计——就近匹配、批量最优、分片调度与公平策略</a> <p>滴滴派单考点总结：早高峰地铁口 1000 个打车请求、3 公里内仅 50 辆空车，供需比 20:1，怎么派单。题目本质是资源分配而非找最近距离：先到先得为什么把打车变成抢红包；就近派单的 GeoHash 邻格检索、直线距离≠到达时间、局部最优问题与双派单事故的 Redis Lua 原子占车解法；批量匹配用二部图 + KM 算法求最大权匹配但 O(n³) 只能小窗口小区域；再到城市分片网格匹配、边界借车；最后说明公平是产品规则而非算法属性，对比等待时长加权、调度费、拼车、预约等策略的效率/公平/成本取舍。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-08-gray-release/">灰度发布体系设计：分流规则、双层切流、全链路标签透传与动态回滚</a> <p>梳理微服务发布系统设计题：蓝绿/金丝雀/灰度概念区分；用户/流量比例/设备机型/地域机房四类灰度维度与多维度叠加节奏；网关层全局过滤器与规则引擎按 userId 哈希取模判定（&amp; Integer.MAX_VALUE 消负、哈希保证用户稳定性）；全链路标签透传的跨服务请求头（Feign/Dubbo）与跨线程 TransmittableThreadLocal、线程池 TTL 包装与请求结束清理；配置中心动态下发比例/白名单/开关；放量监控对比指标与配置回滚/版本回滚、新旧版本兼容前提；并覆盖 MIUI OTA、IoT 固件、服务端三条链路特殊性，以及灰度数据对齐、标签遗漏、网关/服务层分工等追问。</p> </li><li> <div class="meta"> <time datetime="2026-11-30T00:00:00.000Z">2026-11-30</time> </div> <a class="title" href="/blog/summary-09-hot-event-surge/">千万级热点瞬间涌入怎么不崩：热点探测、资源隔离、读写拆分与降级取舍</a> <p>新浪热点高并发考点总结：顶流官宣，千万级评论转发一小时内涌入、所有人刷同一页面，系统按日常峰值配容量、事先无信号，如何保证不崩。先认清热点流量的特点是「偏」不是「大」；分析全站扩容为什么救不了单条热点（冷缓存回源、热点 Key 仍落同一分片、扩容有预热窗口）；再讲滑动窗口热点探测与阈值权衡；读侧本地缓存/CDN/Key 打散/线程池隔离，写侧 MQ 排队匀速消费、限流异步化；最后给出按用户感知排序的降级清单与分层防御链，核心取舍是核心链路优先、非核心可牺牲。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/summary-16-synchronized-lock/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">synchronized 底层原理与锁升级：Mark Word、Monitor 与偏向/轻量/重量级锁</div> </a> <a class="next" href="/blog/minio-basics/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">MinIO 入门：对象存储概念、优缺点、核心组件与 Docker / 本地二进制部署</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"100 亿搜索日志找 Top100 热词：Hash 分片、小顶堆、流式窗口与近似计数","description":"海量数据 TopK 经典题：100 亿条搜索日志、单机 16G 内存、分钟级刷新，找出出现次数最多的 100 个词。先算清单机 HashMap 为什么内存爆掉；再讲离线批处理骨架——本地预聚合（Combiner）→ Hash 分片（floorMod 防负下标）→ 分片内小顶堆 TopK → 全局归并，以及每片只留 K 个为什么不会漏；接着讲流式链路 Kafka + Flink 窗口聚合的乱序、状态、热点 Key 与 Checkpoint；最后对比 Count-Min Sketch、Space-Saving 等近似算法在超大基数下的取舍，给出精确/实时/内存选型表。","datePublished":"2026-11-30T00:00:00.000Z","dateModified":"2026-11-30T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/summary-17-top100-search/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>
