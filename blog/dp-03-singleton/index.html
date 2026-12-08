@@ -1,0 +1,207 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="单例模式确保一个类只有一个实例并提供全局访问点。讲解唯一性、全局访问、延迟初始化等核心特性；对比饿汉式、懒汉式、双重检查锁（DCL + volatile）、静态内部类、枚举五种实现的线程安全性与优缺点；给出静态内部类与枚举的完整 Java 可运行示例、运行结果，以及反射与序列化破坏单例的防范方式和典型应用场景。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="单例模式：全局唯一实例的五种实现方式"><meta property="og:description" content="单例模式确保一个类只有一个实例并提供全局访问点。讲解唯一性、全局访问、延迟初始化等核心特性；对比饿汉式、懒汉式、双重检查锁（DCL + volatile）、静态内部类、枚举五种实现的线程安全性与优缺点；给出静态内部类与枚举的完整 Java 可运行示例、运行结果，以及反射与序列化破坏单例的防范方式和典型应用场景。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/dp-03-singleton/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>单例模式：全局唯一实例的五种实现方式</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/301a1997/">设计模式</a>  <span class="sep">/</span> <span class="current">单例模式：全局唯一实例的五种实现方式</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>单例模式：全局唯一实例的五种实现方式</h1> <div class="meta"> <time datetime="2025-12-26T00:00:00.000Z">2025年12月26日</time>  <span>· 约 3 分钟</span> <span>· 1024 字</span> <span class="meta-tags"> <a class="tag" href="/tags/301a1997/">#设计模式</a><a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/d7b229c4/">#创建型模式</a><a class="tag" href="/tags/e146dbe8/">#单例模式</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：设计模式学习笔记 </div> <ol> <li><a href="/blog/dp-01-what-is-design-pattern/">设计模式概述：GoF 23 种模式分类与常用设计原则</a></li><li><a href="/blog/dp-02-mvc-pattern/">MVC 模式：Model-View-Controller 分层职责与优缺点</a></li><li class="current">单例模式：全局唯一实例的五种实现方式（本文）</li><li><a href="/blog/dp-04-prototype/">原型模式：通过克隆复制对象与浅拷贝、深拷贝</a></li><li><a href="/blog/dp-05-factory-method/">工厂方法模式：一个产品对应一个工厂</a></li><li><a href="/blog/dp-06-abstract-factory/">抽象工厂模式：创建一组相关的产品族</a></li><li><a href="/blog/dp-07-builder/">建造者模式：分步组装复杂对象</a></li><li><a href="/blog/dp-08-adapter/">适配器模式：把不兼容接口转换成期望接口</a></li><li><a href="/blog/dp-09-proxy/">代理模式：控制对真实对象的访问</a></li><li><a href="/blog/dp-10-bridge/">桥接模式：抽象与实现分离，两个维度独立变化</a></li><li><a href="/blog/dp-11-decorator/">装饰器模式：动态叠加职责，组合优于继承</a></li><li><a href="/blog/dp-12-facade/">外观模式：为子系统提供统一门面</a></li><li><a href="/blog/dp-13-flyweight/">享元模式：通过共享对象节省内存</a></li><li><a href="/blog/dp-14-composite/">组合模式：树形结构统一处理部分与整体</a></li><li><a href="/blog/dp-15-template-method/">模板方法模式：固定算法骨架，延迟可变步骤</a></li><li><a href="/blog/dp-16-strategy/">策略模式：一族可互换的算法</a></li><li><a href="/blog/dp-17-command/">命令模式：把请求封装成可排队、可撤销的对象</a></li><li><a href="/blog/dp-18-chain-of-responsibility/">责任链模式：请求沿处理者链依次传递</a></li><li><a href="/blog/dp-19-state/">状态模式：状态变化时行为随之改变</a></li><li><a href="/blog/dp-20-observer/">观察者模式：一对多依赖的状态通知</a></li><li><a href="/blog/dp-21-mediator/">中介者模式：用中介封装同事对象间的交互</a></li><li><a href="/blog/dp-22-iterator/">迭代器模式：顺序遍历聚合元素而不暴露内部结构</a></li><li><a href="/blog/dp-23-visitor/">访问者模式：不改动元素即可新增操作</a></li><li><a href="/blog/dp-24-memento/">备忘录模式：捕获状态并支持回滚恢复</a></li><li><a href="/blog/dp-25-interpreter/">解释器模式：为文法定义解释规则</a></li> </ol> </div> <h2 id="一模式简介">一、模式简介</h2>
+<p><strong>单例模式（Singleton）</strong> 确保一个类在整个应用中只有一个实例，并提供一个全局访问点，常用于管理共享资源，例如数据库连接、线程池、配置管理器、日志记录器、缓存等。</p>
+<p><strong>核心特性：</strong></p>
+<ul>
+<li><strong>唯一性</strong>：一个类只能有一个实例，构造方法私有，外部无法 <code>new</code>。</li>
+<li><strong>全局访问</strong>：通过静态方法获取该唯一实例。</li>
+<li><strong>延迟初始化（可选）</strong>：可以选择在第一次请求时才创建实例（懒加载），也可以在类加载时就创建（饿汉式）。</li>
+</ul>
+<h2 id="二角色组成">二、角色组成</h2>
+<p>单例模式结构非常简单，只有一个自身角色：持有静态实例引用，私有构造器，对外暴露静态获取方法。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">classDiagram</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    class Singleton {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        - static Singleton instance</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        - Singleton()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        + getInstance() Singleton</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        + doSomething() void</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span></code></pre>
+<h2 id="三五种实现方式对比">三、五种实现方式对比</h2>
+<table>
+<thead>
+<tr>
+<th>实现方式</th>
+<th>线程安全</th>
+<th>懒加载</th>
+<th>优点</th>
+<th>缺点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>饿汉式</td>
+<td>是</td>
+<td>否</td>
+<td>实现简单，<code>final</code> 保证唯一，线程安全</td>
+<td>类初始化即实例化，可能浪费资源</td>
+</tr>
+<tr>
+<td>懒汉式（不加锁）</td>
+<td>否</td>
+<td>是</td>
+<td>延迟加载</td>
+<td>多线程下会产生多个实例</td>
+</tr>
+<tr>
+<td>双重检查锁 DCL</td>
+<td>是</td>
+<td>是</td>
+<td>延迟初始化 + 线程安全 + 高性能</td>
+<td>需 <code>volatile</code> 防止指令重排序，实现细节较深</td>
+</tr>
+<tr>
+<td>静态内部类</td>
+<td>是</td>
+<td>是</td>
+<td>懒加载 + 无锁线程安全，利用类加载机制</td>
+<td>不能传参初始化</td>
+</tr>
+<tr>
+<td>枚举</td>
+<td>是</td>
+<td>否</td>
+<td>天然防反射、防序列化破坏，代码最简洁</td>
+<td>不支持懒加载</td>
+</tr>
+</tbody>
+</table>
+<h3 id="1-饿汉式线程安全">1. 饿汉式（线程安全）</h3>
+<p>类加载时就创建实例，由 JVM 保证线程安全：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> EagerSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> EagerSingleton INSTANCE </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> EagerSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> EagerSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> EagerSingleton </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getInstance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> INSTANCE;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><strong>优点</strong>：实现简单，通过 <code>final</code> 修饰确保只存在一份实例，且线程安全。
+<strong>缺点</strong>：在类初始化时就会实例化，如果实例占用资源较多或实际用不到，可能造成浪费。</p>
+<h3 id="2-双重检查锁-dcl线程安全">2. 双重检查锁 DCL（线程安全）</h3>
+<p>先判断实例是否为空，为空再加锁创建，避免每次获取都进入同步块；<code>volatile</code> 用于禁止指令重排序：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DclSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> volatile</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> DclSingleton instance;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DclSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> DclSingleton </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getInstance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (instance </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {                 </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 第一次检查：无锁快速返回</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            synchronized</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (DclSingleton.class) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (instance </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {         </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 第二次检查：加锁后再判空</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    instance </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DclSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> instance;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><strong>关键点</strong>：<code>volatile</code> 保证变量可见性并禁止指令重排序。<code>new DclSingleton()</code> 可分为「分配内存 → 初始化对象 → 引用指向地址」三步，若发生重排序，其他线程可能拿到尚未初始化完成的对象；<code>volatile</code> 可避免这一问题。</p>
+<h3 id="3-静态内部类推荐懒加载--无锁线程安全">3. 静态内部类（推荐，懒加载 + 无锁线程安全）</h3>
+<p>借助 JVM 类加载机制保证内部类只加载一次，且只有调用 <code>getInstance()</code> 时才加载内部类，实现懒加载：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> HolderSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> HolderSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Holder</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        private</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HolderSingleton INSTANCE </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> HolderSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HolderSingleton </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getInstance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Holder.INSTANCE;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> doSomething</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"静态内部类单例执行任务"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="4-枚举最佳实践">4. 枚举（最佳实践）</h3>
+<p>枚举由 JVM 保证唯一性，构造方法无法通过反射调用，反序列化也直接返回已有实例，能绝对防止反射和序列化破坏单例：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> enum</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> EnumSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    INSTANCE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> doSomething</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"枚举单例执行任务"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>使用方式：<code>EnumSingleton.INSTANCE.doSomething();</code></p>
+<h2 id="四完整可运行示例">四、完整可运行示例</h2>
+<p>下面以静态内部类实现为例，验证两次获取到的是同一个实例：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SingletonDemo</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> main</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] </span><span style="color:#E36209;--shiki-dark:#FFAB70">args</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        HolderSingleton s1 </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HolderSingleton.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getInstance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        HolderSingleton s2 </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HolderSingleton.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getInstance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"两次获取是否同一实例："</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (s1 </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> s2));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        s1.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">doSomething</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        EnumSingleton.INSTANCE.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">doSomething</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> HolderSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> HolderSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Holder</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        private</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HolderSingleton INSTANCE </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> HolderSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HolderSingleton </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getInstance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Holder.INSTANCE;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> doSomething</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"静态内部类单例执行任务"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">enum</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> EnumSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    INSTANCE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> doSomething</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"枚举单例执行任务"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><strong>运行结果：</strong></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>两次获取是否同一实例：true</span></span>
+<span class="line"><span>静态内部类单例执行任务</span></span>
+<span class="line"><span>枚举单例执行任务</span></span></code></pre>
+<h2 id="五优缺点">五、优缺点</h2>
+<p><strong>优点：</strong></p>
+<ul>
+<li>提供全局唯一访问点，避免重复创建重量级对象。</li>
+<li>节省内存与资源，便于统一管理共享状态。</li>
+<li>访问受控，外部无法随意构造实例。</li>
+</ul>
+<p><strong>缺点：</strong></p>
+<ul>
+<li>职责相对单一，不利于扩展子类（构造私有）。</li>
+<li>懒加载实现若处理不当，容易引入线程安全或指令重排序问题。</li>
+<li>在某些框架场景下（如需要每次注入新对象）不适用。</li>
+</ul>
+<h2 id="六典型应用场景">六、典型应用场景</h2>
+<ul>
+<li><strong>配置管理</strong>：全局统一的应用配置对象（如 <code>AppConfig</code>）。</li>
+<li><strong>日志记录</strong>：全局唯一的日志记录器。</li>
+<li><strong>数据库连接池 / 线程池</strong>：避免重复创建连接或线程资源。</li>
+<li><strong>缓存系统</strong>：统一管理缓存实例。</li>
+</ul>
+<h2 id="七破坏单例的方式与防范">七、破坏单例的方式与防范</h2>
+<ul>
+<li><strong>反射破坏</strong>：通过反射调用私有构造方法可创建新实例。防范方式是在构造方法中增加判断，若实例已存在则抛出异常；枚举单例天然免疫。</li>
+<li><strong>序列化破坏</strong>：反序列化时可能重建对象。防范方式是实现 <code>readResolve()</code> 返回唯一实例；枚举单例反序列化直接返回已有实例。</li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>单例模式：全局唯一实例的五种实现方式</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/dp-03-singleton/">https://zhanzhenguan.github.io/blog/dp-03-singleton/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2025-12-26T00:00:00.000Z">2025-12-26</time> </div> <a class="title" href="/blog/dp-04-prototype/">原型模式：通过克隆复制对象与浅拷贝、深拷贝</a> <p>原型模式通过复制现有对象（原型）创建新对象，而不是通过 new 实例化，适用于对象创建成本高、需要运行时动态生成对象的场景。讲解抽象原型与具体原型角色、Cloneable 与 clone() 的使用；对比浅拷贝与深拷贝的区别与实现方式；给出含嵌套引用对象的完整 Java 可运行示例、运行结果，以及优缺点、撤销恢复与游戏实体等典型应用场景。</p> </li><li> <div class="meta"> <time datetime="2025-12-26T00:00:00.000Z">2025-12-26</time> </div> <a class="title" href="/blog/dp-05-factory-method/">工厂方法模式：一个产品对应一个工厂</a> <p>工厂方法模式定义一个创建对象的工厂接口，把具体实例化哪个类的决策延迟到子类工厂。讲解产品、具体产品、抽象工厂、具体工厂四类角色与 UML 关系；对比简单工厂与工厂方法的区别；给出日志记录器场景的完整 Java 可运行示例、运行结果，以及开闭原则支持、产品扩展灵活等优缺点和典型适用场景。</p> </li><li> <div class="meta"> <time datetime="2025-12-26T00:00:00.000Z">2025-12-26</time> </div> <a class="title" href="/blog/dp-06-abstract-factory/">抽象工厂模式：创建一组相关的产品族</a> <p>抽象工厂模式提供接口创建一系列相互关联或依赖的对象（产品族），而无需指定具体类。讲解抽象工厂、具体工厂、抽象产品与具体产品四类角色，以及产品族与产品等级两个概念；以跨平台 UI 主题（按钮、输入框）为例给出完整 Java 可运行示例、运行结果；分析产品族一致性强、新增产品族方便与新增产品等级困难等优缺点及典型场景，并与工厂方法做对比。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/dp-09-proxy/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">代理模式：控制对真实对象的访问</div> </a> <a class="next" href="/blog/dp-11-decorator/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">装饰器模式：动态叠加职责，组合优于继承</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"单例模式：全局唯一实例的五种实现方式","description":"单例模式确保一个类只有一个实例并提供全局访问点。讲解唯一性、全局访问、延迟初始化等核心特性；对比饿汉式、懒汉式、双重检查锁（DCL + volatile）、静态内部类、枚举五种实现的线程安全性与优缺点；给出静态内部类与枚举的完整 Java 可运行示例、运行结果，以及反射与序列化破坏单例的防范方式和典型应用场景。","datePublished":"2025-12-26T00:00:00.000Z","dateModified":"2025-12-26T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/dp-03-singleton/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>
