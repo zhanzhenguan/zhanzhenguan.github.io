@@ -1,0 +1,521 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="分布式爬虫架构与 Scrapy-Redis 接入，共享请求队列、去重集合与调度器配置，多节点协同采集。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="分布式爬虫：Scrapy-Redis 队列与共享去重"><meta property="og:description" content="分布式爬虫架构与 Scrapy-Redis 接入，共享请求队列、去重集合与调度器配置，多节点协同采集。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/spider-10-redis-distributed/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>分布式爬虫：Scrapy-Redis 队列与共享去重</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/fdd054bd/">爬虫</a>  <span class="sep">/</span> <span class="current">分布式爬虫：Scrapy-Redis 队列与共享去重</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>分布式爬虫：Scrapy-Redis 队列与共享去重</h1> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026年12月9日</time>  <span>· 约 3 分钟</span> <span>· 1059 字</span> <span class="meta-tags"> <a class="tag" href="/tags/python/">#Python</a><a class="tag" href="/tags/fdd054bd/">#爬虫</a><a class="tag" href="/tags/scrapy/">#Scrapy</a><a class="tag" href="/tags/redis/">#Redis</a><a class="tag" href="/tags/00ea564d/">#分布式</a> </span> </div> </header>   <h2 id="102scrapy-redis实现分布式爬虫">10.2.scrapy-redis实现分布式爬虫</h2>
+<h5 id="scrapy-redis的概念"><code>scrapy-redis</code>的概念</h5>
+<p>之前我们已经学习了<code>scrapy</code>，它是一个通用的爬虫框架，能够耗费很少的时间就能够写出爬虫代码。<code>scrapy-redis</code>是<code>scrapy</code>的一个组件，它使用了<code>redis</code>数据库做为基础，目的为了更方便地让<code>scrapy</code>实现分布式爬取。
+<code>scrapy</code>能做的事情很多，但是要做到大规模的分布式应用则捉襟见肘。有人改变了<code>scrapy</code>的队列调度，将起始的网址从<code>start_urls</code>里分离出来，改为从<code>redis</code>读取，多个客户端可以同时读取同一个<code>redis</code>，从而实现了分布式的爬虫。</p>
+<h5 id="scrapy-redis的作用"><code>scrapy-redis</code>的作用</h5>
+<p><code>scrapy-redis</code>在<code>scrapy</code>的基础上实现了更多更强大的功能，具体体现在：
+通过持久化请求队列和请求的指纹集合来实现：</p>
+<ul>
+<li>断点续爬通俗的说：这次爬取的数据，下载再运行时不会爬取，只爬取之前没有爬过的数据</li>
+<li>分布式快速抓取通俗的说：多个电脑（也可以在一个电脑上运行多个程序来模拟）可以一起爬取数据，而且不会有冲突</li>
+</ul>
+<h5 id="scrapy-redis的工作流程"><code>scrapy-redis</code>的工作流程</h5>
+<ol>
+<li><code>scrapy</code>的流程（与之前所讲的<code>scrapy</code>图解一样，只是表现形式不一样）
+<img src="/blog/spider-10-redis-distributed/1.png" alt="图片"></li>
+<li><code>scrapy-redis</code>实现分布式图解
+<img src="/blog/spider-10-redis-distributed/2.png" alt="图片">
+说明：原本只有1个<code>scrapy</code>时，它所有的请求对象<code>request</code>都直接存放到了内存中，此时可以完成本台电脑上<code>scrapy</code>的功能，但是其他电脑上的<code>scrapy</code>是不能够获取另外一台电脑内存中的数据的，所以借助了<code>Redis</code>数据库。将原本直接存储到内存中的数据（像请求对象等）放到了<code>Redis</code>数据库中（因为<code>Redis</code>效率非常高，所以用它而不用<code>MySQL</code>、<code>MongoDB</code>），又因为<code>Redis</code>是支持网络访问的，所以在本电脑上的<code>Redis</code>中存储的数据，就可以让其他电脑上的<code>scrapy</code>去共用，此时哪个请求对象已经处理过，哪个没有并处理过，一目了然。</li>
+</ol>
+<h5 id="注意点">注意点</h5>
+<ol>
+<li>在<code>scrapy-redis</code>中，所有的待抓取的<code>request</code>对象和去重的<code>request</code>对象指纹都存在共用的<code>redis</code>中</li>
+<li>所有的服务器中的<code>scrapy</code>进程共用同一个<code>redis</code>中的<code>request</code>对象的队列</li>
+<li>所有的<code>request</code>对象存入<code>redis</code>前，都会通过该<code>redis</code>中的<code>request</code>指纹集合进行判断，之前是否已经存入过</li>
+<li>在默认情况下所有的数据会保存在<code>redis</code>中</li>
+</ol>
+<h5 id="scrapy-redis分布式架构的思路分析"><code>scrapy-redis</code>分布式架构的思路分析</h5>
+<p>假设有四台电脑：<code>Windows 10</code>、<code>Mac OS X</code>、<code>Ubuntu 16.04</code>、<code>CentOS 7.2</code>任意一台电脑都可以作为<code>Master</code>端或<code>Slaver</code>端。</p>
+<ul>
+<li><code>Master端</code>(核心服务器) ：使用<code>Windows 10</code>，搭建一个<code>Redis</code>数据库，不负责爬取，只负责<code>url</code>指纹判重、<code>Request</code>的分配，以及数据的存储</li>
+<li><code>Slaver端</code>(爬虫程序执行端) ：使用<code>Mac OS X</code>、<code>Ubuntu 16.04</code>、<code>CentOS 7.2</code>负责执行爬虫程序，运行过程中提交新的<code>Request</code>给<code>Master</code></li>
+</ul>
+<blockquote>
+<p>执行流程</p>
+</blockquote>
+<ol>
+<li>首先<code>Slaver</code>端从<code>Master</code>端拿任务（<code>Request</code>、<code>url</code>）进行数据抓取，<code>Slaver</code>抓取数据的同时，产生新任务的<code>Request</code>便提交给<code>Master</code>处理；</li>
+<li><code>Master</code>端只有一个<code>Redis</code>数据库，负责将未处理的<code>Request</code>去重和任务分配，将处理后的<code>Request</code>加入待爬队列，并且存储爬取的数据。
+<code>scrapy-redis</code>默认使用的就是这种策略，我们实现起来很简单，因为任务调度等工作<code>scrapy-redis</code>都已经帮我们做好了，我们只需要继承<code>RedisSpider</code>、指定<code>redis_key</code>就行了。
+缺点：<code>scrapy-redis</code>调度的任务是<code>Request</code>对象，里面信息量比较大（不仅包含<code>url</code>，还有<code>callback</code>函数、<code>headers</code>等信息），可能导致的结果就是会降低爬虫速度、而且会占用<code>Redis</code>大量的存储空间，所以如果要保证效率，那么就需要一定硬件水平。</li>
+</ol>
+<h5 id="豆瓣爬虫案例实现">豆瓣爬虫案例实现</h5>
+<p><code>top250.py</code></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> base64</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cmdline</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy_redis.spiders </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> RedisSpider</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy.http </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HtmlResponse</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Top250Spider</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">RedisSpider</span><span style="color:#24292E;--shiki-dark:#E1E4E8">):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    name </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "top250"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    allowed_domains </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"movie.douban.com"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'doubanio.com'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    # start_urls = ["https://movie.douban.com/top250"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    redis_key </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'top250:start_urls'</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> parse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, response: HtmlResponse, </span><span style="color:#D73A49;--shiki-dark:#F97583">**</span><span style="color:#24292E;--shiki-dark:#E1E4E8">kwargs):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        li_list </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> response.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"//ol[@class='grid_view']/li"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> li_temp </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> li_list:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            image_url </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> li_temp.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">".//img/@src"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).extract_first()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            title </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> li_temp.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">".//span[@class='title'][1]/text()"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).extract_first()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            rating_num </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> li_temp.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">".//span[@class='rating_num']/text()"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).extract_first()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            people_num </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> li_temp.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">".//div[@class='star']/span[4]/text()"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).extract_first()</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            yield</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                'type'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'info'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                'image_url'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: image_url,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                'title'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: title,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                'rating_num'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: rating_num,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                'people_num'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: people_num</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            yield</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy.Request(</span><span style="color:#E36209;--shiki-dark:#FFAB70">url</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">image_url, </span><span style="color:#E36209;--shiki-dark:#FFAB70">callback</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.parse_image, </span><span style="color:#E36209;--shiki-dark:#FFAB70">cb_kwargs</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'image_name'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: title})</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> response.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"//span[@class='next']/a/@href"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            next_url </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> response.urljoin(response.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"//span[@class='next']/a/@href"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).extract_first())</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">            print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'开始抓取下一页:'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, next_url)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            yield</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy.Request(</span><span style="color:#E36209;--shiki-dark:#FFAB70">url</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">next_url, </span><span style="color:#E36209;--shiki-dark:#FFAB70">callback</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.parse)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        else</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span></code></pre>
+<p><code>pipelines.py</code></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># Define your item pipelines here</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">#</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># Don't forget to add your pipeline to the ITEM_PIPELINES setting</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># See: https://docs.scrapy.org/en/latest/topics/item-pipeline.html</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># useful for handling different item types with a single interface</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> os</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> base64</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pymongo</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> itemadapter </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ItemAdapter</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DoubanPipeline</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> process_item</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, item, spider):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        type_ </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> item.get(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'type'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> type_ </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'info'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            mongo_client </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pymongo.MongoClient()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            collection </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mongo_client[</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'py_spider'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">][</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'douban_movie_info'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            collection.insert_one(item)</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">            print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'数据保存成功:'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, item)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        elif</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> type_ </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'image'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            download_path </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> os.getcwd() </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '/download/'</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#D73A49;--shiki-dark:#F97583"> not</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> os.path.exists(download_path):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                os.mkdir(download_path)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            image_name </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> item.get(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'image_name'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            image_content </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> item.get(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'image_content'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            # 为了保证二进制数据可以存储在redis中对图片数据进行了编码</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            # 图片写入本地之前需要将图片数据还原</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            image_content </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> base64.b64decode(image_content.encode())</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            with</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> open</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(download_path </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> image_name, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'wb'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> f:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                f.write(image_content)</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">                print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'图片下载成功:'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, image_name)</span></span></code></pre>
+<p><code>settings.py</code></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">BOT_NAME</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "douban"</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">SPIDER_MODULES</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"douban.spiders"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">NEWSPIDER_MODULE</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "douban.spiders"</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">ROBOTSTXT_OBEY</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> False</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 控制抓取速率</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">DOWNLOAD_DELAY</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 3</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">DOWNLOADER_MIDDLEWARES</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    # "douban.middlewares.DoubanDownloaderMiddleware": 543,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "douban.middlewares.UserAgentDownloaderMiddleware"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">543</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">REQUEST_FINGERPRINTER_IMPLEMENTATION</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "2.7"</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">TWISTED_REACTOR</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "twisted.internet.asyncioreactor.AsyncioSelectorReactor"</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">FEED_EXPORT_ENCODING</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "utf-8"</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">""" scrapy-redis配置 """</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 调度器类</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">SCHEDULER</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "scrapy_redis.scheduler.Scheduler"</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 指纹去重类</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">DUPEFILTER_CLASS</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "scrapy_redis.dupefilter.RFPDupeFilter"</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 可以替换成布隆过滤器</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 下载 - pip install scrapy-redis-bloomfilter</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># from scrapy_redis_bloomfilter.dupefilter import RFPDupeFilter</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># DUPEFILTER_CLASS = 'scrapy_redis_bloomfilter.dupefilter.RFPDupeFilter'</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 是否在关闭时候保留原来的调度器和去重记录，True=保留，False=清空</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">SCHEDULER_PERSIST</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> True</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># Redis服务器地址</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">REDIS_URL</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "redis://127.0.0.1:6379/0"</span><span style="color:#6A737D;--shiki-dark:#6A737D">  # Redis默认有16库，/1的意思是使用序号为2的库，默认是0号库（这个可以任意）</span></span></code></pre>
+<p><code>middlewares.py</code></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 自定义下载中间件</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UserAgentDownloaderMiddleware</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    USER_AGENTS_LIST</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        "Mozilla/5.0 (compatible; MSIE 9.0; Windows NT 6.1; Win64; x64; Trident/5.0; .NET CLR 3.5.30729; .NET CLR 3.0.30729; .NET CLR 2.0.50727; Media Center PC 6.0)"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        "Mozilla/5.0 (compatible; MSIE 8.0; Windows NT 6.0; Trident/4.0; WOW64; Trident/4.0; SLCC2; .NET CLR 2.0.50727; .NET CLR 3.5.30729; .NET CLR 3.0.30729; .NET CLR 1.0.3705; .NET CLR 1.1.4322)"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        "Mozilla/4.0 (compatible; MSIE 7.0b; Windows NT 5.2; .NET CLR 1.1.4322; .NET CLR 2.0.50727; InfoPath.2; .NET CLR 3.0.04506.30)"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        "Mozilla/5.0 (Windows; U; Windows NT 5.1; zh-CN) AppleWebKit/523.15 (KHTML, like Gecko, Safari/419.3) Arora/0.3 (Change: 287 c9dfb30)"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        "Mozilla/5.0 (X11; U; Linux; en-US) AppleWebKit/527+ (KHTML, like Gecko, Safari/419.3) Arora/0.6"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        "Mozilla/5.0 (Windows; U; Windows NT 5.1; en-US; rv:1.8.1.2pre) Gecko/20070215 K-Ninja/2.1.1"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        "Mozilla/5.0 (Windows; U; Windows NT 5.1; zh-CN; rv:1.9) Gecko/20080705 Firefox/3.0 Kapiko/3.0"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        "Mozilla/5.0 (X11; Linux i686; U;) Gecko/20070322 Kazehakase/0.4.5"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    ]</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> process_request</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, request, spider):</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        """</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        如果返回None, 表示当前的request提交给下载器或者其他的中间件</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        如果返回的是request对象, 则表示将当前对象提交给调度器进行重新请求</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        """</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'下载中间件 ---> process_request'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        # print('请求对象:', request)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        user_agent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> random.choice(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">USER_AGENTS_LIST</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        request.headers[</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'User-Agent'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> user_agent</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> None</span></span></code></pre>
+<p><code>insert_start_url.py</code></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">redis_client </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis.Redis()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">redis_client.lpush(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'top250:start_urls'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'https://movie.douban.com/top250?start=0&#x26;filter='</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'插入完成...'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">redis_client.close()</span></span></code></pre>
+<h5 id="当当网爬虫实战">当当网爬虫实战</h5>
+<blockquote>
+<p>站点地址：<a href="http://search.dangdang.com/?key=Python&#x26;act=input">http://search.dangdang.com/?key=Python&#x26;act=input</a></p>
+</blockquote>
+<ol>
+<li>项目初始化</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="shell"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">scrapy</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> startproject</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> dangdang_book</span></span></code></pre>
+<ol>
+<li>创建爬虫文件</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="shell"><code><span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">cd</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> dangdang_book</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">scrapy</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> genspider</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> book</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> http://search.dangdang.com/</span></span></code></pre>
+<ol>
+<li>修改父类以及配置<code>redis_key</code></li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy_redis.spiders </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> RedisSpider</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BookSpider</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">RedisSpider</span><span style="color:#24292E;--shiki-dark:#E1E4E8">):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    name </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "book"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    allowed_domains </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"search.dangdang.com"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    # start_urls = ["http://search.dangdang.com/"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    redis_key </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'dd_book:start_url'</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> parse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, response, </span><span style="color:#D73A49;--shiki-dark:#F97583">**</span><span style="color:#24292E;--shiki-dark:#E1E4E8">kwargs):</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        pass</span></span></code></pre>
+<ol>
+<li>修改配置文件</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 持久化配置</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">SCHEDULER_PERSIST</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> True</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 使用scrapy-redis调度器</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">SCHEDULER</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "scrapy_redis.scheduler.Scheduler"</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># scrapy-redis指纹过滤器</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">DUPEFILTER_CLASS</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "scrapy_redis.dupefilter.RFPDupeFilter"</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># redis链接地址</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">REDIS_URL</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'redis://127.0.0.1:6379/0'</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 任务的优先级别</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">SCHEDULER_QUEUE_CLASS</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'scrapy_redis.queue.PriorityQueue'</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 存放的管道</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">ITEM_PIPELINES</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "scrapy_redis.pipelines.RedisPipeline"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">300</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    'dangdang_book.pipelines.MySQLPipeline'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">301</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">DEFAULT_REQUEST_HEADERS</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    'Accept'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    'Accept-Language'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'en'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    'User-Agent'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/110.0.0.0 Safari/537.36'</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<ol>
+<li>管道配置</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># Define your item pipelines here</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">#</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># Don't forget to add your pipeline to the ITEM_PIPELINES setting</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># See: https://docs.scrapy.org/en/latest/topics/item-pipeline.html</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># useful for handling different item types with a single interface</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> itemadapter </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ItemAdapter</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pymysql</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> MySQLPipeline</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> open_spider</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, spider):</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        # 判断是哪个爬虫, 名字不同执行的爬虫项目也不同</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> spider.name </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'book'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">            self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.db </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pymysql.connect(</span><span style="color:#E36209;--shiki-dark:#FFAB70">host</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"localhost"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">user</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"root"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">password</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"root"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">db</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"py_spider"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">            self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.cursor </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.db.cursor()</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            # 创建表语法</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            sql </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '''</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            CREATE TABLE IF NOT EXISTS book_info(</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                id int primary key auto_increment not null,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                title VARCHAR(255) NOT NULL, </span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                price VARCHAR(255) NOT NULL, </span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                author VARCHAR(255) NOT NULL, </span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                date_data VARCHAR(255) NOT NULL, </span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                detail TEXT, </span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                producer VARCHAR(255) NOT NULL)</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            '''</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            try</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">                self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.cursor.execute(sql)</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">                print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"表创建成功..."</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            except</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> Exception</span><span style="color:#D73A49;--shiki-dark:#F97583"> as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> e:</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">                print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">f</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"表创建失败:"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, e)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> process_item</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, item, spider):</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> spider.name </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'book'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span></code></pre>
+<ol>
+<li><code>items.py</code>配置</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># Define here the models for your scraped items</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">#</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># See documentation in:</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># https://docs.scrapy.org/en/latest/topics/items.html</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DangDangBookItem</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">scrapy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Item</span><span style="color:#24292E;--shiki-dark:#E1E4E8">):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    title </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy.Field()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    price </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy.Field()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    author </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy.Field()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    date_data </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy.Field()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    detail </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy.Field()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    producer </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy.Field()</span></span></code></pre>
+<ol>
+<li>完善<code>parse</code>函数解析逻辑</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                './p[@class="detail"]/text()'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '空'</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            item[</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'producer'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> li.xpath(</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                './p[@class="search_book_author"]/span[last()]/a/text()'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).extract_first() </span><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> li.xpath(</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                './p[@class="search_book_author"]/span[last()]/a/text()'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '空'</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            yield</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> item</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> response.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'//ul[@name="Fy"]/li[@class="next"]/a/@href'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).extract_first() </span><span style="color:#D73A49;--shiki-dark:#F97583">is</span><span style="color:#D73A49;--shiki-dark:#F97583"> not</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> None</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            next_url </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> response.urljoin(response.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'//ul[@name="Fy"]/li[@class="next"]/a/@href'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).extract_first())</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            yield</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy.Request(</span><span style="color:#E36209;--shiki-dark:#FFAB70">url</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">next_url, </span><span style="color:#E36209;--shiki-dark:#FFAB70">callback</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.parse)</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># if __name__ == '__main__':</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">#     cmdline.execute('scrapy crawl book'.split())</span></span></code></pre>
+<ol>
+<li><code>redis</code>存储<code>start_url</code>运行脚本
+<code>insert_start_url.py</code></li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">redis_client </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis.Redis()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">redis_client.lpush(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'dd_book:start_url'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'http://search.dangdang.com/?key=python&#x26;act=input&#x26;page_index=1'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">redis_client.close()</span></span></code></pre>
+<ol>
+<li>从<code>redis</code>中获取数据
+<code>get_redis_info.py</code></li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> json</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">redis_client </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis.Redis()</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> temp </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis_client.lrange(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'book:items'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">):</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(json.loads(temp))</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">redis_client.close()</span></span></code></pre>
+<h5 id="发送post请求---表单数据">发送<code>post</code>请求 - 表单数据</h5>
+<p>在当前案例中我们需要掌握如何使用<code>scrapy-redis</code>发送<code>post</code>请求并完成翻页。
+站点请求地址：<a href="http://www.cninfo.com.cn/new/commonUrl?url=disclosure/list/notice#szse">http://www.cninfo.com.cn/new/commonUrl?url=disclosure/list/notice#szse</a>
+<code>jc.py</code></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> json</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cmdline</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy.http </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> FormRequest</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy_redis.spiders </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> RedisSpider</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> JcSpider</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">RedisSpider</span><span style="color:#24292E;--shiki-dark:#E1E4E8">):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    name </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "jc"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    allowed_domains </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"www.cninfo.com.cn"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    # start_urls = ["http://www.cninfo.com.cn/"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    redis_key </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'jc:start_urls'</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> make_request_from_data</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, data):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        url </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'http://www.cninfo.com.cn/new/disclosure'</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        """</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :param data: 是scrapy-redis读取redis中的[url, form_data, meta]</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :return:</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        """</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        data </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> json.loads(data)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        form_data </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> data.get(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'form_data'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(form_data)</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        headers </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            'User-Agent'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> FormRequest(</span><span style="color:#E36209;--shiki-dark:#FFAB70">url</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">url, </span><span style="color:#E36209;--shiki-dark:#FFAB70">headers</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">headers, </span><span style="color:#E36209;--shiki-dark:#FFAB70">formdata</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">form_data, </span><span style="color:#E36209;--shiki-dark:#FFAB70">callback</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.parse)</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> parse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, response, </span><span style="color:#D73A49;--shiki-dark:#F97583">**</span><span style="color:#24292E;--shiki-dark:#E1E4E8">kwargs):</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'返回信息:'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, response.json())</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> __name__</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '__main__'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    cmdline.execute(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'scrapy crawl jc'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.split())</span></span></code></pre>
+<p><code>push_start_url_data.py</code></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> json</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> push_start_url_data</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(db, request_obj):</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    """</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    :param db: redis链接对象</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    :param request_obj: {'url':url, 'form_data':form_data, 'meta':meta}</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    :return:</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    """</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    db.lpush(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'jc:start_urls'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, request_obj)</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> __name__</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '__main__'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    redis_client </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis.Redis()</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    # 需要将表单中的数字类型强转为字符串类型</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> page </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> range</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">26</span><span style="color:#24292E;--shiki-dark:#E1E4E8">):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        form_data </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            'column'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'szse_latest'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            'pageNum'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">str</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(page),</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            'pageSize'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'30'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            'sortName'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">''</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            'sortType'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">''</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            'clusterFlag'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'true'</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        request_data </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            'form_data'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: form_data</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        push_start_url_data(redis_client, json.dumps(request_data))</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    redis_client.close()</span></span></code></pre>
+<p><code>settings.py</code></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">"""scrapy-redis配置"""</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 调度器类</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">SCHEDULER</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "scrapy_redis.scheduler.Scheduler"</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 指纹去重类</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">DUPEFILTER_CLASS</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "scrapy_redis.dupefilter.RFPDupeFilter"</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 是否在关闭时候保留原来的调度器和去重记录，True=保留，False=清空</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">SCHEDULER_PERSIST</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> True</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># Redis服务器地址</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">REDIS_URL</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "redis://127.0.0.1:6379/0"</span></span></code></pre>
+<h5 id="发送post请求---载荷数据">发送<code>post</code>请求 - 载荷数据</h5>
+<p><code>job_info.py</code></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> json</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cmdline</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy.http </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> JsonRequest</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy_redis.spiders </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> RedisSpider</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> JobInfoSpider</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">RedisSpider</span><span style="color:#24292E;--shiki-dark:#E1E4E8">):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    name </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'job_info'</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    allowed_domains </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'hr.163.com'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    # start_urls = ['https://hr.163.com/job-list.html?keyword=python']</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    redis_key </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'job:start_urls'</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> make_request_from_data</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, data):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        url </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'https://hr.163.com/api/hr163/position/queryPage'</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        data </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> json.loads(data)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        json_data </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> data.get(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'json_data'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'载荷信息为:'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, json_data)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> JsonRequest(url, </span><span style="color:#E36209;--shiki-dark:#FFAB70">data</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">json_data, </span><span style="color:#E36209;--shiki-dark:#FFAB70">callback</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.parse)</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> parse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, response, </span><span style="color:#D73A49;--shiki-dark:#F97583">**</span><span style="color:#24292E;--shiki-dark:#E1E4E8">kwargs):</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'api返回的数据为:'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, response.json())</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> __name__</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '__main__'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    cmdline.execute(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'scrapy crawl job_info'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.split())</span></span></code></pre>
+<p><code>push_start_url_json.py</code></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> json</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> push_start_url_data</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(db, request_obj):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    db.lpush(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'job:start_urls'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, request_obj)</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> __name__</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '__main__'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    redis_client </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis.Redis()</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> page </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> range</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">26</span><span style="color:#24292E;--shiki-dark:#E1E4E8">):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        json_data </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            "currentPage"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: page,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            "pageSize"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            "keyword"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"python"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        request_data </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            'json_data'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: json_data</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        push_start_url_data(redis_client, json.dumps(request_data))</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    redis_client.close()</span></span></code></pre>
+<p><code>settings.py</code></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">ROBOTSTXT_OBEY</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> False</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">DEFAULT_REQUEST_HEADERS</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    'User-Agent'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    'Referer'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'https://hr.163.com/job-list.html?keyword=python'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">SCHEDULER</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "scrapy_redis.scheduler.Scheduler"</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">DUPEFILTER_CLASS</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "scrapy_redis.dupefilter.RFPDupeFilter"</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">SCHEDULER_PERSIST</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> True</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">REDIS_URL</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "redis://127.0.0.1:6379/0"</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">SCHEDULER_QUEUE_CLASS</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'scrapy_redis.queue.PriorityQueue'</span></span></code></pre> <div class="post-copyright"> <p><strong>本文标题：</strong>分布式爬虫：Scrapy-Redis 队列与共享去重</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/spider-10-redis-distributed/">https://zhanzhenguan.github.io/blog/spider-10-redis-distributed/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/spider-09-scrapy-item-demo/">Scrapy 与 Items：数据容器、字段映射与豆瓣案例</a> <p>Item 容器与 Field 字段定义，item 中的数据映射，XPath 提取与赋值，以及多数据保存与豆瓣爬虫完整案例。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/spider-09-scrapy-middleware/">Scrapy 下载中间件：请求拦截、请求头、代理与反爬应对</a> <p>下载中间件启用与请求拦截，自定义请求头/Cookie/代理，process_request/process_response 钩子，反爬应对与 settings 中间件配置项。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/spider-09-scrapy-pipeline-advance/">Scrapy 管道与进阶：Item Pipeline、数据清洗、去重与增量</a> <p>Item Pipeline 数据清洗、持久化与多管道配置，数据去重与增量爬虫，dont_filter 参数与 start_requests 方法，发送 POST 请求。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/spider-10-deploy/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">爬虫部署：Scrapyd、ScrapydWeb 与 Gerapy 线上运行</div> </a> <a class="next" href="/blog/spider-10-redis-incremental/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">Redis 增量爬虫：去重集合与已爬标识</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"分布式爬虫：Scrapy-Redis 队列与共享去重","description":"分布式爬虫架构与 Scrapy-Redis 接入，共享请求队列、去重集合与调度器配置，多节点协同采集。","datePublished":"2026-12-09T00:00:00.000Z","dateModified":"2026-12-09T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/spider-10-redis-distributed/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

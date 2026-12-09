@@ -1,0 +1,209 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="介绍微信小程序逆向的基本流程，讲解小程序包中 Webpack 导包文件的处理方式，以及用于监听和调试的工具。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="微信小程序逆向：包结构、Webpack 导包文件与调试工具"><meta property="og:description" content="介绍微信小程序逆向的基本流程，讲解小程序包中 Webpack 导包文件的处理方式，以及用于监听和调试的工具。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/js-rev-11-miniprogram/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>微信小程序逆向：包结构、Webpack 导包文件与调试工具</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/js/">JS 逆向</a>  <span class="sep">/</span> <span class="current">微信小程序逆向：包结构、Webpack 导包文件与调试工具</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>微信小程序逆向：包结构、Webpack 导包文件与调试工具</h1> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026年12月9日</time>  <span>· 约 2 分钟</span> <span>· 562 字</span> <span class="meta-tags"> <a class="tag" href="/tags/js/">#JS 逆向</a><a class="tag" href="/tags/201cfada/">#逆向工程</a><a class="tag" href="/tags/javascript/">#JavaScript</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：JS 逆向学习笔记 </div> <ol> <li><a href="/blog/js-rev-01-basics/">JS 逆向基础：环境准备、核心语法与浏览器对象</a></li><li><a href="/blog/js-rev-02-debugging/">JS 调试技巧：开发者工具、断点、方法栈与过 debugger</a></li><li><a href="/blog/js-rev-03-hook/">HOOK 技术：定位加密、Cookie 与 XHR 拦截</a></li><li><a href="/blog/js-rev-04-exec-runtime/">JS 调用与扣代码：PyExecJS、Express 接口与调试方法</a></li><li><a href="/blog/js-rev-05-digest/">摘要算法：MD5、SHA、HMAC 及实战</a></li><li><a href="/blog/js-rev-06-symmetric/">对称加密：分组模式、DES、AES 与魔改算法</a></li><li><a href="/blog/js-rev-07-asymmetric/">非对称加密：特征识别与三个实战案例</a></li><li><a href="/blog/js-rev-08-webpack/">Webpack 打包：模块组织形式与扣模块方法</a></li><li><a href="/blog/js-rev-09-sm/">国密算法：SM2、SM3、SM4 及请求头与载荷实战</a></li><li><a href="/blog/js-rev-10-wasm/">WASM 专题：模块加载、导出函数调用与逆向案例</a></li><li class="current">微信小程序逆向：包结构、Webpack 导包文件与调试工具（本文）</li><li><a href="/blog/js-rev-12-obfuscation/">JavaScript 混淆技术：OB 混淆原理与项目实战</a></li><li><a href="/blog/js-rev-13-ast/">AST 技术：Babel 解析、遍历、节点还原与实战</a></li><li><a href="/blog/js-rev-14-rpc/">RPC 技术：WebSocket 通信、RPC 调用与实战</a></li><li><a href="/blog/js-rev-15-websocket/">WebSocket 专题：通信简介、逆向案例与 Protobuf</a></li><li><a href="/blog/js-rev-16-env/">补环境系列：环境检测、吐环境脚本、jsdom 与 JSVMP</a></li><li><a href="/blog/js-rev-17-env-framework/">补环境框架：原型链、环境检测与 vm2 沙箱</a></li><li><a href="/blog/js-rev-18-cookie/">Cookie 反爬：常见形式与实战案例</a></li><li><a href="/blog/js-rev-19-ruishu/">瑞数安全产品：简介与瑞数 5、瑞数 6 逆向分析</a></li><li><a href="/blog/js-rev-20-akamai/">Akamai 系列产品：逆向分析、风控分级与 TLS 指纹</a></li><li><a href="/blog/js-rev-21-captcha/">验证码专题：图片识别与滑块验证码协议</a></li> </ol> </div> <p>小程序的代码包可以在本地获取并解包，之后就能当作普通 JS 项目来分析。本章篇幅不长，讲清流程与两个关键点。</p>
+<h2 id="本章知识地图">本章知识地图</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mindmap</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  root((微信小程序逆向))</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    小程序逆向</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    webpack导包文件</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    网站监听调试工具</span></span></code></pre>
+<h2 id="小程序逆向">小程序逆向</h2>
+<ol>
+<li>准备工具</li>
+</ol>
+<ul>
+<li><strong>注:</strong> 会有封号概率微信,用小号调试</li>
+<li><code>WeChatOpenDevTools</code> 工具包(git地址:<a href="https://github.com/JaveleyQAQ/WeChatOpenDevTools-Python">https://github.com/JaveleyQAQ/WeChatOpenDevTools-Python</a>)</li>
+<li>微信<code>pc</code>端安装(注:由于版本的问题要是不能用使用课堂上提供的工具)</li>
+<li>安装好<code>WeChatOpenDevTools</code> 工具需要用的<code>py</code>库</li>
+<li>进入到文件解压地址</li>
+</ul>
+<blockquote>
+<p>pip3  install -r requirements.txt</p>
+</blockquote>
+<ul>
+<li>开启工具启动注入端(自动打开微信进行登录,要是关闭的话用课堂提供的配套安装包)</li>
+</ul>
+<blockquote>
+<p>python main.py -all
+<img src="/blog/js-rev-11-miniprogram/1.png" alt="图片"></p>
+</blockquote>
+<ol start="2">
+<li>逆向案例</li>
+</ol>
+<ul>
+<li>小程序:六六找房</li>
+<li>需求:解析请求头关键字:<strong>Authorization</strong></li>
+</ul>
+<ol start="3">
+<li>逆向代码</li>
+</ol>
+<ul>
+<li>python代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>import requests</span></span>
+<span class="line"><span>  import execjs</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  js = execjs.compile(open('1111.js', encoding='utf-8').read())</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  Authorization = js.call('generate')</span></span>
+<span class="line"><span>  print(Authorization)</span></span>
+<span class="line"><span>  headers = {</span></span>
+<span class="line"><span>      "Authorization": Authorization,</span></span>
+<span class="line"><span>      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/107.0.0.0 Safari/537.36 MicroMessenger/7.0.20.1781(0x6700143B) NetType/WIFI MiniProgramEnv/Windows WindowsWechat/WMPF WindowsWechat(0x63090a13) XWEB/8555",</span></span>
+<span class="line"><span>      "xweb_xhr": "1"</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  url = "https://66miniapp-api.66zhizu.com/client/search/house"</span></span>
+<span class="line"><span>  params = {</span></span>
+<span class="line"><span>      "sequence": "1728186350.236;1728282363.732",</span></span>
+<span class="line"><span>      "city": "上海",</span></span>
+<span class="line"><span>      "region": "",</span></span>
+<span class="line"><span>      "distance": "",</span></span>
+<span class="line"><span>      "longitude": "",</span></span>
+<span class="line"><span>      "latitude": "",</span></span>
+<span class="line"><span>      "stations": "",</span></span>
+<span class="line"><span>      "bed_count": "",</span></span>
+<span class="line"><span>      "rent_type": "",</span></span>
+<span class="line"><span>      "sort": "",</span></span>
+<span class="line"><span>      "cost1": "",</span></span>
+<span class="line"><span>      "cost2": ""</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  response = requests.get(url, headers=headers, params=params)</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  print(response.text)</span></span>
+<span class="line"><span>  print(response)</span></span></code></pre>
+<ul>
+<li>node代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>// 引用 crypto-js 加密模块</span></span>
+<span class="line"><span>  var CryptoJS = require('crypto-js')</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  function MD5Test(text) {</span></span>
+<span class="line"><span>      return CryptoJS.MD5(text).toString()</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  var timeStamp = function timeStamp() {</span></span>
+<span class="line"><span>    return Math.round(new Date().getTime() / 1000);</span></span>
+<span class="line"><span>  };</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  function generate() {</span></span>
+<span class="line"><span>      // var _timestamp = timeStamp().toString();</span></span>
+<span class="line"><span>      var _timestamp = '1728287289';</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      var _oauth = MD5Test(_timestamp);</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      var _method ='get'</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      var _url = "client/search/house"</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      var _source = "request_url=".concat(_url, "&#x26;content=").concat(_timestamp, "&#x26;request_method=").concat(_method, "&#x26;timestamp=").concat(_timestamp, "&#x26;secret=").concat(_oauth);</span></span>
+<span class="line"><span>      // console.log(_source)</span></span>
+<span class="line"><span>      var _signature = MD5Test(_source);</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      return "timestamp=".concat(_timestamp, ";oauth2=").concat(_oauth, ";signature=").concat(_signature, ";secret=").concat(_oauth)</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  aa = {</span></span>
+<span class="line"><span>      "city": "长沙",</span></span>
+<span class="line"><span>      "sequence": "WyI5NDI2LjUwMDE1NDgxNjEwNCIsIjE2ODY0Njg4MzUiLCJ6dWJlcl82NTI3NTIiXQ==",</span></span>
+<span class="line"><span>      "sex": "",</span></span>
+<span class="line"><span>      "cost1": "",</span></span>
+<span class="line"><span>      "cost2": "",</span></span>
+<span class="line"><span>      "longitude": "112.861160",</span></span>
+<span class="line"><span>      "latitude": "28.198201",</span></span>
+<span class="line"><span>      "region": "",</span></span>
+<span class="line"><span>      "distance": "",</span></span>
+<span class="line"><span>      "stations": "",</span></span>
+<span class="line"><span>      "room_type_affirm": "",</span></span>
+<span class="line"><span>      "has_video": "",</span></span>
+<span class="line"><span>      "layout_single_private_bathroom": "",</span></span>
+<span class="line"><span>      "elevator": "",</span></span>
+<span class="line"><span>      "separate": "",</span></span>
+<span class="line"><span>      "tenancy": "",</span></span>
+<span class="line"><span>      "free": "",</span></span>
+<span class="line"><span>      "pay_type": "",</span></span>
+<span class="line"><span>      "has_photo": 1,</span></span>
+<span class="line"><span>      "entireTenancy1": "",</span></span>
+<span class="line"><span>      "entireTenancy2": "",</span></span>
+<span class="line"><span>      "entireTenancy3": "",</span></span>
+<span class="line"><span>      "jointRent0": "",</span></span>
+<span class="line"><span>      "try_rent": "",</span></span>
+<span class="line"><span>      "pet_limit": "",</span></span>
+<span class="line"><span>      "isShowFilterShield": 0</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  console.log(generate("/v5/search/bed", "GET"));</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  // timestamp=1728287289;oauth2=f456ec7ef8219d926fa630400a6a73fb;signature=07a09d38f27efe84111bb10d1b8ca10c;secret=f456ec7ef8219d926fa630400a6a73fb'</span></span>
+<span class="line"><span>  // timestamp=1728287289;oauth2=f456ec7ef8219d926fa630400a6a73fb;signature=07a09d38f27efe84111bb10d1b8ca10c;secret=f456ec7ef8219d926fa630400a6a73fb</span></span></code></pre>
+<h2 id="webpack导包文件">webpack导包文件</h2>
+<p>1.逆向目标:</p>
+<ul>
+<li>网址:<a href="https://m.ctyun.cn/wap/main/auth/login">https://m.ctyun.cn/wap/main/auth/login</a></li>
+<li>需求:解析<strong>password</strong></li>
+</ul>
+<ol start="2">
+<li>逆向分析</li>
+</ol>
+<ul>
+<li>关键字定位,解析w参数
+<img src="/blog/js-rev-11-miniprogram/2.png" alt="图片"></li>
+<li>批量扣模块方式,下断点刷新页面
+<img src="/blog/js-rev-11-miniprogram/3.png" alt="图片"></li>
+<li>进入到加载器内部,删除缓存的模块包让他能进入执行代码</li>
+<li>清空缓存的模块<code>r = {}</code>
+<img src="/blog/js-rev-11-miniprogram/4.png" alt="图片"></li>
+<li>在当前位置下一个条件断点,这个代码没有断点的作用给的条件是0,作用就是把方法都收集到<code>aaa</code>当中</li>
+<li><code>aaa[n]=e[n], 0</code>
+<img src="/blog/js-rev-11-miniprogram/5.png" alt="图片"></li>
+<li>在到方法下面下个断点就能把所有的方法进行收集
+<img src="/blog/js-rev-11-miniprogram/6.png" alt="图片"></li>
+<li>把所有方法都收集下来</li>
+</ul>
+<blockquote>
+<p>result = ’{’; for(let x of Object.keys(aaa)){result = result + ’”’ + x + ’”’ + ”:” + aaa[x] + ’,’}; result = result + ’}’
+<img src="/blog/js-rev-11-miniprogram/7.png" alt="图片">
+<strong>注意:</strong> 复制下来代码的<code>\n</code>需要去除一下, 很多情况下格式也会有问题,要注意排除</p>
+</blockquote>
+<h2 id="网站监听调试工具">网站监听调试工具</h2>
+<ol>
+<li>了解关闭窗口方式</li>
+</ol>
+<ul>
+<li>要知道那些操作会关闭页面</li>
+<li><a href="https://www.jb51.net/article/123145.htm">https://www.jb51.net/article/123145.htm</a></li>
+</ul>
+<ol start="2">
+<li>案例1</li>
+</ol>
+<ul>
+<li><a href="https://landchina.com/#/givingNotice">https://landchina.com/#/givingNotice</a></li>
+<li>通过脚本断点的方式让页面停止</li>
+<li>要是看到控制台有输出,清空控制台多半是console.clear()方法 可以追踪当前这个方法看看在哪里有调用</li>
+<li>可以通过脚步的方式来进行断点</li>
+<li>替换文件把内容置空</li>
+<li>替换文件在注释代码
+<img src="/blog/js-rev-11-miniprogram/8.png" alt="图片"></li>
+</ul>
+<ol start="3">
+<li>案例2</li>
+</ol>
+<ul>
+<li>网址:   <a href="https://h.smtso.com/">https://h.smtso.com/</a></li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>微信小程序逆向：包结构、Webpack 导包文件与调试工具</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/js-rev-11-miniprogram/">https://zhanzhenguan.github.io/blog/js-rev-11-miniprogram/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-01-basics/">JS 逆向基础：环境准备、核心语法与浏览器对象</a> <p>从 Node 环境准备与 JavaScript 逆向的基本概念入手，认识请求头、请求参数、Cookie、响应数据等常见加密形式；梳理变量与数据类型、函数、作用域、条件与循环、数组、对象、定时器、异步编程、JSON、Ajax，以及 window 对象下 document、location、history、screen 等常用属性，为后续调试与扣代码打基础。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-02-debugging/">JS 调试技巧：开发者工具、断点、方法栈与过 debugger</a> <p>介绍浏览器开发者工具中元素、网络、控制台、源代码、应用五个面板的常用操作；讲解断点的概念、调试控制按钮与各类断点的下法；通过 XHR 断点案例与事件监听器演示方法栈回溯加密位置；最后分析 debugger 语句的原理，给出方法置空、替换文件、代码注入三种绕过方式。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-03-hook/">HOOK 技术：定位加密、Cookie 与 XHR 拦截</a> <p>介绍 HOOK 技术的概念、可行性来源、使用场景与固定步骤；以定位加密位置为例演示 HOOK 的完整用法；讲解如何借助 Object.defineProperty 监听 Cookie 的读写；分别给出 HOOK XHR 请求与 XMLHttpRequest 拦截器的写法，并配爬虫案例说明。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/js-rev-10-wasm/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">WASM 专题：模块加载、导出函数调用与逆向案例</div> </a> <a class="next" href="/blog/js-rev-12-obfuscation/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">JavaScript 混淆技术：OB 混淆原理与项目实战</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"微信小程序逆向：包结构、Webpack 导包文件与调试工具","description":"介绍微信小程序逆向的基本流程，讲解小程序包中 Webpack 导包文件的处理方式，以及用于监听和调试的工具。","datePublished":"2026-12-09T00:00:00.000Z","dateModified":"2026-12-09T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/js-rev-11-miniprogram/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

@@ -1,0 +1,386 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="HTTPS 抓包的中间人原理，Charles、Fiddler、mitmproxy、HttpCanary、tcpdump 各自适合什么场景，Android 7.0 之后证书为什么会失效，以及四个工具实战案例。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="安卓抓包实战：Charles、Fiddler、HttpCanary 与 tcpdump 的选型与案例"><meta property="og:description" content="HTTPS 抓包的中间人原理，Charles、Fiddler、mitmproxy、HttpCanary、tcpdump 各自适合什么场景，Android 7.0 之后证书为什么会失效，以及四个工具实战案例。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/android-rev-03-capture/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>安卓抓包实战：Charles、Fiddler、HttpCanary 与 tcpdump 的选型与案例</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/fdb71296/">安卓逆向</a>  <span class="sep">/</span> <span class="current">安卓抓包实战：Charles、Fiddler、HttpCanary 与 tcpdump 的选型与案例</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>安卓抓包实战：Charles、Fiddler、HttpCanary 与 tcpdump 的选型与案例</h1> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026年12月9日</time>  <span>· 约 8 分钟</span> <span>· 2634 字</span> <span class="meta-tags"> <a class="tag" href="/tags/fdb71296/">#安卓逆向</a><a class="tag" href="/tags/201cfada/">#逆向工程</a><a class="tag" href="/tags/android/">#Android</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Android 逆向学习笔记 </div> <ol> <li><a href="/blog/android-rev-01-overview/">安卓逆向认知：APP 数据链路、技术栈全景与合规边界</a></li><li><a href="/blog/android-rev-02-env/">安卓逆向环境准备：JDK、adb、模拟器与真机 root</a></li><li class="current">安卓抓包实战：Charles、Fiddler、HttpCanary 与 tcpdump 的选型与案例（本文）</li><li><a href="/blog/android-rev-04-java-basics/">Java 基础语法：读懂反编译代码的第一课</a></li><li><a href="/blog/android-rev-05-java-oop/">Java 面向对象与集合：类、接口、内部类与常用容器</a></li><li><a href="/blog/android-rev-06-java-data-structure/">Java 数据结构：数组、List、Map 与加密代码里的字节操作</a></li><li><a href="/blog/android-rev-07-java-crawler/">Java 网络请求与数据解析：HttpClient、OkHttp、JSON 与多线程</a></li><li><a href="/blog/android-rev-08-webmagic/">采集框架与工程化：webmagic、JS 引擎算签名与数据落库</a></li><li><a href="/blog/android-rev-09-apk-structure/">APK 结构与反编译：apktool、jadx、smali 与重打包签名</a></li><li><a href="/blog/android-rev-10-static-analysis/">静态分析定位加密：字符串搜索、交叉引用与算法特征识别</a></li><li><a href="/blog/android-rev-11-frida-intro/">Frida 入门：注入原理、三种连接模式与 Python API</a></li><li><a href="/blog/android-rev-12-frida-java-hook/">Frida Java 层 Hook：重载、构造、字段、内部类与主动调用</a></li><li><a href="/blog/android-rev-13-frida-native/">Frida Native Hook：so 库定位、Interceptor 与 JNI 动态注册</a></li><li><a href="/blog/android-rev-14-ssl-pinning/">SSL Pinning 对抗：证书固定的五种写法与绕过方式</a></li><li><a href="/blog/android-rev-15-anti-debug/">反调试与设备风控：root 检测、Frida 检测与过检思路</a></li><li><a href="/blog/android-rev-16-unpack/">加固与脱壳：认识三代壳，用 frida-dexdump 拿回真实 dex</a></li><li><a href="/blog/android-rev-17-algorithm/">算法还原与协议复现：从定位签名到 Python 对拍</a></li><li><a href="/blog/android-rev-18-engineering/">工程化与合规：把单点脚本做成可持续的采集系统</a></li> </ol> </div> <p>没有明文请求，后面所有分析都无从谈起。抓包要同时满足两件事：流量经过代理，手机信任代理证书。五款工具的用法、证书的坑和排查顺序都在下面。</p>
+<h2 id="本章知识地图">本章知识地图</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mindmap</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  root((抓包实战))</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    原理</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      中间人代理</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      TLS 证书信任链</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      Android 7 用户证书限制</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    工具</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      Charles</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      Fiddler</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      mitmproxy</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      HttpCanary</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      tcpdump 与 Wireshark</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    配置</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      电脑代理与端口</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      手机 WLAN 代理</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      系统证书安装</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      VPN 二级代理</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    案例</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      Fiddler 改包重放</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      HttpCanary 手机直抓</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      tcpdump 抓非 HTTP</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      Map Local 改响应</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    实战</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      豆瓣 frodo 接口</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      新快报文章接口</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    排查</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      无流量</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      有流量无明文</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      证书错误</span></span></code></pre>
+<h2 id="抓包的原理">抓包的原理</h2>
+<p>代理工具在手机与服务器之间扮演中间人：手机以为自己在和服务器通信，实际连的是代理；代理再用自己的证书与服务端建立连接。因为客户端信任了代理的根证书，TLS 才能解开，明文才看得见。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sequenceDiagram</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant App as 手机 APP</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant Proxy as Charles 或 mitmproxy</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant Server as 业务服务器</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    App->>Proxy: CONNECT 目标域名</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Proxy-->>App: 出示由代理 CA 签发的证书</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Note over App: 证书在信任列表里才继续握手</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    App->>Proxy: 加密请求</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Proxy->>Server: 用真实证书重建连接</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Server-->>Proxy: 加密响应</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Proxy-->>App: 转发响应</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Note over Proxy: 明文在代理内存中可见</span></span></code></pre>
+<p>两个前提缺一不可：<strong>流量必须经过代理</strong>，<strong>手机必须信任代理证书</strong>。后面所有排查都围绕这两点。</p>
+<h2 id="五类工具怎么选">五类工具怎么选</h2>
+<p>抓包工具要看场景选，没有”最好”这一说：</p>
+<table>
+<thead>
+<tr>
+<th>工具</th>
+<th>形态</th>
+<th>适合</th>
+<th>短板</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Charles</td>
+<td>电脑图形代理</td>
+<td>日常看请求、改包、限速、Map Local</td>
+<td>需同网段电脑，部分 APP 检测代理</td>
+</tr>
+<tr>
+<td>Fiddler</td>
+<td>电脑图形代理</td>
+<td>会话筛选强、Composer 重放顺手</td>
+<td>Windows 为主，证书安装步骤略绕</td>
+</tr>
+<tr>
+<td>mitmproxy</td>
+<td>命令行 + Python 脚本</td>
+<td>批量落盘、自动改包、接自动化</td>
+<td>无可视化，要记命令</td>
+</tr>
+<tr>
+<td>HttpCanary</td>
+<td>手机端 APP</td>
+<td>免电脑、现场快速看单个 APP</td>
+<td>高版本系统证书难装，抓不到 Native 与 QUIC</td>
+</tr>
+<tr>
+<td>tcpdump + Wireshark</td>
+<td>网卡层原始包</td>
+<td>非 HTTP、QUIC、确认”到底发没发”</td>
+<td>只看得到密文，需自行解析</td>
+</tr>
+</tbody>
+</table>
+<p>选型的经验是：<strong>日常分析用 Charles 或 Fiddler，要自动化用 mitmproxy，临时看手机用 HttpCanary，怀疑不是 HTTP 才上 tcpdump。</strong></p>
+<h2 id="charles-配置">Charles 配置</h2>
+<ol>
+<li>安装并启动 Charles，确认默认端口 <code>8888</code>（Proxy → Proxy Settings）。</li>
+<li>允许本机被代理：<code>Proxy → Access Control Settings</code> 里放行局域网网段。</li>
+<li>手机与电脑连同一个 Wi-Fi，在手机 WLAN 设置里长按当前网络 → 修改网络 → 高级选项 → 代理选”手动”，填电脑的局域网 IP 和端口 8888。</li>
+</ol>
+<p><img src="/blog/android-rev-03-capture/1.png" alt="图片"></p>
+<p>手机端的填写界面大致如下，主机名填电脑 IP，端口填代理端口：</p>
+<p><img src="/blog/android-rev-03-capture/2.png" alt="图片"></p>
+<ol start="4">
+<li>手机浏览器访问 <code>chls.pro/ssl</code> 下载证书并安装。Android 上会要求设置锁屏密码，按提示走完。</li>
+<li>Charles 弹出设备连接请求时点 Allow，<code>Structure</code> 视图里就能按域名看到请求树。</li>
+</ol>
+<p>第一次抓 HTTPS 如果全是 <code>unknown</code> 或 <code>SSL Handshake Failed</code>，九成是证书没装好或 APP 做了证书校验。</p>
+<h2 id="android-70-之后证书为什么不生效">Android 7.0 之后证书为什么不生效</h2>
+<p>从 Android 7.0（API 24）开始，应用默认只信任系统证书，<strong>用户手动安装的证书对 <code>targetSdkVersion >= 24</code> 的应用无效</strong>。所以经常出现”浏览器能抓、APP 抓不到”的现象。</p>
+<p>三种解法，按侵入程度递增：</p>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>做法</th>
+<th>适用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>降 targetSdk</td>
+<td>重打包把 targetSdk 改到 23</td>
+<td>仅老 APP，且要重签名</td>
+</tr>
+<tr>
+<td>装成系统证书</td>
+<td>把证书放进 <code>/system/etc/security/cacerts/</code></td>
+<td>已 root，最通用</td>
+</tr>
+<tr>
+<td>绕过 Pinning</td>
+<td>Frida Hook 掉校验逻辑</td>
+<td>有证书固定时（第 14 章）</td>
+</tr>
+</tbody>
+</table>
+<p>系统证书的关键是<strong>文件名必须是证书的 hash 值</strong>，且扩展名为 <code>.0</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 1. 由 crt 生成 pem，并计算 subject_hash_old</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">openssl</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> x509</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -inform</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> DER</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -in</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> charles.crt</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -out</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> charles.pem</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">openssl</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> x509</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -inform</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> PEM</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -in</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> charles.pem</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -subject_hash_old</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -noout</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 输出形如 3a1f2b7c</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 2. 重命名并推入系统证书目录</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">mv</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> charles.pem</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 3a1f2b7c.0</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">adb</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> root</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">adb</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> remount</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">adb</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> push</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 3a1f2b7c.0</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /system/etc/security/cacerts/</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">adb</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> shell</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> chmod</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 644</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /system/etc/security/cacerts/3a1f2b7c.0</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">adb</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> reboot</span></span></code></pre>
+<p>Android 10 以后系统分区只读，<code>adb remount</code> 常常失败，需要用 Magisk 模块（如 MagiskTrustUserCerts）把用户证书在开机时挂载进系统信任区，或者直接在模拟器上用可写系统镜像。</p>
+<h2 id="mitmproxy命令行与脚本化">mitmproxy：命令行与脚本化</h2>
+<p>图形工具看请求舒服，但批量处理、改包、写自动化脚本时 mitmproxy 更顺手：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 安装并启动（默认 8080）</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pip</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> install</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> mitmproxy</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">mitmproxy</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -p</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 8080</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 只记录不交互</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">mitmdump</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -p</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 8080</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -w</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> flows.mitm</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 手机访问 mitm.it 安装证书</span></span></code></pre>
+<p>启动后是一个全屏终端界面，左侧是流量列表，回车进详情，<code>f</code> 过滤，<code>i</code> 设置拦截：</p>
+<p><img src="/blog/android-rev-03-capture/3.png" alt="图片"></p>
+<p>mitmproxy 的真正优势是可以写脚本改包，例如把响应里的字段改掉再回给 APP，验证某个字段是否参与签名：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># save_req.py  用法: mitmdump -s save_req.py</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mitmproxy </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> http</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> json</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> response</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(flow: http.HTTPFlow) -> </span><span style="color:#005CC5;--shiki-dark:#79B8FF">None</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "/api/v2/movie/year_ranks"</span><span style="color:#D73A49;--shiki-dark:#F97583"> in</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> flow.request.pretty_url:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        with</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> open</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"douban_ranks.json"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"a"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">encoding</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"utf-8"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> f:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            f.write(flow.response.text </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "</span><span style="color:#005CC5;--shiki-dark:#79B8FF">\n</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span></code></pre>
+<h2 id="工具案例-afiddler-抓登录请求并用-composer-重放">工具案例 A：Fiddler 抓登录请求并用 Composer 重放</h2>
+<p>Fiddler 的界面比 Charles 更”信息密集”，熟练后效率很高。它的四个区域分工明确：</p>
+<p><img src="/blog/android-rev-03-capture/4.png" alt="图片"></p>
+<ul>
+<li><strong>会话列表</strong>：每行一个请求，带状态码、协议、主机、URL、大小；</li>
+<li><strong>Request 面板</strong>：<code>Inspectors → WebForms</code> 能把表单参数拆成键值对，比看 Raw 快；</li>
+<li><strong>Response 面板</strong>：<code>JSON</code> / <code>TextView</code> 切换看响应；</li>
+<li><strong>QuickExec 命令行</strong>：底部黑框，直接敲过滤命令。</li>
+</ul>
+<p>手机接入步骤与 Charles 类似，只有两处不同：</p>
+<ol>
+<li><code>Tools → Options → Connections</code> 里必须勾选 <strong>Allow remote computers to connect</strong>，端口默认也是 <code>8888</code>；</li>
+<li>证书地址是 <code>http://&#x3C;电脑IP>:8888</code>，浏览器打开后点下载并安装。</li>
+</ol>
+<p><strong>案例：验证”签名是否绑定参数”。</strong> 抓到登录请求后，把会话拖进右侧 <code>Composer</code> 标签，改掉 <code>password</code> 或 <code>ts</code> 再 <code>Execute</code>：</p>
+<ul>
+<li>返回”签名错误”→ 说明 <code>sign</code> 覆盖了该参数；</li>
+<li>返回”密码错误”→ 说明签名通过，服务端已经校验到业务层。</li>
+</ul>
+<p>这一步能省掉大量逆向工作：<strong>用改包二分出哪些字段参与签名</strong>，再去代码里找对应的拼接逻辑。</p>
+<p>QuickExec 里常用的几条命令：</p>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>?login</code></td>
+<td>只显示 URL 含 login 的会话</td>
+</tr>
+<tr>
+<td><code>>400</code></td>
+<td>只看状态码大于 400 的</td>
+</tr>
+<tr>
+<td><code>=GET</code></td>
+<td>只看 GET 请求</td>
+</tr>
+<tr>
+<td><code>cls</code></td>
+<td>清空会话列表</td>
+</tr>
+</tbody>
+</table>
+<h2 id="工具案例-bhttpcanary-在手机端直抓">工具案例 B：HttpCanary 在手机端直抓</h2>
+<p>现场排查时不方便带电脑，手机端工具就派上用场：</p>
+<p><img src="/blog/android-rev-03-capture/5.png" alt="图片"></p>
+<p>上图是 HttpCanary 的会话列表，每条记录直接带应用图标、方法、URL、状态码与大小，点击进入后分 <code>Overview / Request / Response</code> 三个标签，参数、Header、响应体能直接看。</p>
+<p><strong>典型用法</strong>：选择目标应用（只抓这一个 APP，避免刷屏）→ 点右下角纸飞机开始 → 在 APP 里复现操作 → 回到列表点开目标请求 → 长按可”编辑重发”。</p>
+<p>三个必须知道的限制：</p>
+<ul>
+<li><strong>证书问题</strong>：Android 7 以上需要在应用内安装证书到系统信任区，部分机型要 root 或用 Magisk 模块；抓不到明文先怀疑这里，而不是工具不行。</li>
+<li><strong>抓不到 Native 流量</strong>：它工作在 Java/系统网络栈层面，APP 自己用 so 发 TCP、或者走 QUIC，它看不到。</li>
+<li><strong>用完要关</strong>：抓包开关常开会持续占 VPN 通道，影响其他应用联网，也会让电量掉得很快。</li>
+</ul>
+<h2 id="工具案例-ctcpdump-加-wireshark-看非-http-流量">工具案例 C：tcpdump 加 Wireshark 看非 HTTP 流量</h2>
+<p>代理只能看 HTTP(S)。当怀疑 APP 走私有 TCP、QUIC，或者想知道”请求到底发出去没有”，就要在设备网卡层抓原始包。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 1. 设备上抓包（需要 root）</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">adb</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> shell</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> su</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "tcpdump -i any -s 0 -w /sdcard/cap.pcap"</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 2. 只抓目标域名，减少体积</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">adb</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> shell</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> su</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "tcpdump -i any -s 0 -w /sdcard/api.pcap host api.example.com"</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 3. 抓 30 秒自动停</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">adb</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> shell</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> su</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "timeout 30 tcpdump -i any -s 0 -w /sdcard/cap30.pcap"</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 4. 拉回电脑</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">adb</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> pull</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /sdcard/api.pcap</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> ./</span></span></code></pre>
+<p>拿到 pcap 后用 Wireshark 打开，先按显示过滤器缩小范围：</p>
+<p><img src="/blog/android-rev-03-capture/6.png" alt="图片"></p>
+<p>几个最常用的过滤器：</p>
+<table>
+<thead>
+<tr>
+<th>过滤器</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tls.handshake.type == 1</code></td>
+<td>只看 ClientHello，能看到 SNI（目标域名）</td>
+</tr>
+<tr>
+<td><code>http.request</code></td>
+<td>只看明文 HTTP 请求</td>
+</tr>
+<tr>
+<td><code>tcp.port == 443 &#x26;&#x26; ip.addr == 1.2.3.4</code></td>
+<td>锁定某个服务</td>
+</tr>
+<tr>
+<td><code>frame.time_delta_displayed > 0.5</code></td>
+<td>找超过 0.5 秒的间隔，定位慢在哪一步</td>
+</tr>
+</tbody>
+</table>
+<p><strong>这个案例真正的价值是”证伪”</strong>：代理里一条记录都没有时，抓一份 pcap 就能分清三种情况——连 ClientHello 都没有（流量没走这台设备 / 被 VPN 接管）、有 ClientHello 但代理没记录（走了 QUIC 或自有网络栈）、有完整 TLS 会话但内容看不懂（TLS 1.3 且未解密）。</p>
+<h2 id="工具案例-dcharles-map-local-改响应验证字段">工具案例 D：Charles Map Local 改响应验证字段</h2>
+<p>有时候要确认的不是请求怎么发，而是某个字段改了对 APP 有什么影响。Map Local 可以把响应替换成本地文件，改一个值看 APP 的反应：</p>
+<p><img src="/blog/android-rev-03-capture/7.png" alt="图片"></p>
+<p>操作路径：</p>
+<ol>
+<li>在会话上右键 <code>Save Response</code>，把真实 JSON 存到本地；</li>
+<li>改文件里的某个字段（比如把 <code>vip: false</code> 改成 <code>true</code>）；</li>
+<li><code>Tools → Map Local</code> 勾选 <code>Enable Map Local</code>，<code>Add</code> 一条规则：<code>Path</code> 填具体路径或用 <code>*</code> 通配，<code>Local path</code> 选刚才的文件；</li>
+<li>回到 APP 重新触发请求，看表现。</li>
+</ol>
+<p>两个坑：</p>
+<ul>
+<li><strong>响应头不一样</strong>。Map Local 返回的 Header 与真实响应有差异，如果客户端校验 <code>Content-Type</code>、<code>Content-Length</code> 或自定义头，映射会”看起来没生效”。这时要配合 <code>Rewrite</code> 把响应头改成一致。</li>
+<li><strong>用完记得取消勾选</strong>。规则留着不关，之后所有请求都会命中本地文件，很容易误判成”接口改版了”。</li>
+</ul>
+<p>如果改完字段 APP 直接提示”数据异常”，通常说明响应带了签名或整体加密（第 10 章），这条路走不通，得回去还原算法。</p>
+<h2 id="海外-appvpn-加二级代理">海外 APP：VPN 加二级代理</h2>
+<p>国内网络环境抓海外 APP 时，常见做法是”VPN 出网 + 本地代理抓包”两层叠加：手机先连 VPN 保证能访问外网，再把 HTTP 代理指向电脑。部分 VPN 客户端会接管全部流量、忽略 WLAN 代理，这时要在 VPN 客户端里配置”二级代理/上游代理”，或者在电脑侧做透明代理。</p>
+<p>如果连 VPN 后完全抓不到流量，优先怀疑 VPN 抢占了路由，而不是证书问题。</p>
+<h2 id="实战一豆瓣-frodo-接口">实战一：豆瓣 frodo 接口</h2>
+<p>打开豆瓣 APP 的电影榜单，抓到的请求长这样：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plaintext"><code><span class="line"><span>GET https://frodo.douban.com/api/v2/movie/year_ranks</span></span>
+<span class="line"><span>    ?year=2025</span></span>
+<span class="line"><span>    &#x26;udid=6d262369ccd709fdf06719ed5643fa49e8e38a9c</span></span>
+<span class="line"><span>    &#x26;apikey=0dad551ec0f84ed02907ff5c42e8ec70</span></span>
+<span class="line"><span>    &#x26;_sig=l42ChN1AY4qdOr68kbSw+d4vfR1=</span></span>
+<span class="line"><span>    &#x26;_ts=1770903440</span></span></code></pre>
+<p>三个细节：</p>
+<ul>
+<li><code>_sig</code> 是 Base64 形态（含 <code>+</code> 和 <code>=</code>），长度 28，说明不是 MD5，更像 HMAC 或截断的摘要。</li>
+<li><code>_ts</code> 是 10 位时间戳，通常参与签名。</li>
+<li><code>apikey</code> 是固定值，往往作为签名密钥的一部分。</li>
+</ul>
+<p>先用 Python 把请求原样复现，确认除 <code>_sig</code> 外的参数都够用：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> requests</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">headers </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "Host"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"frodo.douban.com"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "User-Agent"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Rexxar-Core/0.1.3 api-client/1 com.douban.frodo/7.113.1(339) "</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                  "Android/29 product/flame vendor/Google model/Pixel 4 brand/google "</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                  "rom/android network/wifi platform/mobile"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">params </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "year"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"2025"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "udid"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"6d262369ccd709fdf06719ed5643fa49e8e38a9c"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "apikey"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"0dad551ec0f84ed02907ff5c42e8ec70"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "_sig"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"l42ChN1AY4qdOr68kbSw+d4vfR1="</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "_ts"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"1770903440"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">resp </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> requests.get(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"https://frodo.douban.com/api/v2/movie/year_ranks"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#E36209;--shiki-dark:#FFAB70">                    headers</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">headers, </span><span style="color:#E36209;--shiki-dark:#FFAB70">params</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">params, </span><span style="color:#E36209;--shiki-dark:#FFAB70">timeout</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(resp.status_code, resp.text[:</span><span style="color:#005CC5;--shiki-dark:#79B8FF">200</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])</span></span></code></pre>
+<p><code>_sig</code> 的生成逻辑在第 10、17 章用 jadx 与 Frida 定位，先记住它的形态。</p>
+<h2 id="实战二新快报文章接口">实战二：新快报文章接口</h2>
+<p>这个接口更简单，参数全明文，只有 <code>siteId</code> 和一个伪装成 okhttp 的 UA：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> requests</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">headers </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "siteId"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"35"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "Host"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"app.xkb.com.cn"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "User-Agent"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"okhttp/4.9.1"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">params </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "chnlId"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"351"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"page"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"0"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"size"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"3"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "visibility"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"2"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"keyword"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">""</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">resp </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> requests.get(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"https://app.xkb.com.cn/xkbapp/fundapi/article/api/articles"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#E36209;--shiki-dark:#FFAB70">                    headers</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">headers, </span><span style="color:#E36209;--shiki-dark:#FFAB70">params</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">params, </span><span style="color:#E36209;--shiki-dark:#FFAB70">timeout</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(resp.text[:</span><span style="color:#005CC5;--shiki-dark:#79B8FF">300</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])</span></span></code></pre>
+<p>这类接口说明一件事：<strong>不是所有 APP 都有加密</strong>。很多客户端只是靠 UA 和固定 header 做简单校验，先试最朴素的复现，能省掉大量逆向工作。</p>
+<h2 id="抓不到包怎么排查">抓不到包怎么排查</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[手机操作后 Charles 没有任何请求] --> B{手机代理设置生效了吗}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -- 不确定 --> B1[手机浏览器访问 http 网页&#x3C;br/>看 Charles 是否有记录]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B1 -- 没有 --> B2[检查 IP 端口 是否同网段&#x3C;br/>防火墙 是否放行]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B1 -- 有 --> C{只有 HTTP 有 无 HTTPS}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C -- 是 --> C1[装证书&#x3C;br/>或改系统证书]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C -- 不是 --> D{HTTPS 报 handshake failed}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D -- 是 --> D1[证书未信任&#x3C;br/>或存在 Pinning]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D -- 不是 --> E{请求直接超时或连接被重置}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E -- 是 --> E1[APP 检测代理&#x3C;br/>或走 QUIC/私有协议]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E -- 不是 --> F[考虑 VPN 抢占路由&#x3C;br/>或目标走非 HTTP 协议]</span></span></code></pre>
+<p>补充几个经验：</p>
+<ul>
+<li><strong>APP 完全不走系统代理</strong>（自己实现网络栈、或用 Cronet/QUIC）时，WLAN 代理无效，需要透明代理或 VPN 抓包方案。</li>
+<li><strong>只抓到 <code>CONNECT</code> 没有后续</strong>：TLS 握手就失败了，先解决证书，再谈 Pinning。</li>
+<li><strong>请求成功了但字段看不懂</strong>：可能整体加密（如整段 body 是 Base64），这时要进第 10 章的静态分析。</li>
+</ul>
+<h2 id="本章小结">本章小结</h2>
+<ul>
+<li>抓包 = 流量过代理 + 手机信任证书，两者缺一不可。</li>
+<li>Android 7.0 起用户证书对多数 APP 失效，系统证书或 Hook 绕过是正解。</li>
+<li>图形工具看请求（Charles / Fiddler）、脚本化改包（mitmproxy）、手机直抓（HttpCanary）、原始包分析（tcpdump + Wireshark），按场景选，不要指望一个工具全包。</li>
+<li>Fiddler 的 Composer 改包能二分出”哪些字段参与签名”，比读代码快。</li>
+<li>HttpCanary 免电脑但受证书与协议限制；tcpdump 用来证伪”请求到底有没有发出去”。</li>
+<li>Map Local 改响应要注意响应头差异，用完取消勾选。</li>
+<li>海外 APP 要处理 VPN 与代理的叠加关系。</li>
+<li>抓不到包先判断卡在”没流量”还是”没明文”，不要一上来就怀疑 Pinning。</li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>安卓抓包实战：Charles、Fiddler、HttpCanary 与 tcpdump 的选型与案例</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/android-rev-03-capture/">https://zhanzhenguan.github.io/blog/android-rev-03-capture/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/android-rev-01-overview/">安卓逆向认知：APP 数据链路、技术栈全景与合规边界</a> <p>安卓逆向要解决四个问题：接口在哪、参数怎么加密、证书怎么校验、设备怎么识别。附技术栈地图、工具清单和授权测试的边界。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/android-rev-02-env/">安卓逆向环境准备：JDK、adb、模拟器与真机 root</a> <p>JDK 与 SDK 怎么选、adb 常用命令、模拟器与真机的取舍、Magisk 刷 root、frida-server 架构匹配，以及 APK 获取渠道和五个高频坑。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/android-rev-10-static-analysis/">静态分析定位加密：字符串搜索、交叉引用与算法特征识别</a> <p>不运行 APP 也能定位加密：从参数名出发用 jadx 全局搜索，按代码特征认出 MD5、HMAC、AES，判断逻辑在 Java 还是 so，区分混淆与加固。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/android-rev-06-java-data-structure/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">Java 数据结构：数组、List、Map 与加密代码里的字节操作</div> </a> <a class="next" href="/blog/android-rev-05-java-oop/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">Java 面向对象与集合：类、接口、内部类与常用容器</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"安卓抓包实战：Charles、Fiddler、HttpCanary 与 tcpdump 的选型与案例","description":"HTTPS 抓包的中间人原理，Charles、Fiddler、mitmproxy、HttpCanary、tcpdump 各自适合什么场景，Android 7.0 之后证书为什么会失效，以及四个工具实战案例。","datePublished":"2026-12-09T00:00:00.000Z","dateModified":"2026-12-09T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/android-rev-03-capture/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

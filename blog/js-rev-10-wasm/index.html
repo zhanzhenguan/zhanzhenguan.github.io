@@ -1,0 +1,709 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="简介 WebAssembly 及其在逆向中的意义；讲解创建 Wasm 模块、加载 Wasm 模块、调用导出函数的几种方式及其参数与返回值；配两个逆向案例演示分析过程。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="WASM 专题：模块加载、导出函数调用与逆向案例"><meta property="og:description" content="简介 WebAssembly 及其在逆向中的意义；讲解创建 Wasm 模块、加载 Wasm 模块、调用导出函数的几种方式及其参数与返回值；配两个逆向案例演示分析过程。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/js-rev-10-wasm/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>WASM 专题：模块加载、导出函数调用与逆向案例</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/js/">JS 逆向</a>  <span class="sep">/</span> <span class="current">WASM 专题：模块加载、导出函数调用与逆向案例</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>WASM 专题：模块加载、导出函数调用与逆向案例</h1> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026年12月9日</time>  <span>· 约 4 分钟</span> <span>· 1302 字</span> <span class="meta-tags"> <a class="tag" href="/tags/js/">#JS 逆向</a><a class="tag" href="/tags/201cfada/">#逆向工程</a><a class="tag" href="/tags/javascript/">#JavaScript</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：JS 逆向学习笔记 </div> <ol> <li><a href="/blog/js-rev-01-basics/">JS 逆向基础：环境准备、核心语法与浏览器对象</a></li><li><a href="/blog/js-rev-02-debugging/">JS 调试技巧：开发者工具、断点、方法栈与过 debugger</a></li><li><a href="/blog/js-rev-03-hook/">HOOK 技术：定位加密、Cookie 与 XHR 拦截</a></li><li><a href="/blog/js-rev-04-exec-runtime/">JS 调用与扣代码：PyExecJS、Express 接口与调试方法</a></li><li><a href="/blog/js-rev-05-digest/">摘要算法：MD5、SHA、HMAC 及实战</a></li><li><a href="/blog/js-rev-06-symmetric/">对称加密：分组模式、DES、AES 与魔改算法</a></li><li><a href="/blog/js-rev-07-asymmetric/">非对称加密：特征识别与三个实战案例</a></li><li><a href="/blog/js-rev-08-webpack/">Webpack 打包：模块组织形式与扣模块方法</a></li><li><a href="/blog/js-rev-09-sm/">国密算法：SM2、SM3、SM4 及请求头与载荷实战</a></li><li class="current">WASM 专题：模块加载、导出函数调用与逆向案例（本文）</li><li><a href="/blog/js-rev-11-miniprogram/">微信小程序逆向：包结构、Webpack 导包文件与调试工具</a></li><li><a href="/blog/js-rev-12-obfuscation/">JavaScript 混淆技术：OB 混淆原理与项目实战</a></li><li><a href="/blog/js-rev-13-ast/">AST 技术：Babel 解析、遍历、节点还原与实战</a></li><li><a href="/blog/js-rev-14-rpc/">RPC 技术：WebSocket 通信、RPC 调用与实战</a></li><li><a href="/blog/js-rev-15-websocket/">WebSocket 专题：通信简介、逆向案例与 Protobuf</a></li><li><a href="/blog/js-rev-16-env/">补环境系列：环境检测、吐环境脚本、jsdom 与 JSVMP</a></li><li><a href="/blog/js-rev-17-env-framework/">补环境框架：原型链、环境检测与 vm2 沙箱</a></li><li><a href="/blog/js-rev-18-cookie/">Cookie 反爬：常见形式与实战案例</a></li><li><a href="/blog/js-rev-19-ruishu/">瑞数安全产品：简介与瑞数 5、瑞数 6 逆向分析</a></li><li><a href="/blog/js-rev-20-akamai/">Akamai 系列产品：逆向分析、风控分级与 TLS 指纹</a></li><li><a href="/blog/js-rev-21-captcha/">验证码专题：图片识别与滑块验证码协议</a></li> </ol> </div> <p>WebAssembly 把编译后的二进制逻辑放到浏览器中执行，常被用来隐藏核心加密代码。本章先讲模块的加载与调用，再进入案例。</p>
+<h2 id="本章知识地图">本章知识地图</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mindmap</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  root((WASM 专题))</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    简介</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    wasm调用方法</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      创建Wasm模块</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      加载Wasm模块</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      调用Wasm导出函数</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      语法与使用</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      支持的功能</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      错误处理</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      更现代的 API</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      bytes 和 importObject</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      bytes</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      importObject</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    案例一</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    案例二</span></span></code></pre>
+<h2 id="简介">简介</h2>
+<p>WebAssembly（简称Wasm）是一种现代的低级编程语言，设计用于在网页上运行高性能的代码。它可以被看作是一个编译目标，开发者可以将C、C++、Rust等语言编写的代码编译成WebAssembly格式，然后在浏览器中运行。
+WebAssembly的主要特点包括：</p>
+<ol>
+<li><strong>高性能</strong>：接近原生性能，能够比JavaScript更快地执行计算密集型任务。</li>
+<li><strong>安全性</strong>：在沙箱环境中运行，保证了代码的安全性。</li>
+<li><strong>跨平台</strong>：可以在各种浏览器和操作系统上运行，支持多种硬件架构。</li>
+<li><strong>与JavaScript互操作</strong>：可以与JavaScript无缝协作，调用JavaScript函数，或者从JavaScript调用Wasm模块。
+它广泛应用于游戏、图像处理、科学计算等领域，尤其是需要高性能的Web应用。</li>
+<li>浏览器执行wasm原理</li>
+<li><strong>浏览器支持</strong>：现代浏览器（如Chrome、Firefox、Safari等）都原生支持Wasm，能够解析和执行Wasm二进制格式。</li>
+<li><strong>安全沙箱</strong>：Wasm在一个安全的沙箱环境中运行，确保了代码的安全性，避免了对主机系统的直接访问。</li>
+<li><strong>高效编译</strong>：Wasm代码在加载时可以快速编译为机器代码，确保高性能执行。</li>
+<li><strong>与JavaScript互操作</strong>：Wasm能够与JavaScript进行交互，可以通过JavaScript调用Wasm模块中的函数，增强了Web应用的功能。
+<strong>wasm语法:</strong><a href="https://www.zhihu.com/column/c_1603119162976595968">https://www.zhihu.com/column/c_1603119162976595968</a></li>
+</ol>
+<h2 id="wasm调用方法">wasm调用方法</h2>
+<ol>
+<li>网页加载过程</li>
+</ol>
+<h3 id="1创建wasm模块">1.创建Wasm模块</h3>
+<ul>
+<li>用C/C++、Rust等语言编写代码，并编译成Wasm文件。</li>
+</ul>
+<h3 id="2加载wasm模块">2.加载Wasm模块</h3>
+<ul>
+<li>使用JavaScript的<code>fetch</code> API获取Wasm文件，并用<code>WebAssembly.instantiate</code>或<code>WebAssembly.instantiateStreaming</code>进行加载。</li>
+</ul>
+<h3 id="3调用wasm导出函数">3.调用Wasm导出函数</h3>
+<ul>
+<li>通过实例化的Wasm模块，可以调用导出的函数并与JavaScript进行交互。
+2.fetch模块</li>
+<li><code>fetch</code> 模块用于在浏览器中进行网络请求，主要作用是获取资源，如文本、JSON、图片或Wasm模块。它返回一个 <code>Promise</code>，方便处理异步操作。</li>
+<li>简介版的ajax</li>
+</ul>
+<h3 id="1语法与使用">1.语法与使用</h3>
+<p><strong>fetch</strong>：</p>
+<ul>
+<li>基于 <code>Promise</code>，语法更简洁，使用链式调用处理响应。</li>
+<li>示例：</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>fetch('https://api.example.com/data')</span></span>
+<span class="line"><span>    .then(response => response.json())</span></span>
+<span class="line"><span>    .then(data => console.log(data))</span></span>
+<span class="line"><span>    .catch(error => console.error('Error:', error));</span></span></code></pre>
+<p><strong>AJAX (XMLHttpRequest)</strong>：</p>
+<ul>
+<li>使用回调函数，代码通常更复杂，特别是处理异步操作时。</li>
+<li>示例：</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>var xhr = new XMLHttpRequest();</span></span>
+<span class="line"><span>  xhr.open('GET', 'https://api.example.com/data', true);</span></span>
+<span class="line"><span>  xhr.onload = function () {</span></span>
+<span class="line"><span>    if (xhr.status >= 200 &#x26;&#x26; xhr.status &#x3C; 300) {</span></span>
+<span class="line"><span>      console.log(JSON.parse(xhr.responseText));</span></span>
+<span class="line"><span>    } else {</span></span>
+<span class="line"><span>      console.error('Error:', xhr.statusText);</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>  };</span></span>
+<span class="line"><span>  xhr.onerror = function () {</span></span>
+<span class="line"><span>    console.error('Network Error');</span></span>
+<span class="line"><span>  };</span></span>
+<span class="line"><span>  xhr.send();</span></span></code></pre>
+<h3 id="2-支持的功能">2. 支持的功能</h3>
+<ul>
+<li><strong>fetch</strong>：</li>
+<li>默认不发送 cookies，需要额外配置。</li>
+<li>支持更丰富的请求和响应处理（如流、读取响应体的多种格式）。</li>
+<li><strong>AJAX</strong>：</li>
+<li>自动处理 cookies，适合需要认证的请求。</li>
+<li>支持较老的浏览器。</li>
+</ul>
+<h3 id="3-错误处理">3. 错误处理</h3>
+<ul>
+<li><strong>fetch</strong>：</li>
+<li>只会在网络错误时拒绝 <code>Promise</code>，HTTP错误状态（如404、500）不会导致拒绝。</li>
+<li>需要手动检查响应的 <code>ok</code> 属性。</li>
+<li><strong>AJAX</strong>：</li>
+<li>通过状态码判断成功与否，可以在 <code>onload</code> 回调中处理。</li>
+</ul>
+<h3 id="4-更现代的-api">4. 更现代的 API</h3>
+<ul>
+<li><strong>fetch</strong> 是现代浏览器中推荐使用的方式，具有更好的灵活性和功能性。</li>
+</ul>
+<ol start="3">
+<li>WebAssembly模块
+<code>WebAssembly.instantiate</code> 是一个用于加载和实例化 WebAssembly 模块的函数。它可以接受一个字节数组（Wasm 二进制数据）和可选的导入对象。
+WebAssembly.instantiate(bytes, importObject)</li>
+</ol>
+<h3 id="1-bytes-和-importobject">1. <code>bytes</code> 和 <code>importObject</code></h3>
+<h3 id="1-bytes">1. <code>bytes</code></h3>
+<ul>
+<li><strong>类型</strong>：<code>ArrayBuffer</code> 或 <code>TypedArray</code>，通常由 <code>fetch</code> 请求得到的二进制数据。</li>
+<li><strong>作用</strong>：包含了编译好的 WebAssembly 模块的二进制表示。Wasm 模块必须先编译成这种格式，才能被实例化。</li>
+</ul>
+<h3 id="2-importobject">2. <code>importObject</code></h3>
+<ul>
+<li><strong>类型</strong>：对象，用于提供模块所需的外部依赖。</li>
+<li><strong>作用</strong>：包含了 WabAssembly 模块需要调用的外部函数或全局变量。这个对象的结构通常与模块中定义的导入相对应。例如，如果模块需要一个外部函数，你需要在这个对象中定义它(类似于创建类的初始化参数)。</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const importObject = {</span></span>
+<span class="line"><span>      env: {</span></span>
+<span class="line"><span>          importedFunc: function() {</span></span>
+<span class="line"><span>              console.log('Hello from JavaScript!');</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  };</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  // 假设 bytes 是从网络请求中获取的 ArrayBuffer</span></span>
+<span class="line"><span>  WebAssembly.instantiate(bytes, importObject)</span></span>
+<span class="line"><span>      .then(results => {</span></span>
+<span class="line"><span>          const instance = results.instance;</span></span>
+<span class="line"><span>          instance.exports.yourFunction();</span></span>
+<span class="line"><span>      });</span></span></code></pre>
+<h3 id="2-webassembly返回值">2. WebAssembly返回值</h3>
+<p><code>WebAssembly.instantiate</code> 的返回值是一个 <code>Promise</code>，该 <code>Promise</code> 解析为一个对象，包含以下属性：</p>
+<h3 id="1-instance">1. <code>instance</code></h3>
+<ul>
+<li><strong>类型</strong>：<code>WebAssembly.Instance</code> 对象。</li>
+<li><strong>作用</strong>：表示实例化后的 WebAssembly 模块，包含模块的导出（即可以被调用的函数和变量）。</li>
+</ul>
+<h3 id="2-module">2. <code>module</code></h3>
+<ul>
+<li><strong>类型</strong>：<code>WebAssembly.Module</code> 对象。</li>
+<li><strong>作用</strong>：表示编译后的 WebAssembly 模块，可以用于进一步的实例化。</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>fetch('module.wasm')</span></span>
+<span class="line"><span>      .then(response => response.arrayBuffer())</span></span>
+<span class="line"><span>      .then(bytes => WebAssembly.instantiate(bytes))</span></span>
+<span class="line"><span>      .then(results => {</span></span>
+<span class="line"><span>          const instance = results.instance;</span></span>
+<span class="line"><span>          console.log('Exports:', instance.exports); // 访问导出函数</span></span>
+<span class="line"><span>      })</span></span>
+<span class="line"><span>      .catch(err => {</span></span>
+<span class="line"><span>          console.error('Error:', err);</span></span>
+<span class="line"><span>      });</span></span></code></pre>
+<ol start="4">
+<li>node调用</li>
+</ol>
+<ul>
+<li>node有提供WebAssembly库可以直接使用</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const fs = require('fs');</span></span>
+<span class="line"><span>  const wasmCode = fs.readFileSync('Wasm.wasm');</span></span>
+<span class="line"><span>  console.log(wasmCode)</span></span>
+<span class="line"><span>  WebAssembly.instantiate(wasmCode, {</span></span>
+<span class="line"><span>      "env": {},</span></span>
+<span class="line"><span>      "wasi_snapshot_preview1": {}</span></span>
+<span class="line"><span>  }).then(result => {</span></span>
+<span class="line"><span>      const instance = result.instance;</span></span>
+<span class="line"><span>      const exportedFunc = instance.exports</span></span>
+<span class="line"><span>      console.log(exportedFunc); // 调用 wasm 模块中的函数</span></span>
+<span class="line"><span>      console.log(exportedFunc.encrypt(50, 1727186733)); // 调用 wasm 模块中的函数</span></span>
+<span class="line"><span>  })</span></span></code></pre>
+<p>5.py调用</p>
+<ul>
+<li>py需要使用pywasm库进行调用</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>import pywasm</span></span>
+<span class="line"><span>  import time</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  t = int(time.time())</span></span>
+<span class="line"><span>  vm = pywasm.load("./Wasm.wasm", {</span></span>
+<span class="line"><span>      "env": {},</span></span>
+<span class="line"><span>      "wasi_snapshot_preview1": {}</span></span>
+<span class="line"><span>  })</span></span>
+<span class="line"><span>  print(vm)</span></span>
+<span class="line"><span>  sign = vm.exec("encrypt", [40, t])</span></span>
+<span class="line"><span>  print(sign)</span></span></code></pre>
+<h2 id="案例一">案例一</h2>
+<ol>
+<li>逆向目标</li>
+</ol>
+<ul>
+<li>网址:<a href="https://spa14.scrape.center/">https://spa14.scrape.center/</a></li>
+<li>接口: <a href="https://spa14.scrape.center/api/movie/?limit=10&#x26;offset=10&#x26;sign=575796940">https://spa14.scrape.center/api/movie/?limit=10&#x26;offset=10&#x26;sign=575796940</a></li>
+<li>需求:解析sign查询字符串参数</li>
+</ul>
+<ol start="2">
+<li>逆向分析</li>
+</ol>
+<ul>
+<li>关键字定位
+<img src="/blog/js-rev-10-wasm/1.png" alt="图片"></li>
+<li>定位<code>this.$wasm</code> 生成位置
+<img src="/blog/js-rev-10-wasm/2.png" alt="图片"></li>
+<li>关键点异步的代码是在第几次生成数据</li>
+<li>可以在<code>var u = t[o](c)</code> 和 <code>c(o, r, i, a, u, "next", t)</code>下断点,看我们需要的数据是第几次生成的</li>
+<li>定位到wasm生成的位置
+<img src="/blog/js-rev-10-wasm/3.png" alt="图片"></li>
+<li>定位到wasm生成的位置复现处理</li>
+</ul>
+<ol start="3">
+<li>逆向代码</li>
+</ol>
+<ul>
+<li>js代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const fs = require('fs');</span></span>
+<span class="line"><span>  const wasmCode = fs.readFileSync('Wasm.wasm');</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  // console.log(wasmCode)</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  function aa(page) {</span></span>
+<span class="line"><span>      WebAssembly.instantiate(wasmCode, {</span></span>
+<span class="line"><span>          "env": {},</span></span>
+<span class="line"><span>          "wasi_snapshot_preview1": {}</span></span>
+<span class="line"><span>      }).then(result => {</span></span>
+<span class="line"><span>          const instance = result.instance;</span></span>
+<span class="line"><span>          const exportedFunc = instance.exports</span></span>
+<span class="line"><span>          // console.log(exportedFunc); // 调用 wasm 模块中的函数</span></span>
+<span class="line"><span>          console.log(exportedFunc.encrypt(page, parseInt(Math.round((new Date).getTime() / 1e3).toString()))); // 调用 wasm 模块中的函数</span></span>
+<span class="line"><span>          // console.log(exportedFunc.encrypt(page, 1727361273)); // 调用 wasm 模块中的函数</span></span>
+<span class="line"><span>      })</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  // aa(70)</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  aa(process.argv[2])</span></span></code></pre>
+<ul>
+<li>py调用代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span># -*- coding: utf-8 -*-</span></span>
+<span class="line"><span>  # import pywasm</span></span>
+<span class="line"><span>  # import time</span></span>
+<span class="line"><span>  #</span></span>
+<span class="line"><span>  #</span></span>
+<span class="line"><span>  # t = int(time.time())</span></span>
+<span class="line"><span>  # vm = pywasm.load("./Wasm.wasm", {</span></span>
+<span class="line"><span>  #     "env": {},</span></span>
+<span class="line"><span>  #     "wasi_snapshot_preview1": {}</span></span>
+<span class="line"><span>  # })</span></span>
+<span class="line"><span>  # print(vm)</span></span>
+<span class="line"><span>  # sign = vm.exec("encrypt", [40, t])</span></span>
+<span class="line"><span>  # print(sign)</span></span>
+<span class="line"><span>  import time</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  import requests</span></span>
+<span class="line"><span>  import subprocess</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  headers = {</span></span>
+<span class="line"><span>      "Accept": "application/json, text/plain, */*",</span></span>
+<span class="line"><span>      "Accept-Language": "zh-CN,zh;q=0.9",</span></span>
+<span class="line"><span>      "Cache-Control": "no-cache",</span></span>
+<span class="line"><span>      "Connection": "keep-alive",</span></span>
+<span class="line"><span>      "Pragma": "no-cache",</span></span>
+<span class="line"><span>      "Referer": "https://spa14.scrape.center/page/7",</span></span>
+<span class="line"><span>      "Sec-Fetch-Dest": "empty",</span></span>
+<span class="line"><span>      "Sec-Fetch-Mode": "cors",</span></span>
+<span class="line"><span>      "Sec-Fetch-Site": "same-origin",</span></span>
+<span class="line"><span>      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",</span></span>
+<span class="line"><span>      "sec-ch-ua": "\"Google Chrome\";v=\"129\", \"Not=A?Brand\";v=\"8\", \"Chromium\";v=\"129\"",</span></span>
+<span class="line"><span>      "sec-ch-ua-mobile": "?0",</span></span>
+<span class="line"><span>      "sec-ch-ua-platform": "\"Windows\""</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  url = "https://spa14.scrape.center/api/movie/"</span></span>
+<span class="line"><span>  for i in range(7, 10):</span></span>
+<span class="line"><span>      sign = subprocess.run(["node", "demo.js", str(i * 10)], capture_output=True, text=True)</span></span>
+<span class="line"><span>      print(sign.stdout.strip())</span></span>
+<span class="line"><span>      params = {</span></span>
+<span class="line"><span>          "limit": "10",</span></span>
+<span class="line"><span>          "offset": str(i * 10),</span></span>
+<span class="line"><span>          "sign": sign.stdout.strip()</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>      response = requests.get(url, headers=headers, params=params)</span></span>
+<span class="line"><span>      # time.sleep(2)</span></span>
+<span class="line"><span>      print(response.text)</span></span>
+<span class="line"><span>      print(response)</span></span></code></pre>
+<h2 id="案例二">案例二</h2>
+<ol>
+<li>逆向目标</li>
+</ol>
+<ul>
+<li>网址: <a href="https://www.gdtv.cn/channels/4#345">https://www.gdtv.cn/channels/4#345</a></li>
+<li>接口: <a href="https://gdtv-api.gdtv.cn/api/channel/v1/news?beginScore=1751296843200&#x26;channelId=108&#x26;pageSize=11">https://gdtv-api.gdtv.cn/api/channel/v1/news?beginScore=1751296843200&#x26;channelId=108&#x26;pageSize=11</a></li>
+<li>需求: 请求头
+2.逆向结果</li>
+<li>JavaScript代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>delete process</span></span>
+<span class="line"><span>delete global</span></span>
+<span class="line"><span>const fs = require('fs');</span></span>
+<span class="line"><span>const wasmCode = fs.readFileSync('下载.wasm');</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>Window = function Window() {</span></span>
+<span class="line"><span>};</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>window = new Window;</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>Location = function Location() {</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span>Location.prototype = {</span></span>
+<span class="line"><span>    "ancestorOrigins": {},</span></span>
+<span class="line"><span>    "href": "https://www.gdtv.cn/channels/4#345",</span></span>
+<span class="line"><span>    "origin": "https://www.gdtv.cn",</span></span>
+<span class="line"><span>    "protocol": "https:",</span></span>
+<span class="line"><span>    "host": "www.gdtv.cn",</span></span>
+<span class="line"><span>    "hostname": "www.gdtv.cn",</span></span>
+<span class="line"><span>    "port": "",</span></span>
+<span class="line"><span>    "pathname": "/channels/4",</span></span>
+<span class="line"><span>    "search": "",</span></span>
+<span class="line"><span>    "hash": "#345"</span></span>
+<span class="line"><span>};</span></span>
+<span class="line"><span>location = new Location()</span></span>
+<span class="line"><span>window.location = location</span></span>
+<span class="line"><span>document = {</span></span>
+<span class="line"><span>    location: window.location</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span>window.document = document</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>self = window</span></span>
+<span class="line"><span>self.self = window</span></span>
+<span class="line"><span>globalThis = window</span></span>
+<span class="line"><span>XMLHttpRequest = function XMLHttpRequest() {</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>var J = null;</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>function k123() {</span></span>
+<span class="line"><span>    return null !== J &#x26;&#x26; 0 !== J.byteLength || (J = new Uint8Array(wasm_end.memory.buffer)),</span></span>
+<span class="line"><span>        J</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>function U123(A) {</span></span>
+<span class="line"><span>    return null == A</span></span>
+<span class="line"><span>};</span></span>
+<span class="line"><span>var c = null;</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>function s123() {</span></span>
+<span class="line"><span>    return null !== c &#x26;&#x26; 0 !== c.byteLength || (c = new Int32Array(wasm_end.memory.buffer)),</span></span>
+<span class="line"><span>        c</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>function Y123(A) {</span></span>
+<span class="line"><span>    o === M.length &#x26;&#x26; M.push(M.length + 1);</span></span>
+<span class="line"><span>    var g = o;</span></span>
+<span class="line"><span>    return o = M[g],</span></span>
+<span class="line"><span>        M[g] = A,</span></span>
+<span class="line"><span>        g</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>function R123(A, g) {</span></span>
+<span class="line"><span>    try {</span></span>
+<span class="line"><span>        return A.apply(this, g)</span></span>
+<span class="line"><span>    } catch (A) {</span></span>
+<span class="line"><span>        console.log(A)</span></span>
+<span class="line"><span>        w.__wbindgen_export_3(Y(A))</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>};</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>var N = new TextDecoder("utf-8", {</span></span>
+<span class="line"><span>    ignoreBOM: !0,</span></span>
+<span class="line"><span>    fatal: !0</span></span>
+<span class="line"><span>})</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>function K123(A, g) {</span></span>
+<span class="line"><span>    return A >>>= 0,</span></span>
+<span class="line"><span>        N.decode(k123().subarray(A, A + g))</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>function E(A, g, I) {</span></span>
+<span class="line"><span>    return E = function () {</span></span>
+<span class="line"><span>        if ("undefined" == typeof Reflect || !Reflect.construct)</span></span>
+<span class="line"><span>            return !1;</span></span>
+<span class="line"><span>        if (Reflect.construct.sham)</span></span>
+<span class="line"><span>            return !1;</span></span>
+<span class="line"><span>        if ("function" == typeof Proxy)</span></span>
+<span class="line"><span>            return !0;</span></span>
+<span class="line"><span>        try {</span></span>
+<span class="line"><span>            return Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], (function () {</span></span>
+<span class="line"><span>                }</span></span>
+<span class="line"><span>            ))),</span></span>
+<span class="line"><span>                !0</span></span>
+<span class="line"><span>        } catch (A) {</span></span>
+<span class="line"><span>            console.log(A)</span></span>
+<span class="line"><span>            return !1</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>    }() ? Reflect.construct.bind() : function (A, g, I) {</span></span>
+<span class="line"><span>        var B = [null];</span></span>
+<span class="line"><span>        B.push.apply(B, g);</span></span>
+<span class="line"><span>        var Q = new (Function.bind.apply(A, B));</span></span>
+<span class="line"><span>        return I &#x26;&#x26; D(Q, I.prototype),</span></span>
+<span class="line"><span>            Q</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        E.apply(null, arguments)</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>var P = Function</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>function S123() {</span></span>
+<span class="line"><span>    for (var A = arguments.length, g = new Array(A), I = 0; I &#x3C; A; I++)</span></span>
+<span class="line"><span>        g[I] = arguments[I];</span></span>
+<span class="line"><span>    var B = function () {</span></span>
+<span class="line"><span>        try {</span></span>
+<span class="line"><span>            return E(P, g)</span></span>
+<span class="line"><span>        } catch (A) {</span></span>
+<span class="line"><span>            console.log(A)</span></span>
+<span class="line"><span>            return function () {</span></span>
+<span class="line"><span>                return null</span></span>
+<span class="line"><span>            }</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>    }();</span></span>
+<span class="line"><span>    return B.toString = function () {</span></span>
+<span class="line"><span>        return ""</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        B</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>function t() {</span></span>
+<span class="line"><span>    var g = {</span></span>
+<span class="line"><span>        wbg: {}</span></span>
+<span class="line"><span>    };</span></span>
+<span class="line"><span>    return g.wbg.__wbindgen_object_drop_ref = function (A) {</span></span>
+<span class="line"><span>        G(A)</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_self_1ff1d729e9aae938 = function () {</span></span>
+<span class="line"><span>            return R123((function () {</span></span>
+<span class="line"><span>                    return Y123(self.self)</span></span>
+<span class="line"><span>                }</span></span>
+<span class="line"><span>            ), arguments)</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_window_5f4faef6c12b79ec = function () {</span></span>
+<span class="line"><span>            return R((function () {</span></span>
+<span class="line"><span>                    return Y(window.window)</span></span>
+<span class="line"><span>                }</span></span>
+<span class="line"><span>            ), arguments)</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_globalThis_1d39714405582d3c = function () {</span></span>
+<span class="line"><span>            return R((function () {</span></span>
+<span class="line"><span>                    return Y(globalThis.globalThis)</span></span>
+<span class="line"><span>                }</span></span>
+<span class="line"><span>            ), arguments)</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_global_651f05c6a0944d1c = function () {</span></span>
+<span class="line"><span>            return R((function () {</span></span>
+<span class="line"><span>                    return Y(A.global)</span></span>
+<span class="line"><span>                }</span></span>
+<span class="line"><span>            ), arguments)</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbindgen_is_undefined = function (A) {</span></span>
+<span class="line"><span>            return void 0 === i(A)</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_newnoargs_581967eacc0e2604 = function (A, g) {</span></span>
+<span class="line"><span>            return Y(S(K(A, g)))</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_call_cb65541d95d71282 = function () {</span></span>
+<span class="line"><span>            return R123((function (A, g) {</span></span>
+<span class="line"><span>                    console.log(345)</span></span>
+<span class="line"><span>                    return Y123(i(A).call(i(g)))</span></span>
+<span class="line"><span>                }</span></span>
+<span class="line"><span>            ), arguments)</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbindgen_object_clone_ref = function (A) {</span></span>
+<span class="line"><span>            return Y123(i(A))</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_instanceof_Window_9029196b662bc42a = function (A) {</span></span>
+<span class="line"><span>            var g;</span></span>
+<span class="line"><span>            try {</span></span>
+<span class="line"><span>                g = i(A) instanceof Window</span></span>
+<span class="line"><span>            } catch (A) {</span></span>
+<span class="line"><span>                console.log(A)</span></span>
+<span class="line"><span>                g = !1</span></span>
+<span class="line"><span>            }</span></span>
+<span class="line"><span>            return g</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_document_f7ace2b956f30a4f = function (A) {</span></span>
+<span class="line"><span>            var g = i(A).document;</span></span>
+<span class="line"><span>            return U123(g) ? 0 : Y123(g)</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_location_56243dba507f472d = function (A) {</span></span>
+<span class="line"><span>            return Y123(i(A).location)</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_host_15090f3de0544fea = function () {</span></span>
+<span class="line"><span>            return R123((function (A, g) {</span></span>
+<span class="line"><span>                    var I = L(i(g).host, wasm_end.__wbindgen_export_0, wasm_end.__wbindgen_export_1)</span></span>
+<span class="line"><span>                        , B = h;</span></span>
+<span class="line"><span>                    s123()[A / 4 + 1] = B,</span></span>
+<span class="line"><span>                        s123()[A / 4 + 0] = I</span></span>
+<span class="line"><span>                }</span></span>
+<span class="line"><span>            ), arguments)</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_origin_50aa482fa6784a0a = function () {</span></span>
+<span class="line"><span>            return R123((function (A, g) {</span></span>
+<span class="line"><span>                    var I = L(i(g).origin, wasm_end.__wbindgen_export_0, wasm_end.__wbindgen_export_1)</span></span>
+<span class="line"><span>                        , B = h;</span></span>
+<span class="line"><span>                    s123()[A / 4 + 1] = B,</span></span>
+<span class="line"><span>                        s123()[A / 4 + 0] = I</span></span>
+<span class="line"><span>                }</span></span>
+<span class="line"><span>            ), arguments)</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_href_d62a28e4fc1ab948 = function () {</span></span>
+<span class="line"><span>            return R123((function (A, g) {</span></span>
+<span class="line"><span>                    var I = L(i(g).href, wasm_end.__wbindgen_export_0, wasm_end.__wbindgen_export_1)</span></span>
+<span class="line"><span>                        , B = h;</span></span>
+<span class="line"><span>                    s123()[A / 4 + 1] = B,</span></span>
+<span class="line"><span>                        s123()[A / 4 + 0] = I</span></span>
+<span class="line"><span>                }</span></span>
+<span class="line"><span>            ), arguments)</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_newwithargs_a0432b7780c1dfa1 = function (A, g, I, B) {</span></span>
+<span class="line"><span>            return Y123(S123(K123(A, g), K123(I, B)))</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbindgen_string_new = function (A, g) {</span></span>
+<span class="line"><span>            return Y123(K123(A, g))</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_call_01734de55d61e11d = function () {</span></span>
+<span class="line"><span>            return R123((function (A, g, I) {</span></span>
+<span class="line"><span>                    console.log(123)</span></span>
+<span class="line"><span>                    return Y123(i(A).call(i(g), i(I)))</span></span>
+<span class="line"><span>                }</span></span>
+<span class="line"><span>            ), arguments)</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbindgen_string_get = function (A, g) {</span></span>
+<span class="line"><span>            var I = i(g)</span></span>
+<span class="line"><span>                , B = "string" == typeof I ? I : void 0</span></span>
+<span class="line"><span>                , Q = U123(B) ? 0 : L(B, wasm_end.__wbindgen_export_0, wasm_end.__wbindgen_export_1)</span></span>
+<span class="line"><span>                , C = h;</span></span>
+<span class="line"><span>            s123()[A / 4 + 1] = C,</span></span>
+<span class="line"><span>                s123()[A / 4 + 0] = Q</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_eval_8c72ad5eafe427f2 = function () {</span></span>
+<span class="line"><span>            return R((function (A, g) {</span></span>
+<span class="line"><span>                    return Y(x(K(A, g)))</span></span>
+<span class="line"><span>                }</span></span>
+<span class="line"><span>            ), arguments)</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbindgen_typeof = function (A) {</span></span>
+<span class="line"><span>            return Y(I(i(A)))</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbindgen_boolean_get = function (A) {</span></span>
+<span class="line"><span>            var g = i(A);</span></span>
+<span class="line"><span>            return "boolean" == typeof g ? g ? 1 : 0 : 2</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_new_56693dbed0c32988 = function () {</span></span>
+<span class="line"><span>            return Y123(new Map)</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_set_bedc3d02d0f05eb0 = function (A, g, I) {</span></span>
+<span class="line"><span>            return Y123(i(A).set(i(g), i(I)))</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbindgen_number_new = function (A) {</span></span>
+<span class="line"><span>            return Y123(A)</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_new0_c0be7df4b6bd481f = function () {</span></span>
+<span class="line"><span>            return Y123(new Date)</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_getTime_5e2054f832d82ec9 = function (A) {</span></span>
+<span class="line"><span>            return i(A).getTime()</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_new_cd59bfc8881f487b = function (A) {</span></span>
+<span class="line"><span>            return Y123(new Date(i(A)))</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbg_getTimezoneOffset_8aee3445f323973e = function (A) {</span></span>
+<span class="line"><span>            return i(A).getTimezoneOffset()</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g.wbg.__wbindgen_throw = function (A, g) {</span></span>
+<span class="line"><span>            throw new Error(K(A, g))</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        ,</span></span>
+<span class="line"><span>        g</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>function L(A, g, I) {</span></span>
+<span class="line"><span>    if (void 0 === I) {</span></span>
+<span class="line"><span>        var B = y.encode(A)</span></span>
+<span class="line"><span>            , Q = g(B.length, 1) >>> 0;</span></span>
+<span class="line"><span>        return k().subarray(Q, Q + B.length).set(B),</span></span>
+<span class="line"><span>            h = B.length,</span></span>
+<span class="line"><span>            Q</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>    for (var C = A.length, E = g(C, 1) >>> 0, D = k123(), w = 0; w &#x3C; C; w++) {</span></span>
+<span class="line"><span>        var M = A.charCodeAt(w);</span></span>
+<span class="line"><span>        if (M > 127)</span></span>
+<span class="line"><span>            break;</span></span>
+<span class="line"><span>        D[E + w] = M</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>    if (w !== C) {</span></span>
+<span class="line"><span>        0 !== w &#x26;&#x26; (A = A.slice(w)),</span></span>
+<span class="line"><span>            E = I(E, C, C = w + 3 * A.length, 1) >>> 0;</span></span>
+<span class="line"><span>        var i = k().subarray(E + w, E + C);</span></span>
+<span class="line"><span>        E = I(E, C, w += F(A, i).written, 1) >>> 0</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>    return h = w,</span></span>
+<span class="line"><span>        E</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>var M = new Array(128).fill(void 0);</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>function i(A) {</span></span>
+<span class="line"><span>    return M[A]</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>M.push(void 0, null, !0, !1);</span></span>
+<span class="line"><span>var H = 128;</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>var o = M.length;</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>function G(A) {</span></span>
+<span class="line"><span>    var g = i(A);</span></span>
+<span class="line"><span>    return function (A) {</span></span>
+<span class="line"><span>        A &#x3C; 132 || (M[A] = o,</span></span>
+<span class="line"><span>            o = A)</span></span>
+<span class="line"><span>    }(A),</span></span>
+<span class="line"><span>        g</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>function encdata_head(A, g, I, B, Q, C) {</span></span>
+<span class="line"><span>    try {</span></span>
+<span class="line"><span>        var E = L(A, wasm_end.__wbindgen_export_0, wasm_end.__wbindgen_export_1)</span></span>
+<span class="line"><span>            , D = h</span></span>
+<span class="line"><span>            , i = L(g, wasm_end.__wbindgen_export_0, wasm_end.__wbindgen_export_1)</span></span>
+<span class="line"><span>            , o = h</span></span>
+<span class="line"><span>            , Y = L(I, wasm_end.__wbindgen_export_0, wasm_end.__wbindgen_export_1)</span></span>
+<span class="line"><span>            , N = h</span></span>
+<span class="line"><span>            , J = L(B, wasm_end.__wbindgen_export_0, wasm_end.__wbindgen_export_1)</span></span>
+<span class="line"><span>            , k = h</span></span>
+<span class="line"><span>            , K = L(Q, wasm_end.__wbindgen_export_0, wasm_end.__wbindgen_export_1)</span></span>
+<span class="line"><span>            , y = h;</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        return G(wasm_end.a(E, D, i, o, Y, N, J, k, K, y, function (A) {</span></span>
+<span class="line"><span>            if (1 == H)</span></span>
+<span class="line"><span>                throw new Error("out of js stack");</span></span>
+<span class="line"><span>            return M[--H] = A,</span></span>
+<span class="line"><span>                H</span></span>
+<span class="line"><span>        }(C)))</span></span>
+<span class="line"><span>    } catch (error) {</span></span>
+<span class="line"><span>        // 当try块中的代码抛出异常时，执行catch块</span></span>
+<span class="line"><span>        console.error('发生错误:', error);</span></span>
+<span class="line"><span>    } finally {</span></span>
+<span class="line"><span>        M[H++] = void 0</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>o123 = t()</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>WebAssembly.instantiate(wasmCode, o123).then(result => {</span></span>
+<span class="line"><span>    C = result.instance</span></span>
+<span class="line"><span>    var E = result.module</span></span>
+<span class="line"><span>    wasm_end = C.exports</span></span>
+<span class="line"><span>    aa = encdata_head("GET", "https://gdtv-api.gdtv.cn/api/channel/v1/news?beginScore=1740939181200&#x26;channelId=108&#x26;pageSize=11", "WEB_a23c5540-58a0-11f0-a396-1930ead8793a", "WEB_PC", "", undefined)</span></span>
+<span class="line"><span>    console.log(aa)</span></span>
+<span class="line"><span>})</span></span></code></pre> <div class="post-copyright"> <p><strong>本文标题：</strong>WASM 专题：模块加载、导出函数调用与逆向案例</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/js-rev-10-wasm/">https://zhanzhenguan.github.io/blog/js-rev-10-wasm/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-01-basics/">JS 逆向基础：环境准备、核心语法与浏览器对象</a> <p>从 Node 环境准备与 JavaScript 逆向的基本概念入手，认识请求头、请求参数、Cookie、响应数据等常见加密形式；梳理变量与数据类型、函数、作用域、条件与循环、数组、对象、定时器、异步编程、JSON、Ajax，以及 window 对象下 document、location、history、screen 等常用属性，为后续调试与扣代码打基础。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-02-debugging/">JS 调试技巧：开发者工具、断点、方法栈与过 debugger</a> <p>介绍浏览器开发者工具中元素、网络、控制台、源代码、应用五个面板的常用操作；讲解断点的概念、调试控制按钮与各类断点的下法；通过 XHR 断点案例与事件监听器演示方法栈回溯加密位置；最后分析 debugger 语句的原理，给出方法置空、替换文件、代码注入三种绕过方式。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-03-hook/">HOOK 技术：定位加密、Cookie 与 XHR 拦截</a> <p>介绍 HOOK 技术的概念、可行性来源、使用场景与固定步骤；以定位加密位置为例演示 HOOK 的完整用法；讲解如何借助 Object.defineProperty 监听 Cookie 的读写；分别给出 HOOK XHR 请求与 XMLHttpRequest 拦截器的写法，并配爬虫案例说明。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/js-rev-09-sm/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">国密算法：SM2、SM3、SM4 及请求头与载荷实战</div> </a> <a class="next" href="/blog/js-rev-11-miniprogram/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">微信小程序逆向：包结构、Webpack 导包文件与调试工具</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"WASM 专题：模块加载、导出函数调用与逆向案例","description":"简介 WebAssembly 及其在逆向中的意义；讲解创建 Wasm 模块、加载 Wasm 模块、调用导出函数的几种方式及其参数与返回值；配两个逆向案例演示分析过程。","datePublished":"2026-12-09T00:00:00.000Z","dateModified":"2026-12-09T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/js-rev-10-wasm/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

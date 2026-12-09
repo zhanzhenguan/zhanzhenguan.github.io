@@ -1,0 +1,714 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="介绍验证码图片的处理方式与 ddddocr 识别库的使用；围绕滑块验证码的协议，讲解轨迹算法与轨迹代码的实现。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="验证码专题：图片识别与滑块验证码协议"><meta property="og:description" content="介绍验证码图片的处理方式与 ddddocr 识别库的使用；围绕滑块验证码的协议，讲解轨迹算法与轨迹代码的实现。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/js-rev-21-captcha/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>验证码专题：图片识别与滑块验证码协议</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/js/">JS 逆向</a>  <span class="sep">/</span> <span class="current">验证码专题：图片识别与滑块验证码协议</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>验证码专题：图片识别与滑块验证码协议</h1> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026年12月9日</time>  <span>· 约 3 分钟</span> <span>· 949 字</span> <span class="meta-tags"> <a class="tag" href="/tags/js/">#JS 逆向</a><a class="tag" href="/tags/201cfada/">#逆向工程</a><a class="tag" href="/tags/javascript/">#JavaScript</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：JS 逆向学习笔记 </div> <ol> <li><a href="/blog/js-rev-01-basics/">JS 逆向基础：环境准备、核心语法与浏览器对象</a></li><li><a href="/blog/js-rev-02-debugging/">JS 调试技巧：开发者工具、断点、方法栈与过 debugger</a></li><li><a href="/blog/js-rev-03-hook/">HOOK 技术：定位加密、Cookie 与 XHR 拦截</a></li><li><a href="/blog/js-rev-04-exec-runtime/">JS 调用与扣代码：PyExecJS、Express 接口与调试方法</a></li><li><a href="/blog/js-rev-05-digest/">摘要算法：MD5、SHA、HMAC 及实战</a></li><li><a href="/blog/js-rev-06-symmetric/">对称加密：分组模式、DES、AES 与魔改算法</a></li><li><a href="/blog/js-rev-07-asymmetric/">非对称加密：特征识别与三个实战案例</a></li><li><a href="/blog/js-rev-08-webpack/">Webpack 打包：模块组织形式与扣模块方法</a></li><li><a href="/blog/js-rev-09-sm/">国密算法：SM2、SM3、SM4 及请求头与载荷实战</a></li><li><a href="/blog/js-rev-10-wasm/">WASM 专题：模块加载、导出函数调用与逆向案例</a></li><li><a href="/blog/js-rev-11-miniprogram/">微信小程序逆向：包结构、Webpack 导包文件与调试工具</a></li><li><a href="/blog/js-rev-12-obfuscation/">JavaScript 混淆技术：OB 混淆原理与项目实战</a></li><li><a href="/blog/js-rev-13-ast/">AST 技术：Babel 解析、遍历、节点还原与实战</a></li><li><a href="/blog/js-rev-14-rpc/">RPC 技术：WebSocket 通信、RPC 调用与实战</a></li><li><a href="/blog/js-rev-15-websocket/">WebSocket 专题：通信简介、逆向案例与 Protobuf</a></li><li><a href="/blog/js-rev-16-env/">补环境系列：环境检测、吐环境脚本、jsdom 与 JSVMP</a></li><li><a href="/blog/js-rev-17-env-framework/">补环境框架：原型链、环境检测与 vm2 沙箱</a></li><li><a href="/blog/js-rev-18-cookie/">Cookie 反爬：常见形式与实战案例</a></li><li><a href="/blog/js-rev-19-ruishu/">瑞数安全产品：简介与瑞数 5、瑞数 6 逆向分析</a></li><li><a href="/blog/js-rev-20-akamai/">Akamai 系列产品：逆向分析、风控分级与 TLS 指纹</a></li><li class="current">验证码专题：图片识别与滑块验证码协议（本文）</li> </ol> </div> <p>验证码是人机识别的常见手段。本章先处理图片类验证码，再进入滑块验证码的协议与轨迹生成。</p>
+<h2 id="本章知识地图">本章知识地图</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mindmap</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  root((验证码专题))</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    验证码简介</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      验证码图片处理</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      ddddocr识别</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    滑块证码协议</span></span></code></pre>
+<h2 id="验证码简介">验证码简介</h2>
+<p><img src="/blog/js-rev-21-captcha/1.png" alt="图片">
+**注：**重点是识别滑块缺口，测出需要拖动的距离</p>
+<ol>
+<li><strong>核心步骤</strong></li>
+<li>从服务器随机取一张图片，并对图片上的随机<code>x,y</code>坐标和宽高一块区域抠图；</li>
+<li>根据步骤一的坐标和宽高，使用二维数组保存原图上抠图区域的像素点坐标；</li>
+<li>根据步骤二的坐标点，对原图的抠图区域的颜色进行处理。</li>
+<li>完成以上步骤之后得到两张图(扣下来的方块图，带有抠图区域阴影的原图),将这两张图和抠图区域的y坐标传到前台，前端在移动方块验证时，将移动后的x坐标传递到后台与原来的x坐标作比较，如果在阈值内则验证通过。</li>
+<li><strong>请求验证的步骤</strong>：前台向后台发起请求，后台随机一张图片做处理将处理完的两张图片的<code>base64</code>，抠图y坐标和<code>token</code>(token为后台缓存验证码的唯一<code>token</code>,可以用缓存和分布式缓存)返回给前台。</li>
+<li>前台滑动图片将<code>x</code>坐标和<code>token</code>作为参数请求后台验证，服务器根据<code>token</code>取出<code>x</code>坐标与参数的x进行比较。</li>
+<li>突破规则
+首先我们先看看，<strong>确定滑块验证码需要拖拽的位移距离</strong>
+<strong>有三种方式</strong></li>
+</ol>
+<ul>
+<li>人工智能机器学习，确定滑块位置</li>
+<li>通过完整图片与缺失滑块的图片进行像素对比，确定滑块位置</li>
+<li>花钱找人识别</li>
+<li>云码:<a href="https://www.jfbym.com/">https://www.jfbym.com/</a>
+各有优缺点。人工智能机器学习，确定滑块位置，需要进行训练比较麻烦，所以我们主要看后面两种。</li>
+</ul>
+<ol start="3">
+<li>常见验证码平台介绍</li>
+</ol>
+<ul>
+<li>易盾：<a href="https://dun.163.com/product/captcha?from=baiduP2_YZM_CP4183">https://dun.163.com/product/captcha?from=baiduP2_YZM_CP4183</a></li>
+<li>顶象：<a href="https://www.dingxiang-inc.com/business/captcha">https://www.dingxiang-inc.com/business/captcha</a></li>
+<li>同盾：<a href="https://xiaodun.com/onlineExperience/slidingPuzzle">https://xiaodun.com/onlineExperience/slidingPuzzle</a></li>
+<li>数美：<a href="https://www.ishumei.com/">https://www.ishumei.com/</a></li>
+<li>VAPTCHA：<a href="https://www.vaptcha.com/?lang=cn&#x26;from=0">https://www.vaptcha.com/?lang=cn&#x26;from=0</a></li>
+<li>极验：<a href="https://www.geetest.com/show">https://www.geetest.com/show</a></li>
+<li>腾讯：<a href="https://007.qq.com/">https://007.qq.com/</a></li>
+<li>阿里：<a href="https://we.51job.com/api/job/search-pc?api_key=51job&#x26;timestamp=1694777773&#x26;keyword=java&#x26;searchType=2&#x26;function=&#x26;industry=&#x26;jobArea=000000&#x26;jobArea2=&#x26;landmark=&#x26;metro=&#x26;salary=&#x26;workYear=&#x26;degree=&#x26;companyType=&#x26;companySize=&#x26;jobType=&#x26;issueDate=&#x26;sortType=0&#x26;pageNum=2&#x26;requestId=f6e64a68f0c18cd69f676f36a687a233&#x26;pageSize=20&#x26;source=1&#x26;accountId=&#x26;pageCode=sou%7Csou%7Csoulb">https://we.51job.com/api/job/search-pc?api_key=51job&#x26;timestamp=1694777773&#x26;keyword=java&#x26;searchType=2&#x26;function=&#x26;industry=&#x26;jobArea=000000&#x26;jobArea2=&#x26;landmark=&#x26;metro=&#x26;salary=&#x26;workYear=&#x26;degree=&#x26;companyType=&#x26;companySize=&#x26;jobType=&#x26;issueDate=&#x26;sortType=0&#x26;pageNum=2&#x26;requestId=f6e64a68f0c18cd69f676f36a687a233&#x26;pageSize=20&#x26;source=1&#x26;accountId=&#x26;pageCode=sou%7Csou%7Csoulb</a></li>
+<li>谷歌：<a href="https://www.google.com/recaptcha/api2/demo">https://www.google.com/recaptcha/api2/demo</a></li>
+<li>AJ：小公司喜欢用，开源的只有 2 种（滑块、点选）
+地址：<a href="https://jnt.mfu.com.cn/page/tg">https://jnt.mfu.com.cn/page/tg</a> 免费不要钱，AJ 验证码没有轨迹</li>
+<li>自己公司写的验证码，这种最简单</li>
+<li><code>recaptcha hcaptcha funcaptcha</code> 三剑客
+解决方案：<a href="https://www.yescaptcha.com/auth/register">https://www.yescaptcha.com/auth/register</a> 专业破谷歌</li>
+</ul>
+<ol start="4">
+<li>滑动验证码处理</li>
+</ol>
+<h3 id="1-验证码图片处理">1. 验证码图片处理</h3>
+<ul>
+<li>网址:<a href="https://dun.163.com/trial/jigsaw">https://dun.163.com/trial/jigsaw</a></li>
+<li>使用浏览器技术提取滑块图片，进行处理</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>import requests</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  url = 'https://necaptcha.nosdn.127.net/1396e11fe3c5493e80e63c533f3bd944.jpg'</span></span>
+<span class="line"><span>  res = requests.get(url)</span></span>
+<span class="line"><span>  open('full.png', 'wb').write(res.content)</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  url = 'https://necaptcha.nosdn.127.net/4859c94244e8463188777a04f6bb9a1b.png'</span></span>
+<span class="line"><span>  res = requests.get(url)</span></span>
+<span class="line"><span>  open('bg.png', 'wb').write(res.content)</span></span></code></pre>
+<h3 id="2ddddocr识别">2.<code>ddddocr</code>识别</h3>
+<ul>
+<li>这里使用开源的技术<code>ddddocr</code>进行滑块的识别</li>
+<li>项目地址:<a href="https://github.com/sml2h3/ddddocr">https://github.com/sml2h3/ddddocr</a></li>
+<li>安装方式: pip install ddddocr</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>import ddddocr</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  def text_dis():</span></span>
+<span class="line"><span>      det = ddddocr.DdddOcr(det=False, ocr=False, show_ad=False)</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      with open('bg.png', 'rb') as f:</span></span>
+<span class="line"><span>          target_bytes = f.read()</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      with open('full.png', 'rb') as f:</span></span>
+<span class="line"><span>          background_bytes = f.read()</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      res = det.slide_match(target_bytes, background_bytes)</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      print(res)</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  if __name__ == '__main__':</span></span>
+<span class="line"><span>      text_dis()</span></span></code></pre>
+<p>5 文字点选识别
+外接地址：<a href="http://www.chaojiying.com/api-5.html">http://www.chaojiying.com/api-5.html</a>
+外接地址：<a href="https://zhuce.jfbym.com/?bd_vid=7537823361963195239">https://zhuce.jfbym.com/?bd_vid=7537823361963195239</a>
+练习网址:<a href="https://www.geetest.com/demo/click-float.html">https://www.geetest.com/demo/click-float.html</a></p>
+<ul>
+<li>获取图片</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>import requests</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  url = 'https://static.geetest.com/captcha_v3/batch/v3/55187/2023-12-08T14/word/75b4ac5bc2be4634bbf8be3f90aeedf2.jpg?challenge=15a05a89c1389e1c933b7292518e3479'</span></span>
+<span class="line"><span>  res = requests.get(url)</span></span>
+<span class="line"><span>  open('click.png', 'wb').write(res.content)</span></span></code></pre>
+<ul>
+<li>识别代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>import json</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  import requests</span></span>
+<span class="line"><span>  import base64</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  class YdmVerify(object):</span></span>
+<span class="line"><span>      _custom_url = "http://api.jfbym.com/api/YmServer/customApi"</span></span>
+<span class="line"><span>      _token = "N4gM_VcNbaiuxcuZEuh4g2aI-jSj9SDdV70Du6rzStw"</span></span>
+<span class="line"><span>      _headers = {</span></span>
+<span class="line"><span>          'Content-Type': 'application/json'</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      def slide_verify(self, slide_image, background_image, verify_type="20111"):</span></span>
+<span class="line"><span>          payload = {</span></span>
+<span class="line"><span>              "slide_image": base64.b64encode(slide_image).decode(),</span></span>
+<span class="line"><span>              "background_image": base64.b64encode(background_image).decode(),</span></span>
+<span class="line"><span>              "token": self._token,</span></span>
+<span class="line"><span>              "type": verify_type</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>          resp = requests.post(self._custom_url, headers=self._headers, data=json.dumps(payload))</span></span>
+<span class="line"><span>          print(resp.text)</span></span>
+<span class="line"><span>          return resp.json()['data']['data']</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      def click_verify(self, image, extra=None, verify_type="30103"):</span></span>
+<span class="line"><span>          payload = {</span></span>
+<span class="line"><span>              "image": base64.b64encode(image).decode(),</span></span>
+<span class="line"><span>              "extra": 'click',</span></span>
+<span class="line"><span>              "token": self._token,</span></span>
+<span class="line"><span>              "type": verify_type</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>          if extra:</span></span>
+<span class="line"><span>              payload['extra'] = extra</span></span>
+<span class="line"><span>          resp = requests.post(self._custom_url, headers=self._headers, data=json.dumps(payload))</span></span>
+<span class="line"><span>          print(resp.text)</span></span>
+<span class="line"><span>          return resp.json()['data']['data']</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  if __name__ == '__main__':</span></span>
+<span class="line"><span>      y = YdmVerify()</span></span>
+<span class="line"><span>      # slide_image = open('bg.png', 'rb').read()</span></span>
+<span class="line"><span>      # background_image = open('full.png', 'rb').read()</span></span>
+<span class="line"><span>      # y.slide_verify(slide_image, background_image)</span></span>
+<span class="line"><span>      image = open('click.png', 'rb').read()</span></span>
+<span class="line"><span>      y.click_verify(image)</span></span></code></pre>
+<h2 id="滑块证码协议">滑块证码协议</h2>
+<ol>
+<li>逆向目标</li>
+</ol>
+<ul>
+<li>网址:<a href="https://dun.163.com/trial/jigsaw">https://dun.163.com/trial/jigsaw</a></li>
+<li>逆向接口:<a href="https://c.dun.163.com/api/v3/check">https://c.dun.163.com/api/v3/check</a></li>
+<li>重点参数:<code>data</code>
+2.<code>v3/get</code>接口解析</li>
+<li>JavaScript代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>function get_enviroment(proxy_array) {</span></span>
+<span class="line"><span>    for (var i = 0; i &#x3C; proxy_array.length; i++) {</span></span>
+<span class="line"><span>        handler = '{\n' +</span></span>
+<span class="line"><span>            '    get: function(target, property, receiver) {\n' +</span></span>
+<span class="line"><span>            '        console.log("方法:", "get  ", "对象:", ' +</span></span>
+<span class="line"><span>            '"' + proxy_array[i] + '" ,' +</span></span>
+<span class="line"><span>            '"  属性:", property, ' +</span></span>
+<span class="line"><span>            '"  属性类型:", ' + 'typeof property, ' +</span></span>
+<span class="line"><span>            // '"  属性值:", ' + 'target[property], ' +</span></span>
+<span class="line"><span>            '"  属性值类型:", typeof target[property]);\n' +</span></span>
+<span class="line"><span>            // 'if (typeof target[property] == "undefined"){debugger}' +</span></span>
+<span class="line"><span>            '        return target[property];\n' +</span></span>
+<span class="line"><span>            '    },\n' +</span></span>
+<span class="line"><span>            '    set: function(target, property, value, receiver) {\n' +</span></span>
+<span class="line"><span>            '        console.log("方法:", "set  ", "对象:", ' +</span></span>
+<span class="line"><span>            '"' + proxy_array[i] + '" ,' +</span></span>
+<span class="line"><span>            '"  属性:", property, ' +</span></span>
+<span class="line"><span>            '"  属性类型:", ' + 'typeof property, ' +</span></span>
+<span class="line"><span>            // '"  属性值:", ' + 'target[property], ' +</span></span>
+<span class="line"><span>            '"  属性值类型:", typeof target[property]);\n' +</span></span>
+<span class="line"><span>            '        return Reflect.set(...arguments);\n' +</span></span>
+<span class="line"><span>            '    }\n' +</span></span>
+<span class="line"><span>            '}'</span></span>
+<span class="line"><span>        eval('try{\n' + proxy_array[i] + ';\n'</span></span>
+<span class="line"><span>            + proxy_array[i] + '=new Proxy(' + proxy_array[i] + ', ' + handler + ')}catch (e) {\n' + proxy_array[i] + '={};\n'</span></span>
+<span class="line"><span>            + proxy_array[i] + '=new Proxy(' + proxy_array[i] + ', ' + handler + ')}')</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>proxy_array = ['window', 'document', 'location', 'navigator', 'history', 'screen', 'Object', 'XMLHttpRequest', 'globalThis', 'globalThis']</span></span>
+<span class="line"><span>EventTarget = function EventTarget() {</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span>EventTarget.prototype.addEventListener = function (res) {</span></span>
+<span class="line"><span>    console.log('EventTarget 的 addEventListener 获取的参数:', res)</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span>Object.setPrototypeOf(EventTarget.prototype, global)</span></span>
+<span class="line"><span>EventTarget.prototype.toString = function toString() {</span></span>
+<span class="line"><span>    return 'function EventTarget() { [native code] }'</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>var Node = function Node() {</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span>Node.prototype.appendChild = function appendChild(res) {</span></span>
+<span class="line"><span>    console.log('Node 的 appendChild 获取的参数:', res)</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>Node.prototype.removeChild = function removeChild(res) {</span></span>
+<span class="line"><span>    console.log('Node 的 removeChild 获取的参数:', res)</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>Node.prototype.toString = function toString() {</span></span>
+<span class="line"><span>    return 'function Node() { [native code] }'</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>// ----- 标签对象 ------</span></span>
+<span class="line"><span>var Element = function Element() {</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span>Element.prototype.toString = function toString() {</span></span></code></pre>
+<blockquote>
+<p>注：代码中的若干超长单行（整段混淆或 VM 代码）已用省略标记代替。
+说明：以上只保留了代码的开头部分。原稿这里是整段扣下来的代码（后续还有 11929 行），不影响理解正文思路，故省略。</p>
+</blockquote>
+<ul>
+<li>python代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>import time</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  import requests</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  import execjs</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  cb = execjs.compile(open('易盾.js', 'r', encoding='utf8').read()).call('get_cb')</span></span>
+<span class="line"><span>  # josn_data = execjs.compile(open('jsonP.js', 'r', encoding='utf8').read()).call('get_jsonp', 0)</span></span>
+<span class="line"><span>  headers = {</span></span>
+<span class="line"><span>      'Accept': '*/*',</span></span>
+<span class="line"><span>      'Accept-Encoding': 'gzip, deflate',</span></span>
+<span class="line"><span>      'Accept-Language': 'zh-CN,zh;q=0.9',</span></span>
+<span class="line"><span>      'Cache-Control': 'no-cache',</span></span>
+<span class="line"><span>      'Host': 'c.dun.163yun.com',</span></span>
+<span class="line"><span>      'Referer': 'https://dun.163.com/trial/jigsaw',</span></span>
+<span class="line"><span>      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/78.0.'</span></span>
+<span class="line"><span>                    '3904.108 Safari/537.36'</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  url = "https://c.dun.163.com/api/v3/get"</span></span>
+<span class="line"><span>  params = {</span></span>
+<span class="line"><span>      "referer": "https://dun.163.com/trial/jigsaw",</span></span>
+<span class="line"><span>      "zoneId": "CN31",</span></span>
+<span class="line"><span>      "dt": "Mt7aIjLpe51AR1RVVFLUujVr9k5a7Ch9",</span></span>
+<span class="line"><span>      "acToken": "",</span></span>
+<span class="line"><span>      "id": "07e2387ab53a4d6f930b8d9a9be71bdf",</span></span>
+<span class="line"><span>      "fp": 'ctDlEL0nVjcBJL+\W5Cua8jwBGqNmcPWXBHb9Ko3uAWOEwL54Sqfqv3QWxlQyIs1CNziXNXAUQbnJnEf7i\JVOA9KsviYnQi+AgLADLL1qAAZl3sHAvsW1P+sZvYpleTt6BZI6nXhng3DL3n8ktduj1TzqHzoDWzCWeaxke\7Ua7p3hI:'</span></span>
+<span class="line"><span>            + str(int(time.time() * 1000)),</span></span>
+<span class="line"><span>      "https": "true",</span></span>
+<span class="line"><span>      "type": "2",</span></span>
+<span class="line"><span>      "version": "2.27.2",</span></span>
+<span class="line"><span>      "dpr": "1.25",</span></span>
+<span class="line"><span>      "dev": "1",</span></span>
+<span class="line"><span>      "cb": cb,</span></span>
+<span class="line"><span>      "ipv6": "false",</span></span>
+<span class="line"><span>      "runEnv": "10",</span></span>
+<span class="line"><span>      "group": "",</span></span>
+<span class="line"><span>      "scene": "",</span></span>
+<span class="line"><span>      "lang": "zh-CN",</span></span>
+<span class="line"><span>      "sdkVersion": "undefined",</span></span>
+<span class="line"><span>      "iv": "4",</span></span>
+<span class="line"><span>      "width": "320",</span></span>
+<span class="line"><span>      "audio": "false",</span></span>
+<span class="line"><span>      "sizeType": "10",</span></span>
+<span class="line"><span>      "smsVersion": "v3",</span></span>
+<span class="line"><span>      "token": "",</span></span>
+<span class="line"><span>      "callback": '__JSONP_gznmfqa_0'</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  print(params)</span></span>
+<span class="line"><span>  response = requests.get(url, headers=headers, params=params)</span></span>
+<span class="line"><span>  print(response.text)</span></span></code></pre>
+<ol start="3">
+<li>验证接口</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>function get_enviroment(proxy_array) {</span></span>
+<span class="line"><span>      for (var i = 0; i &#x3C; proxy_array.length; i++) {</span></span>
+<span class="line"><span>          handler = '{\n' +</span></span>
+<span class="line"><span>              '    get: function(target, property, receiver) {\n' +</span></span>
+<span class="line"><span>              '        console.log("方法:", "get  ", "对象:", ' +</span></span>
+<span class="line"><span>              '"' + proxy_array[i] + '" ,' +</span></span>
+<span class="line"><span>              '"  属性:", property, ' +</span></span>
+<span class="line"><span>              '"  属性类型:", ' + 'typeof property, ' +</span></span>
+<span class="line"><span>              // '"  属性值:", ' + 'target[property], ' +</span></span>
+<span class="line"><span>              '"  属性值类型:", typeof target[property]);\n' +</span></span>
+<span class="line"><span>              '        return target[property];\n' +</span></span>
+<span class="line"><span>              '    },\n' +</span></span>
+<span class="line"><span>              '    set: function(target, property, value, receiver) {\n' +</span></span>
+<span class="line"><span>              '        console.log("方法:", "set  ", "对象:", ' +</span></span>
+<span class="line"><span>              '"' + proxy_array[i] + '" ,' +</span></span>
+<span class="line"><span>              '"  属性:", property, ' +</span></span>
+<span class="line"><span>              '"  属性类型:", ' + 'typeof property, ' +</span></span>
+<span class="line"><span>              // '"  属性值:", ' + 'target[property], ' +</span></span>
+<span class="line"><span>              '"  属性值类型:", typeof target[property]);\n' +</span></span>
+<span class="line"><span>              '        return Reflect.set(...arguments);\n' +</span></span>
+<span class="line"><span>              '    }\n' +</span></span>
+<span class="line"><span>              '}'</span></span>
+<span class="line"><span>          eval('try{\n' + proxy_array[i] + ';\n'</span></span>
+<span class="line"><span>              + proxy_array[i] + '=new Proxy(' + proxy_array[i] + ', ' + handler + ')}catch (e) {\n' + proxy_array[i] + '={};\n'</span></span>
+<span class="line"><span>              + proxy_array[i] + '=new Proxy(' + proxy_array[i] + ', ' + handler + ')}')</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  proxy_array = ['window', 'document', 'location', 'navigator', 'history', 'screen']</span></span>
+<span class="line"><span>  window = global</span></span>
+<span class="line"><span>  navigator = {</span></span>
+<span class="line"><span>      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36 Edg/127.0.0.0',</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  document = {</span></span>
+<span class="line"><span>    createElement: function (args) {</span></span>
+<span class="line"><span>      console.log('createElement接收的参数: ', args)</span></span>
+<span class="line"><span>      if (args === 'div') {</span></span>
+<span class="line"><span>              return {</span></span>
+<span class="line"><span>                  getAttribute: function (args) {</span></span>
+<span class="line"><span>                      console.log('getAttribute接收的参数: ', args)</span></span>
+<span class="line"><span>                      if (args === 'className') {</span></span>
+<span class="line"><span>                          return {}</span></span>
+<span class="line"><span>                      }</span></span>
+<span class="line"><span>                  },</span></span>
+<span class="line"><span>                addEventListener: function () {</span></span>
+<span class="line"><span>                  console.log('addEventListener接收的参数: ', args)</span></span>
+<span class="line"><span>                }</span></span>
+<span class="line"><span>              }</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>    },</span></span>
+<span class="line"><span>    getElementById: function (args) {</span></span>
+<span class="line"><span>      console.log('getElementById接收的参数: ', args)</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  location = {</span></span>
+<span class="line"><span>      "ancestorOrigins": {},</span></span>
+<span class="line"><span>      "href": "https://dun.163.com/trial/jigsaw",</span></span>
+<span class="line"><span>      "origin": "https://dun.163.com",</span></span>
+<span class="line"><span>      "protocol": "https:",</span></span>
+<span class="line"><span>      "host": "dun.163.com",</span></span>
+<span class="line"><span>      "hostname": "dun.163.com",</span></span>
+<span class="line"><span>      "port": "",</span></span>
+<span class="line"><span>      "pathname": "/trial/jigsaw",</span></span>
+<span class="line"><span>      "search": "",</span></span>
+<span class="line"><span>      "hash": ""</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  setTimeout = function () {</span></span>
+<span class="line"><span>  };</span></span>
+<span class="line"><span>  setInterval = function () {</span></span>
+<span class="line"><span>  };</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  get_enviroment(proxy_array)</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  function get_cb() {</span></span>
+<span class="line"><span>      return window._f3()</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  // console.log(get_cb())</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  function get_guiji(guiji, token) {</span></span>
+<span class="line"><span>      const guiji_list = []</span></span>
+<span class="line"><span>      for (let i = 0; i &#x3C; guiji.length; i++) {</span></span>
+<span class="line"><span>          let temp = window._f8(token, guiji[i] + '')</span></span>
+<span class="line"><span>          guiji_list.push(temp)</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      return guiji_list</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  function get_data(guiji, token, slider_x) {</span></span>
+<span class="line"><span>    guiji_list = get_guiji(guiji, token)</span></span>
+<span class="line"><span>    Z = window._y["sample"](guiji_list, 50)</span></span>
+<span class="line"><span>     H = window._ff(window._f8(token, parseInt(`${slider_x}px`, 10) / 320 * 100 + ''))</span></span>
+<span class="line"><span>    f0 =  window._G(window._y["unique2DArray"](guiji, 2))</span></span>
+<span class="line"><span>    data = {</span></span>
+<span class="line"><span>          'd': window._ff(Z["join"](':')),</span></span>
+<span class="line"><span>          'm': '',</span></span>
+<span class="line"><span>          'p': H,</span></span>
+<span class="line"><span>          'f': window._ff(window._f8(token, f0['join'](','))),</span></span>
+<span class="line"><span>          'ext': window._ff(window._f8(token, 1 + ',' + guiji_list["length"]))</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>      // console.log(data)</span></span>
+<span class="line"><span>      return JSON.stringify(data)</span></span>
+<span class="line"><span>  }</span></span></code></pre>
+<ul>
+<li>python代码</li>
+<li>轨迹算法</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>import base64</span></span>
+<span class="line"><span>import json</span></span>
+<span class="line"><span>import random</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>import ddddocr</span></span>
+<span class="line"><span>import requests</span></span>
+<span class="line"><span>import execjs</span></span>
+<span class="line"><span>from cBezier import bezierTrajectory</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>class JYDX():</span></span>
+<span class="line"><span>    def __init__(self):</span></span>
+<span class="line"><span>        self.js_code = execjs.compile(open("06-易盾验证码.js", encoding="utf-8").read())</span></span>
+<span class="line"><span>        self._headers = {</span></span>
+<span class="line"><span>            'Content-Type': 'application/json'</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        self.headers = {</span></span>
+<span class="line"><span>            "Accept": "*/*",</span></span>
+<span class="line"><span>            "Accept-Language": "zh-CN,zh;q=0.9",</span></span>
+<span class="line"><span>            "Cache-Control": "no-cache",</span></span>
+<span class="line"><span>            "Connection": "keep-alive",</span></span>
+<span class="line"><span>            "Pragma": "no-cache",</span></span>
+<span class="line"><span>            "Referer": "https://dun.163.com/",</span></span>
+<span class="line"><span>            "Sec-Fetch-Dest": "script",</span></span>
+<span class="line"><span>            "Sec-Fetch-Mode": "no-cors",</span></span>
+<span class="line"><span>            "Sec-Fetch-Site": "same-site",</span></span>
+<span class="line"><span>            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36",</span></span>
+<span class="line"><span>            "sec-ch-ua": "\"Not;A=Brand\";v=\"99\", \"Google Chrome\";v=\"139\", \"Chromium\";v=\"139\"",</span></span>
+<span class="line"><span>            "sec-ch-ua-mobile": "?0",</span></span>
+<span class="line"><span>            "sec-ch-ua-platform": "\"Windows\""</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        # self._custom_url = "http://api.jfbym.com/api/YmServer/customApi"</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        self.url1 = "https://c.dun.163.com/api/v3/get"</span></span>
+<span class="line"><span>        self.url2 = "https://c.dun.163.com/api/v3/check"</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    def get_one(self):</span></span>
+<span class="line"><span>        cb = self.js_code.call('window.get_cb')</span></span>
+<span class="line"><span>        params = {</span></span>
+<span class="line"><span>            "referer": "https://dun.163.com/trial/jigsaw",</span></span>
+<span class="line"><span>            "zoneId": "CN31",</span></span>
+<span class="line"><span>            "dt": "5A8duKA4b69EUwBQUFeWLtncnhBWAbeI",</span></span>
+<span class="line"><span>            "irToken": "5cwLT8AGKGRAY0BBQVOTgJuzPTFClMBy",</span></span>
+<span class="line"><span>            "id": "07e2387ab53a4d6f930b8d9a9be71bdf",</span></span>
+<span class="line"><span>            "fp": "6u6Bv3N/1XCAKTbr2ktI0ySswgIGVRsLE6ZZBA5WC83Orkek1qG9hCChe1UdrNkxahnT6bIdmSNQQUj6VTmP4S8G65K8lhIS7LowDz/hRDtu56Yj8m238SBCdY2D5sh2dx3E4RzCC7Utra\\\\10J+mIAWPwWLkq7eRCLIp4OQIIu+Segs:1755524488230",</span></span>
+<span class="line"><span>            "https": "true",</span></span>
+<span class="line"><span>            "type": "2",</span></span>
+<span class="line"><span>            "version": "2.28.5",</span></span>
+<span class="line"><span>            "dpr": "1",</span></span>
+<span class="line"><span>            "dev": "1",</span></span>
+<span class="line"><span>            "cb": cb,</span></span>
+<span class="line"><span>            "ipv6": "false",</span></span>
+<span class="line"><span>            "runEnv": "10",</span></span>
+<span class="line"><span>            "group": "",</span></span>
+<span class="line"><span>            "scene": "",</span></span>
+<span class="line"><span>            "lang": "zh-CN",</span></span>
+<span class="line"><span>            "sdkVersion": "",</span></span>
+<span class="line"><span>            "loadVersion": "2.5.3",</span></span>
+<span class="line"><span>            "iv": "4",</span></span>
+<span class="line"><span>            "user": "",</span></span>
+<span class="line"><span>            "width": "320",</span></span>
+<span class="line"><span>            "audio": "false",</span></span>
+<span class="line"><span>            "sizeType": "10",</span></span>
+<span class="line"><span>            "smsVersion": "v3",</span></span>
+<span class="line"><span>            "token": "67c9e3a707d540b79e585e89359e5595",</span></span>
+<span class="line"><span>            "callback": "__JSONP_k6bs2ma_14"</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        response = requests.get(self.url1, headers=self.headers, params=params).text</span></span>
+<span class="line"><span>        response = json.loads(response.split("(")[1].split(")")[0])</span></span>
+<span class="line"><span>        print(response)</span></span>
+<span class="line"><span>        bg = response['data']['bg'][0]</span></span>
+<span class="line"><span>        token = response['data']['token']</span></span>
+<span class="line"><span>        front = response['data']['front'][0]</span></span>
+<span class="line"><span>        return bg, token, front</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    def dddd_ocr(self, slider_bytes, background_bytes):</span></span>
+<span class="line"><span>        # 识别缺口的距离</span></span>
+<span class="line"><span>        det = ddddocr.DdddOcr(det=False, ocr=False, show_ad=False)</span></span>
+<span class="line"><span>        res = det.slide_match(slider_bytes, background_bytes)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        print(f"滑动的距离为: {res['target'][0]}")</span></span>
+<span class="line"><span>        return res['target'][0]</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    def parse_data(self, pic, front):</span></span>
+<span class="line"><span>        background_bytes = requests.get(pic, headers=self.headers)</span></span>
+<span class="line"><span>        open('dd.png', 'wb').write(background_bytes.content)</span></span>
+<span class="line"><span>        slider_bytes = requests.get(front, headers=self.headers)</span></span>
+<span class="line"><span>        open('ee.png', 'wb').write(slider_bytes.content)</span></span>
+<span class="line"><span>        xy = self.dddd_ocr(slider_bytes.content, background_bytes.content)</span></span>
+<span class="line"><span>        # print(xy)</span></span>
+<span class="line"><span>        # # print(xy, type(xy))  # 获得坐标</span></span>
+<span class="line"><span>        return xy</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    def check(self, guiji, slider_x, token):</span></span>
+<span class="line"><span>        # 校验接口</span></span>
+<span class="line"><span>        cb = self.js_code.call('window.get_cb')</span></span>
+<span class="line"><span>        data = self.js_code.call('get_data', guiji, token, slider_x)</span></span>
+<span class="line"><span>        # print(data)</span></span>
+<span class="line"><span>        url = "https://c.dun.163.com/api/v3/check"</span></span>
+<span class="line"><span>        params = {</span></span>
+<span class="line"><span>            "referer": "https://dun.163.com/trial/jigsaw",</span></span>
+<span class="line"><span>            "zoneId": "CN31",</span></span>
+<span class="line"><span>            "dt": "5A8duKA4b69EUwBQUFeWLtncnhBWAbeI",</span></span>
+<span class="line"><span>            "id": "07e2387ab53a4d6f930b8d9a9be71bdf",</span></span>
+<span class="line"><span>            "token": token,</span></span>
+<span class="line"><span>            "data": data,</span></span>
+<span class="line"><span>            "width": "320",</span></span>
+<span class="line"><span>            "type": "2",</span></span>
+<span class="line"><span>            "version": "2.28.5",</span></span>
+<span class="line"><span>            "cb": cb,</span></span>
+<span class="line"><span>            "user": "",</span></span>
+<span class="line"><span>            "extraData": "",</span></span>
+<span class="line"><span>            "bf": "0",</span></span>
+<span class="line"><span>            "runEnv": "10",</span></span>
+<span class="line"><span>            "sdkVersion": "",</span></span>
+<span class="line"><span>            "loadVersion": "2.5.3",</span></span>
+<span class="line"><span>            "iv": "4",</span></span>
+<span class="line"><span>            "callback": self.js_code.call('get_callback')</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        response = requests.get(url, headers=self.headers, params=params)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        print(response.text)</span></span>
+<span class="line"><span>        print(response)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    def main(self):</span></span>
+<span class="line"><span>        for i in range(10):</span></span>
+<span class="line"><span>            bg, token, front = self.get_one()</span></span>
+<span class="line"><span>            slider_x = self.parse_data(bg, front)</span></span>
+<span class="line"><span>            guiji = bezierTrajectory().generate_gj(slider_x + 5)</span></span>
+<span class="line"><span>            # print(guiji)</span></span>
+<span class="line"><span>            self.check(guiji, slider_x, token)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>if __name__ == '__main__':</span></span>
+<span class="line"><span>    yd = JYDX()</span></span>
+<span class="line"><span>    yd.main()</span></span>
+<span class="line"><span></span></span></code></pre>
+<ul>
+<li>轨迹代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> numpy </span><span style="color:#D73A49;--shiki-dark:#F97583">as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> np</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> math</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> random</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> bezierTrajectory</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> _bztsg</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, dataTrajectory):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        lengthOfdata </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> len</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(dataTrajectory)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> staer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(x):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            t </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((x </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> dataTrajectory[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">][</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]) </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (dataTrajectory[</span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">][</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> dataTrajectory[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">][</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]))</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            y </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> np.array([</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">], </span><span style="color:#E36209;--shiki-dark:#FFAB70">dtype</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">np.float64)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> s </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> range</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">len</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(dataTrajectory)):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                y </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> dataTrajectory[s] </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((math.factorial(lengthOfdata </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                        math.factorial(s) </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> math.factorial(lengthOfdata </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#D73A49;--shiki-dark:#F97583"> -</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> s))) </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> math.pow(t, s) </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> math.pow(</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#D73A49;--shiki-dark:#F97583"> -</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> t), lengthOfdata </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#D73A49;--shiki-dark:#F97583"> -</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> s))</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> y[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> staer</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> _type</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, type, x, numberList):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        numberListre </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> []</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        pin </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (x[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> x[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]) </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> numberList</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> type</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> range</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(numberList):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                numberListre.append(i </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pin)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pin </span><span style="color:#D73A49;--shiki-dark:#F97583">>=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                numberListre </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> numberListre[::</span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        elif</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> type</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> range</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(numberList):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                numberListre.append(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((i </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pin) </span><span style="color:#D73A49;--shiki-dark:#F97583">**</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">))</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            numberListre </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> numberListre[::</span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        elif</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> type</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> range</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(numberList):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                numberListre.append(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((i </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pin </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> x[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]) </span><span style="color:#D73A49;--shiki-dark:#F97583">**</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">))</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        elif</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> type</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            dataTrajectory </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [np.array([</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]), np.array([(x[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> x[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]) </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, (x[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> x[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]) </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.6</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]),</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                              np.array([x[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> x[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">], </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            fun </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">._bztsg(dataTrajectory)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            numberListre </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> range</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, numberList):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                numberListre.append(fun(i </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pin) </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> numberListre[</span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pin </span><span style="color:#D73A49;--shiki-dark:#F97583">>=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                numberListre </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> numberListre[::</span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        numberListre </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> np.abs(np.array(numberListre) </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> max</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(numberListre))</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        biaoNumberList </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((numberListre </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> numberListre[numberListre.argmin()]) </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                numberListre[numberListre.argmax()] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> numberListre[numberListre.argmin()])) </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (x[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> x[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]) </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> x[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        biaoNumberList[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> x[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        biaoNumberList[</span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> x[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> biaoNumberList</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> getFun</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, s):</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        '''</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :param s: 传入P点</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :return: 返回公式</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        '''</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        dataTrajectory </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> []</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> s:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            dataTrajectory.append(np.array(i))</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">._bztsg(dataTrajectory)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> simulation</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, start, end, le</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, deviation</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, bias</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">):</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        '''</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :param start:开始点的坐标 如 start = [0, 0]</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :param end:结束点的坐标 如 end = [100, 100]</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :param le:几阶贝塞尔曲线，越大越复杂 如 le = 4</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :param deviation:轨迹上下波动的范围 如 deviation = 10</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :param bias:波动范围的分布位置 如 bias = 0.5</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :return:返回一个字典equation对应该曲线的方程，P对应贝塞尔曲线的影响点</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        '''</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        start </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> np.array(start)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        end </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> np.array(end)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        cbb </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> []</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> le </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            e </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#D73A49;--shiki-dark:#F97583"> -</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> bias) </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (le </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            cbb </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [[bias </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> e </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i, bias </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> e </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (i </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)] </span><span style="color:#D73A49;--shiki-dark:#F97583">for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> range</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(le </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)]</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        dataTrajectoryList </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [start]</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        t </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> random.choice([</span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        w </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cbb:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            px1 </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> start[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> start[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]) </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (random.random() </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (i[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]) </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (i[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]))</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            p </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> np.array([px1, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">._bztsg([start, end])(px1) </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> t </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> deviation])</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            dataTrajectoryList.append(p)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            w </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> w </span><span style="color:#D73A49;--shiki-dark:#F97583">>=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                w </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                t </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> -</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> t</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        dataTrajectoryList.append(end)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"equation"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">._bztsg(dataTrajectoryList), </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"P"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: np.array(dataTrajectoryList)}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> trackArray</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, start, end, numberList, le</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, deviation</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, bias</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, type</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, cbb</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, yhh</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">):</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        '''</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :param start:开始点的坐标 如 start = [0, 0]</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :param end:结束点的坐标 如 end = [100, 100]</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :param numberList:返回的数组的轨迹点的数量 numberList = 150</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :param le:几阶贝塞尔曲线，越大越复杂 如 le = 4</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :param deviation:轨迹上下波动的范围 如 deviation = 10</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :param bias:波动范围的分布位置 如 bias = 0.5</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :param type:0表示均速滑动，1表示先慢后快，2表示先快后慢，3表示先慢中间快后慢 如 type = 1</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :param cbb:在终点来回摆动的次数</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :param yhh:在终点来回摆动的范围</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        :return:返回一个字典trackArray对应轨迹数组，P对应贝塞尔曲线的影响点</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        '''</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        s </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> []</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        fun </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.simulation(start, end, le, deviation, bias)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        w </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> fun[</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'P'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        fun </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> fun[</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"equation"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cbb </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            numberListOfcbb </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> round</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(numberList </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.2</span><span style="color:#D73A49;--shiki-dark:#F97583"> /</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (cbb </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">))</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            numberList </span><span style="color:#D73A49;--shiki-dark:#F97583">-=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (numberListOfcbb </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (cbb </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">))</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            xTrackArray </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">._type(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">type</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, [start[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">], end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]], numberList)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> xTrackArray:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                s.append([i, fun(i)])</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            dq </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> yhh </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cbb</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            kg </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            ends </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> np.copy(end)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> range</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(cbb):</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> kg </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    d </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> np.array([end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (yhh </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> dq </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i),</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                                  ((end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> start[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]) </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> start[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])) </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (yhh </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> dq </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i)) </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                                          end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> start[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]) </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> start[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])) </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])])</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    kg </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                else</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    d </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> np.array([end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (yhh </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> dq </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i),</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                                  ((end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> start[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]) </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> start[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])) </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (yhh </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> dq </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i)) </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                                          end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> start[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]) </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> start[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])) </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])])</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    kg </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">                # print(d)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                y </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.trackArray(ends, d, numberListOfcbb, </span><span style="color:#E36209;--shiki-dark:#FFAB70">le</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">deviation</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">bias</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">type</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">cbb</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">yhh</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                s </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> list</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(y[</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'trackArray'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                ends </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> d</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            y </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.trackArray(ends, end, numberListOfcbb, </span><span style="color:#E36209;--shiki-dark:#FFAB70">le</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">deviation</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">bias</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">type</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">cbb</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">yhh</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            s </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> list</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(y[</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'trackArray'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">])</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        else</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            xTrackArray </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">._type(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">type</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, [start[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">], end[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]], numberList)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> xTrackArray:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                s.append([i, fun(i)])</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"trackArray"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: np.array(s), </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"P"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: w}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> generate_gj</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, slider_x):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        guiji </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.trackArray([</span><span style="color:#005CC5;--shiki-dark:#79B8FF">4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">], [slider_x</span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">], slider_x </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 25</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">type</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">cbb</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">yhh</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">deviation</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">le</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)[</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'trackArray'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        # print(guiji)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        start_time </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 132</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        guiji_list </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> []</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> guiji:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            start_time </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> random.randint(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">50</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">80</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            aa </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#005CC5;--shiki-dark:#79B8FF">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(i[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]), </span><span style="color:#005CC5;--shiki-dark:#79B8FF">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(i[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]), start_time, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            # print(aa)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            guiji_list.append(aa)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> guiji_list</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> __name__</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '__main__'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    # 线性算法</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    track_ </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> bezierTrajectory()</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(track_.generate_gj(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">101</span><span style="color:#24292E;--shiki-dark:#E1E4E8">))</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">"""</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">考试  22 - 30    1号 考试简历讲解</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">"""</span></span>
+<span class="line"></span></code></pre> <div class="post-copyright"> <p><strong>本文标题：</strong>验证码专题：图片识别与滑块验证码协议</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/js-rev-21-captcha/">https://zhanzhenguan.github.io/blog/js-rev-21-captcha/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-01-basics/">JS 逆向基础：环境准备、核心语法与浏览器对象</a> <p>从 Node 环境准备与 JavaScript 逆向的基本概念入手，认识请求头、请求参数、Cookie、响应数据等常见加密形式；梳理变量与数据类型、函数、作用域、条件与循环、数组、对象、定时器、异步编程、JSON、Ajax，以及 window 对象下 document、location、history、screen 等常用属性，为后续调试与扣代码打基础。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-02-debugging/">JS 调试技巧：开发者工具、断点、方法栈与过 debugger</a> <p>介绍浏览器开发者工具中元素、网络、控制台、源代码、应用五个面板的常用操作；讲解断点的概念、调试控制按钮与各类断点的下法；通过 XHR 断点案例与事件监听器演示方法栈回溯加密位置；最后分析 debugger 语句的原理，给出方法置空、替换文件、代码注入三种绕过方式。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-03-hook/">HOOK 技术：定位加密、Cookie 与 XHR 拦截</a> <p>介绍 HOOK 技术的概念、可行性来源、使用场景与固定步骤；以定位加密位置为例演示 HOOK 的完整用法；讲解如何借助 Object.defineProperty 监听 Cookie 的读写；分别给出 HOOK XHR 请求与 XMLHttpRequest 拦截器的写法，并配爬虫案例说明。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/js-rev-20-akamai/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">Akamai 系列产品：逆向分析、风控分级与 TLS 指纹</div> </a> <a class="next" href="/blog/spider-01-intro/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">初识爬虫：概念、流程、HTTP/HTTPS 与编码</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"验证码专题：图片识别与滑块验证码协议","description":"介绍验证码图片的处理方式与 ddddocr 识别库的使用；围绕滑块验证码的协议，讲解轨迹算法与轨迹代码的实现。","datePublished":"2026-12-09T00:00:00.000Z","dateModified":"2026-12-09T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/js-rev-21-captcha/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

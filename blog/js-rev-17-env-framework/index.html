@@ -1,0 +1,370 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="补齐 JavaScript 原型与原型链、属性描述符、toString 检测等补环境所需的基础；介绍 vm2 沙箱模块及基于它搭建补环境框架的思路与实战小案例；说明现成补环境框架的使用方式与参数导出。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="补环境框架：原型链、环境检测与 vm2 沙箱"><meta property="og:description" content="补齐 JavaScript 原型与原型链、属性描述符、toString 检测等补环境所需的基础；介绍 vm2 沙箱模块及基于它搭建补环境框架的思路与实战小案例；说明现成补环境框架的使用方式与参数导出。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/js-rev-17-env-framework/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>补环境框架：原型链、环境检测与 vm2 沙箱</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/js/">JS 逆向</a>  <span class="sep">/</span> <span class="current">补环境框架：原型链、环境检测与 vm2 沙箱</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>补环境框架：原型链、环境检测与 vm2 沙箱</h1> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026年12月9日</time>  <span>· 约 5 分钟</span> <span>· 1576 字</span> <span class="meta-tags"> <a class="tag" href="/tags/js/">#JS 逆向</a><a class="tag" href="/tags/201cfada/">#逆向工程</a><a class="tag" href="/tags/javascript/">#JavaScript</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：JS 逆向学习笔记 </div> <ol> <li><a href="/blog/js-rev-01-basics/">JS 逆向基础：环境准备、核心语法与浏览器对象</a></li><li><a href="/blog/js-rev-02-debugging/">JS 调试技巧：开发者工具、断点、方法栈与过 debugger</a></li><li><a href="/blog/js-rev-03-hook/">HOOK 技术：定位加密、Cookie 与 XHR 拦截</a></li><li><a href="/blog/js-rev-04-exec-runtime/">JS 调用与扣代码：PyExecJS、Express 接口与调试方法</a></li><li><a href="/blog/js-rev-05-digest/">摘要算法：MD5、SHA、HMAC 及实战</a></li><li><a href="/blog/js-rev-06-symmetric/">对称加密：分组模式、DES、AES 与魔改算法</a></li><li><a href="/blog/js-rev-07-asymmetric/">非对称加密：特征识别与三个实战案例</a></li><li><a href="/blog/js-rev-08-webpack/">Webpack 打包：模块组织形式与扣模块方法</a></li><li><a href="/blog/js-rev-09-sm/">国密算法：SM2、SM3、SM4 及请求头与载荷实战</a></li><li><a href="/blog/js-rev-10-wasm/">WASM 专题：模块加载、导出函数调用与逆向案例</a></li><li><a href="/blog/js-rev-11-miniprogram/">微信小程序逆向：包结构、Webpack 导包文件与调试工具</a></li><li><a href="/blog/js-rev-12-obfuscation/">JavaScript 混淆技术：OB 混淆原理与项目实战</a></li><li><a href="/blog/js-rev-13-ast/">AST 技术：Babel 解析、遍历、节点还原与实战</a></li><li><a href="/blog/js-rev-14-rpc/">RPC 技术：WebSocket 通信、RPC 调用与实战</a></li><li><a href="/blog/js-rev-15-websocket/">WebSocket 专题：通信简介、逆向案例与 Protobuf</a></li><li><a href="/blog/js-rev-16-env/">补环境系列：环境检测、吐环境脚本、jsdom 与 JSVMP</a></li><li class="current">补环境框架：原型链、环境检测与 vm2 沙箱（本文）</li><li><a href="/blog/js-rev-18-cookie/">Cookie 反爬：常见形式与实战案例</a></li><li><a href="/blog/js-rev-19-ruishu/">瑞数安全产品：简介与瑞数 5、瑞数 6 逆向分析</a></li><li><a href="/blog/js-rev-20-akamai/">Akamai 系列产品：逆向分析、风控分级与 TLS 指纹</a></li><li><a href="/blog/js-rev-21-captcha/">验证码专题：图片识别与滑块验证码协议</a></li> </ol> </div> <p>补环境框架把浏览器环境的源码集中维护，让补环境的工作可以复用。本章先补齐原型链等前置知识，再介绍基于 vm2 的框架搭建与使用。</p>
+<h2 id="本章知识地图">本章知识地图</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mindmap</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  root((补环境框架))</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    原型和原型链</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    原型检测</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    脱环境框架学习- vm2</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      vm2</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      沙箱</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      大致过程</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      实战小案例</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      环境怎么正常拿下来</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    框架使用</span></span></code></pre>
+<h2 id="原型和原型链">原型和原型链</h2>
+<ol>
+<li><code>js</code>类继承</li>
+</ol>
+<ul>
+<li><code>js</code>创建类的关键字class, 通过<code>constructor</code>来进行初始化参数类似于python的<code>init</code></li>
+<li>需要继承类的话使用的关键字是<code>extends</code></li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>class Person{</span></span>
+<span class="line"><span>      constructor(name) {</span></span>
+<span class="line"><span>          this.name = name</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>      dance(){</span></span>
+<span class="line"><span>          console.log('跳舞')</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  class Student extends Person{</span></span>
+<span class="line"><span>      constructor(name, score) {</span></span>
+<span class="line"><span>          super(name)</span></span>
+<span class="line"><span>          this.score = score;</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>      introduce(){</span></span>
+<span class="line"><span>          console.log(`我是${this.name}, 考了${this.score}`)</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  var student = new Student('张三', 10)</span></span>
+<span class="line"><span>  console.log(student)</span></span>
+<span class="line"><span>  student.introduce()</span></span>
+<span class="line"><span>  student.dance()</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  class Teacher extends Person{</span></span>
+<span class="line"><span>      constructor(name, subject) {</span></span>
+<span class="line"><span>          super(name)</span></span>
+<span class="line"><span>          this.subject = subject;</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>      introduce(){</span></span>
+<span class="line"><span>          console.log(`我是${this.name}, 教的${this.subject}`)</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  var teacher = new Teacher('柏汌', 'python')</span></span>
+<span class="line"><span>  console.log(teacher)</span></span>
+<span class="line"><span>  teacher.introduce()</span></span>
+<span class="line"><span>  teacher.dance()</span></span></code></pre>
+<ol start="2">
+<li><code>js</code>原型</li>
+</ol>
+<ul>
+<li>实现案例</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>class Student{</span></span>
+<span class="line"><span>      constructor(name, score) {</span></span>
+<span class="line"><span>          this.name = name;</span></span>
+<span class="line"><span>          this.score = score;</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>      introduce(){</span></span>
+<span class="line"><span>          console.log(`我是${this.name}, 考了${this.score}`)</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  var student = new Student('张三', 10)</span></span>
+<span class="line"><span>  console.log(student)</span></span>
+<span class="line"><span>  student.introduce()</span></span></code></pre>
+<ul>
+<li>在当前这个案例当中,创建了一个<code>Student</code>类,里面有属性和方法,我们可以通过创建的对象访问对应的属性和方法</li>
+<li>但是当我们在但是输出这个对象时会看到,对象当中是没有introduce存在的,那我们为什么可以调用到introduce方法呢</li>
+<li>在我们打印对象的时候会看到除了属性以为,还有会有个<code>__proto__</code>(由于浏览器版本的不同,在新版浏览器当中你看到的可能是[[Prototype]]),我们在打开之后就能去看到里面有introduce方法,那<code>__proto__</code>就是我们所说的原型, <code>隐式原型</code></li>
+<li>在创建的类里面我们同样的可以进行操作,在<code>Student.prototype</code>,也会给我们输出一个对象,可以看到输出的这个对象,和我们刚刚输出的隐式原型是相等的,这个就是类的<code>显式原型</code></li>
+<li>最终结论:每个创建的对象都会有一个隐式原型,这个隐式原型所指向的就是创建这个对象的类的显式原型,当我们在一个对象中查找属性或者方法时,如果找不到的话,就会去到原型中去找.
+<img src="/blog/js-rev-17-env-framework/1.png" alt="图片"></li>
+</ul>
+<ol start="3">
+<li><code>js</code>原型链</li>
+</ol>
+<ul>
+<li>讲解案例</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>class Person{</span></span>
+<span class="line"><span>      constructor(name) {</span></span>
+<span class="line"><span>          this.name = name</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>      drink(){</span></span>
+<span class="line"><span>          console.log('喝水')</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  class Teacher extends Person{</span></span>
+<span class="line"><span>      constructor(name, subject) {</span></span>
+<span class="line"><span>          super(name)</span></span>
+<span class="line"><span>          this.subject = subject;</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>      introduce(){</span></span>
+<span class="line"><span>          console.log(`我是${this.name}, 教的${this.subject}`)</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  var teacher = new Teacher('柏汌', 'python')</span></span>
+<span class="line"><span>  console.log(teacher)</span></span>
+<span class="line"><span>  teacher.introduce()</span></span>
+<span class="line"><span>  teacher.drink()</span></span></code></pre>
+<ul>
+<li>在继承多个类的时候,他的原型层数会比较多,那我们通过这个原型网上找的这个链路就称为<code>原型链</code>
+<img src="/blog/js-rev-17-env-framework/2.png" alt="图片"></li>
+<li>如果说你想检验一个属性或者方法是自身所拥有的呢, 可以通过<code>hasOwnProperty</code>来检测</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>teacher.hasOwnProperty('name') -- > true</span></span>
+<span class="line"><span>  teacher.hasOwnProperty('teach') -- > false</span></span></code></pre>
+<ul>
+<li>那么<code>hasOwnProperty</code>这个方法是重哪里来的呢?</li>
+<li>在JavaScript中同样是存在一个顶层类object类, 和python的是有一致的地方, 这个<code>hasOwnProperty</code>方法就是<code>Object</code>原型当中的</li>
+</ul>
+<h2 id="原型检测">原型检测</h2>
+<p>官网:<a href="https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Reference/Global_Objects/Object/getOwnPropertyDescriptor">https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Reference/Global_Objects/Object/getOwnPropertyDescriptor</a>
+<code>Object.getOwnPropertyDescriptor()</code> 方法返回指定对象上一个自有属性对应的属性描述符。（自有属性指的是直接赋予该对象的属性，不需要从原型链上进行查找的属性）
+Object.getOwnPropertyDescriptor(object, propertyname)
+<strong>参数列表</strong></p>
+<table>
+<thead>
+<tr>
+<th><strong>参数</strong></th>
+<th><strong>描述</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>object</td>
+<td>必需。包含属性的对象。</td>
+</tr>
+<tr>
+<td><code>propertyname</code></td>
+<td>必需。属性的名称。</td>
+</tr>
+</tbody>
+</table>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>// 浏览器里面执行</span></span>
+<span class="line"><span>  Object.getOwnPropertyDescriptor(navigator,'userAgent') // ---》undefined</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  // node环境执行</span></span>
+<span class="line"><span>  var navigator = {</span></span>
+<span class="line"><span>      userAgent:"aaaaa"</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  Object.getOwnPropertyDescriptor(navigator,'userAgent')</span></span></code></pre>
+<p><strong>value</strong>:与属性关联的值（仅限数据描述符）。
+<strong>writable</strong>:当且仅当与属性关联的值可以更改时，为 <code>true</code>（仅限数据描述符）
+<strong>configurable</strong>:当且仅当此属性描述符的类型可以更改且该属性可以从相应对象中删除时，为 <code>true</code>。
+<strong>enumerable</strong>:当且仅当此属性在相应对象的属性枚举中出现时，为 <code>true</code>。</p>
+<ol>
+<li>补属性</li>
+</ol>
+<ul>
+<li>第1种方式,直接通过navigator来补他的隐式原型</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>navigator = {}</span></span>
+<span class="line"><span>  navigator.__proto__.userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36'</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  console.log(navigator.userAgent);</span></span>
+<span class="line"><span>  console.log(Object.getOwnPropertyDescriptor(navigator, 'userAgent'));</span></span></code></pre>
+<ul>
+<li>第二种, 通过navigator创建的类来补显式原型</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>var Navigator = function() {};</span></span>
+<span class="line"><span>  Navigator.prototype = {"userAgent": "123123123"};</span></span>
+<span class="line"><span>  navigator = new Navigator();</span></span>
+<span class="line"><span>  console.log(navigator.userAgent)</span></span>
+<span class="line"><span>  console.log(Object.getOwnPropertyDescriptor(navigator, 'userAgent'));</span></span></code></pre>
+<ol start="2">
+<li>补方法</li>
+</ol>
+<ul>
+<li>之前的操作</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>document = {}</span></span>
+<span class="line"><span>  document.createElement = function (){}</span></span>
+<span class="line"><span>  // createElement方法在document前两级的对象当中</span></span>
+<span class="line"><span>  Object.getOwnPropertyDescriptor(document.__proto__.__proto__, 'createElement')</span></span></code></pre>
+<ul>
+<li>通过原型来补</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>Document = function Document(){}</span></span>
+<span class="line"><span>  // Object.defineProperty 直接在一个对象上定义一个新属性，或修改其现有属性，并返回此对象。</span></span>
+<span class="line"><span>  Object.defineProperty(Document.prototype,'createElement',{</span></span>
+<span class="line"><span>      configurable: true,</span></span>
+<span class="line"><span>      enumerable: true,</span></span>
+<span class="line"><span>      value: function createElement(){},</span></span>
+<span class="line"><span>      writable: true,</span></span>
+<span class="line"><span>  })</span></span>
+<span class="line"><span>  HTMLDocument = function HTMLDocument(){}</span></span>
+<span class="line"><span>  //可以将一个指定对象的原型（即内部的隐式原型属性）设置为另一个对象</span></span>
+<span class="line"><span>  Object.setPrototypeOf(HTMLDocument.prototype,Document.prototype)</span></span>
+<span class="line"><span>  document = new HTMLDocument()</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  console.log(Object.getOwnPropertyDescriptor(document.__proto__.__proto__, 'createElement'));</span></span></code></pre>
+<ol start="3">
+<li><code>toString</code>检测
+在 JavaScript 中，<code>toString()</code> 是一个内置函数，用于将一个值转换为字符串。
+<code>toString()</code> 方法可以应用于大部分 JavaScript 值类型，包括数字、布尔值、对象、数组等。它的返回值是表示该值的字符串。
+document.createElement.toString()
+正常我们补环境</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>document = {}</span></span>
+<span class="line"><span>  document.createElement = function(){}</span></span>
+<span class="line"><span>  // document.createElement.toString();</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  // 网页上输出 function createElement() { [native code] }</span></span>
+<span class="line"><span>  document.createElement.toString =function(){</span></span>
+<span class="line"><span>      return 'function createElement() { [native code] }'</span></span>
+<span class="line"><span>  }</span></span></code></pre>
+<h2 id="脱环境框架学习--vm2">脱环境框架学习- vm2</h2>
+<ol>
+<li>简介</li>
+</ol>
+<h3 id="1-vm2">1. <code>vm2</code></h3>
+<p><code>vm2</code> 是<code>Node.js</code> 中的一个模块，它提供了一种在一个沙箱环境中执行 JavaScript 代码的方式。沙箱环境允许你在一个相对安全的环境中运行不信任的代码，防止恶意代码对系统的损害。<code>vm2</code> 的主要作用是创建和管理这样的沙箱环境。</p>
+<h3 id="2-沙箱">2. 沙箱</h3>
+<p>沙箱是一种安全机制，用于在计算机系统中隔离和限制程序或代码的执行环境，以防止对系统的不良影响。有点类似于python的虚拟环境,要是虚拟环境崩溃不会影响到真实环境,
+简而言之，<code>vm</code>提供了一个干净的独立环境，提供测试, 帮助我们打造一个真实的浏览器环境.
+在<code>Nodejs</code>中，我们可以通过引入<code>vm</code>模块来创建一个“沙箱”，但其实这个<code>vm</code>模块的隔离功能并不完善，还有很多缺陷，因此Node后续升级了<code>vm</code>，也就是现在的<code>vm2</code>沙箱，<code>vm2</code>引用了<code>vm</code>模块的功能，并在其基础上做了一些优化。
+安装命令
+npm install vm2
+示例：我们只需要实例化之后调用 <code>run</code> 方法即可运行一段脚本。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const {VM, VMScript} = require("vm2");</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  const script = new VMScript("let a = 2;a");</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  let vm = new VM();</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  console.log(vm.run(script));</span></span></code></pre>
+<p>2.补环境框架搭建</p>
+<h3 id="1-大致过程">1. 大致过程</h3>
+<ul>
+<li>搭建框架可以分为3部分大的内容</li>
+<li>需要加载的环境,一般是存放在<code>evn</code>文件当中</li>
+<li>需要补环境的代码</li>
+<li><code>vm2</code>加载全部文件到沙箱环境
+<img src="/blog/js-rev-17-env-framework/3.png" alt="图片"></li>
+</ul>
+<h3 id="2-实战小案例">2. 实战小案例</h3>
+<ul>
+<li>需要判断环境的代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>function main(){</span></span>
+<span class="line"><span>      var toString = Object.prototype.toString;</span></span>
+<span class="line"><span>      if (toString.apply(document.createElement).indexOf('native code') ) {</span></span>
+<span class="line"><span>          // 检测描述符</span></span>
+<span class="line"><span>          var descriptor = Object.getOwnPropertyDescriptor(document.__proto__.__proto__, 'createElement');</span></span>
+<span class="line"><span>          if(descriptor &#x26;&#x26; descriptor.writable &#x26;&#x26; descriptor.configurable &#x26;&#x26; descriptor.enumerable) {</span></span>
+<span class="line"><span>               return '环境通过'</span></span>
+<span class="line"><span>            }else {</span></span>
+<span class="line"><span>              return '描述符环境失败'</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>      }else {</span></span>
+<span class="line"><span>          return 'toString环境失败'</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  main()</span></span></code></pre>
+<ul>
+<li>主文件运行的代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>// 砂箱的目的就是想使用node环境 又不想被网站检测</span></span>
+<span class="line"><span>  const {VM,VMScript} = require('vm2');</span></span>
+<span class="line"><span>  const vm = new VM();</span></span>
+<span class="line"><span>  const fs = require('fs')</span></span>
+<span class="line"><span>  const {read} = require('./env/main')  // 环境相关的代码</span></span>
+<span class="line"><span>  const {readJsCode} = require('./JsCode/main')  // 需要操作的JS代码</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  let jscode = "";</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  jscode += read()</span></span>
+<span class="line"><span>  jscode += readJsCode()</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  const script = new VMScript(jscode, {filename: '/myvmscript.js'});</span></span>
+<span class="line"><span>  console.log(vm.run(script));</span></span></code></pre>
+<ul>
+<li>补的<code>createElement</code>环境代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>Document = function Document(){}</span></span>
+<span class="line"><span>  // Object.defineProperty 直接在一个对象上定义一个新属性，或修改其现有属性，并返回此对象。</span></span>
+<span class="line"><span>  Object.defineProperty(Document.prototype,'createElement',{</span></span>
+<span class="line"><span>      configurable: true,</span></span>
+<span class="line"><span>      enumerable: true,</span></span>
+<span class="line"><span>      value: function createElement(){},</span></span>
+<span class="line"><span>      writable: true,</span></span>
+<span class="line"><span>  })</span></span>
+<span class="line"><span>  HTMLDocument = function HTMLDocument(){}</span></span>
+<span class="line"><span>  //可以将一个指定对象的原型（即内部的隐式原型属性）设置为另一个对象</span></span>
+<span class="line"><span>  Object.setPrototypeOf(HTMLDocument.prototype,Document.prototype)</span></span>
+<span class="line"><span>  document = new HTMLDocument()</span></span></code></pre>
+<h3 id="3环境怎么正常拿下来">3.环境怎么正常拿下来</h3>
+<ul>
+<li>这里我们是直接用的之前的代码,实际上我们是要用浏览器的生成<code>createElement</code>js源代码才行</li>
+<li>我们需要把这些环境一个个的重浏览器把他拖下来,可以通过<code>dir</code>的方式一个个去找,需要需要的全部<code>js</code>代码都拿过来
+<img src="/blog/js-rev-17-env-framework/4.png" alt="图片"></li>
+<li>也能在chrome源码中去找到这些文件</li>
+<li>地址:<a href="https://github.com/chromium/chromium">https://github.com/chromium/chromium</a>
+<img src="/blog/js-rev-17-env-framework/5.png" alt="图片"></li>
+<li>总额言之,要他的源代码信息要拿下来可以说是非常麻烦的,我们没有必要去硬扣,太耽误时间了,也不是我们要考虑的问题,</li>
+<li>可以直接在<code>github</code>找别人已经写好的现成框架代码,我们没有必要去搞这些
+<img src="/blog/js-rev-17-env-framework/6.png" alt="图片"></li>
+<li>这些现成的框架已经帮我们把所有的环境都拿下来了,可以直接用</li>
+</ul>
+<h2 id="框架使用">框架使用</h2>
+<ul>
+<li>也有现成的封装框架可以直接拿来用，省掉重复搭环境的时间
+<img src="/blog/js-rev-17-env-framework/7.png" alt="图片"></li>
+<li>环境文件都在<code>env</code>当中</li>
+<li>我们需要把需要执行的<code>js</code>代码放在run文件当中</li>
+<li>主执行文件是<code>main.js</code>
+1.参数导出</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>var express = require('express')</span></span>
+<span class="line"><span>  var app = express()</span></span>
+<span class="line"><span>  function ths(){</span></span>
+<span class="line"><span>      const { VM, VMScript } = require("vm2")</span></span>
+<span class="line"><span>      const vm = new VM();</span></span>
+<span class="line"><span>      vm.setGlobal('bofs', fs)</span></span>
+<span class="line"><span>      vm.setGlobal('bobo$',bobo$)</span></span>
+<span class="line"><span>      // debugger</span></span>
+<span class="line"><span>      vm.setGlobal('bobocheerio',cheerio)</span></span>
+<span class="line"><span>      vm.setGlobal('bocreateCanvas',createCanvas)</span></span>
+<span class="line"><span>      const codeTest=`${configCode}${log_code}${toolsCode}${envCode}${globadlThis}${globalInit}${userInit}${proxyObj};;${jscode}${asyncCode};console.table(myloglist);debugger;${last_deal}`</span></span>
+<span class="line"><span>      const script = new VMScript(codeTest, "./debugJS.js")</span></span>
+<span class="line"><span>      const result = vm.run(script);</span></span>
+<span class="line"><span>      return result</span></span>
+<span class="line"><span>      // console.log(result)</span></span>
+<span class="line"><span>      // fs.writeFileSync(`${run_path}/output.js`,codeTest)</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  // ths()</span></span>
+<span class="line"><span>  app.get('/', function (req, res){</span></span>
+<span class="line"><span>          data = req.query.data</span></span>
+<span class="line"><span>      console.log(data)</span></span>
+<span class="line"><span>      res.send(ths())</span></span>
+<span class="line"><span>  })</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  app.listen(3000, function (){</span></span>
+<span class="line"><span>      console.log('启动')</span></span>
+<span class="line"><span>  })</span></span></code></pre> <div class="post-copyright"> <p><strong>本文标题：</strong>补环境框架：原型链、环境检测与 vm2 沙箱</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/js-rev-17-env-framework/">https://zhanzhenguan.github.io/blog/js-rev-17-env-framework/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-01-basics/">JS 逆向基础：环境准备、核心语法与浏览器对象</a> <p>从 Node 环境准备与 JavaScript 逆向的基本概念入手，认识请求头、请求参数、Cookie、响应数据等常见加密形式；梳理变量与数据类型、函数、作用域、条件与循环、数组、对象、定时器、异步编程、JSON、Ajax，以及 window 对象下 document、location、history、screen 等常用属性，为后续调试与扣代码打基础。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-02-debugging/">JS 调试技巧：开发者工具、断点、方法栈与过 debugger</a> <p>介绍浏览器开发者工具中元素、网络、控制台、源代码、应用五个面板的常用操作；讲解断点的概念、调试控制按钮与各类断点的下法；通过 XHR 断点案例与事件监听器演示方法栈回溯加密位置；最后分析 debugger 语句的原理，给出方法置空、替换文件、代码注入三种绕过方式。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-03-hook/">HOOK 技术：定位加密、Cookie 与 XHR 拦截</a> <p>介绍 HOOK 技术的概念、可行性来源、使用场景与固定步骤；以定位加密位置为例演示 HOOK 的完整用法；讲解如何借助 Object.defineProperty 监听 Cookie 的读写；分别给出 HOOK XHR 请求与 XMLHttpRequest 拦截器的写法，并配爬虫案例说明。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/js-rev-16-env/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">补环境系列：环境检测、吐环境脚本、jsdom 与 JSVMP</div> </a> <a class="next" href="/blog/js-rev-18-cookie/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">Cookie 反爬：常见形式与实战案例</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"补环境框架：原型链、环境检测与 vm2 沙箱","description":"补齐 JavaScript 原型与原型链、属性描述符、toString 检测等补环境所需的基础；介绍 vm2 沙箱模块及基于它搭建补环境框架的思路与实战小案例；说明现成补环境框架的使用方式与参数导出。","datePublished":"2026-12-09T00:00:00.000Z","dateModified":"2026-12-09T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/js-rev-17-env-framework/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

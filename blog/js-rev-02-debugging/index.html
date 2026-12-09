@@ -1,0 +1,345 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="介绍浏览器开发者工具中元素、网络、控制台、源代码、应用五个面板的常用操作；讲解断点的概念、调试控制按钮与各类断点的下法；通过 XHR 断点案例与事件监听器演示方法栈回溯加密位置；最后分析 debugger 语句的原理，给出方法置空、替换文件、代码注入三种绕过方式。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="JS 调试技巧：开发者工具、断点、方法栈与过 debugger"><meta property="og:description" content="介绍浏览器开发者工具中元素、网络、控制台、源代码、应用五个面板的常用操作；讲解断点的概念、调试控制按钮与各类断点的下法；通过 XHR 断点案例与事件监听器演示方法栈回溯加密位置；最后分析 debugger 语句的原理，给出方法置空、替换文件、代码注入三种绕过方式。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/js-rev-02-debugging/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>JS 调试技巧：开发者工具、断点、方法栈与过 debugger</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/js/">JS 逆向</a>  <span class="sep">/</span> <span class="current">JS 调试技巧：开发者工具、断点、方法栈与过 debugger</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>JS 调试技巧：开发者工具、断点、方法栈与过 debugger</h1> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026年12月9日</time>  <span>· 约 6 分钟</span> <span>· 2093 字</span> <span class="meta-tags"> <a class="tag" href="/tags/js/">#JS 逆向</a><a class="tag" href="/tags/201cfada/">#逆向工程</a><a class="tag" href="/tags/javascript/">#JavaScript</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：JS 逆向学习笔记 </div> <ol> <li><a href="/blog/js-rev-01-basics/">JS 逆向基础：环境准备、核心语法与浏览器对象</a></li><li class="current">JS 调试技巧：开发者工具、断点、方法栈与过 debugger（本文）</li><li><a href="/blog/js-rev-03-hook/">HOOK 技术：定位加密、Cookie 与 XHR 拦截</a></li><li><a href="/blog/js-rev-04-exec-runtime/">JS 调用与扣代码：PyExecJS、Express 接口与调试方法</a></li><li><a href="/blog/js-rev-05-digest/">摘要算法：MD5、SHA、HMAC 及实战</a></li><li><a href="/blog/js-rev-06-symmetric/">对称加密：分组模式、DES、AES 与魔改算法</a></li><li><a href="/blog/js-rev-07-asymmetric/">非对称加密：特征识别与三个实战案例</a></li><li><a href="/blog/js-rev-08-webpack/">Webpack 打包：模块组织形式与扣模块方法</a></li><li><a href="/blog/js-rev-09-sm/">国密算法：SM2、SM3、SM4 及请求头与载荷实战</a></li><li><a href="/blog/js-rev-10-wasm/">WASM 专题：模块加载、导出函数调用与逆向案例</a></li><li><a href="/blog/js-rev-11-miniprogram/">微信小程序逆向：包结构、Webpack 导包文件与调试工具</a></li><li><a href="/blog/js-rev-12-obfuscation/">JavaScript 混淆技术：OB 混淆原理与项目实战</a></li><li><a href="/blog/js-rev-13-ast/">AST 技术：Babel 解析、遍历、节点还原与实战</a></li><li><a href="/blog/js-rev-14-rpc/">RPC 技术：WebSocket 通信、RPC 调用与实战</a></li><li><a href="/blog/js-rev-15-websocket/">WebSocket 专题：通信简介、逆向案例与 Protobuf</a></li><li><a href="/blog/js-rev-16-env/">补环境系列：环境检测、吐环境脚本、jsdom 与 JSVMP</a></li><li><a href="/blog/js-rev-17-env-framework/">补环境框架：原型链、环境检测与 vm2 沙箱</a></li><li><a href="/blog/js-rev-18-cookie/">Cookie 反爬：常见形式与实战案例</a></li><li><a href="/blog/js-rev-19-ruishu/">瑞数安全产品：简介与瑞数 5、瑞数 6 逆向分析</a></li><li><a href="/blog/js-rev-20-akamai/">Akamai 系列产品：逆向分析、风控分级与 TLS 指纹</a></li><li><a href="/blog/js-rev-21-captcha/">验证码专题：图片识别与滑块验证码协议</a></li> </ol> </div> <p>要解决的是“怎么在浏览器里找到加密代码”。顺序是先熟悉开发者工具，再掌握断点与方法栈，最后处理会不断中断调试的 debugger。</p>
+<h2 id="本章知识地图">本章知识地图</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mindmap</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  root((JS 调试技巧))</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    浏览器开发者工具</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      元素面板</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      网络面板</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      控制台面板</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      源代码面板</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      利用源代码面板（替换功能）显示自定义信息</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      应用面板</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    断点讲解</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      断点概念</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      断点调试控制按钮简介</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      断点方法</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      网站加载时间轴</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      断点示例</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    方法栈</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      代码说明</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      XHR 断点案例</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      事件监听器</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    debugger 原理</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      示范样例</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      浏览器过 debugger</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      方法置空</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      替换文件</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      代码注入（hook）</span></span></code></pre>
+<h2 id="浏览器开发者工具">浏览器开发者工具</h2>
+<h3 id="元素面板">元素面板</h3>
+<p>展示浏览器渲染之后的页面。</p>
+<p><img src="/blog/js-rev-02-debugging/1.png" alt="图片"></p>
+<h3 id="网络面板">网络面板</h3>
+<p>浏览器请求的数据都会加载到网络面板。</p>
+<p><img src="/blog/js-rev-02-debugging/2.png" alt="图片"></p>
+<h3 id="控制台面板">控制台面板</h3>
+<p>可以在控制台调试代码，代码执行完成后可以 <code>ctrl + L</code> 清空代码。</p>
+<p><img src="/blog/js-rev-02-debugging/3.png" alt="图片"></p>
+<h3 id="源代码面板">源代码面板</h3>
+<ul>
+<li>网页：当前网站加载的源代码位置</li>
+<li>工作区：用不到，前端工程师会用</li>
+<li>替换：替换网站代码信息，访问网站的时候，就是走的自己替换的文件</li>
+<li>代码段：可以编写测试代码</li>
+</ul>
+<p><img src="/blog/js-rev-02-debugging/4.png" alt="图片"></p>
+<p><img src="/blog/js-rev-02-debugging/5.png" alt="图片"></p>
+<h3 id="利用源代码面板替换功能显示自定义信息">利用源代码面板（替换功能）显示自定义信息</h3>
+<ol>
+<li>在任意盘符下创建文件夹用于保存自定义替换文件（可以在桌面创建）</li>
+<li>在替换面板选中新建的文件夹</li>
+</ol>
+<p><img src="/blog/js-rev-02-debugging/6.png" alt="图片"></p>
+<ol start="3">
+<li>选中替换的文件夹后点击允许</li>
+</ol>
+<p><img src="/blog/js-rev-02-debugging/7.png" alt="图片"></p>
+<ol start="4">
+<li>选择你要替换的文件并在来源面板中打开</li>
+</ol>
+<p><img src="/blog/js-rev-02-debugging/8.png" alt="图片"></p>
+<ol start="5">
+<li>修改文件内容并保存到本地</li>
+</ol>
+<p><img src="/blog/js-rev-02-debugging/9.png" alt="图片"></p>
+<p><img src="/blog/js-rev-02-debugging/10.png" alt="图片"></p>
+<h3 id="应用面板">应用面板</h3>
+<p>用来查看和删除 <code>cookie</code> 信息。</p>
+<p><img src="/blog/js-rev-02-debugging/11.png" alt="图片"></p>
+<h2 id="断点讲解">断点讲解</h2>
+<h3 id="断点概念">断点概念</h3>
+<p>开发人员可以通过在源代码中设置断点来控制程序执行流程。一旦程序执行到设置的断点位置，它就会在那里暂停，使得开发人员可以逐步执行代码、观察变量的值，并进行其他调试操作。</p>
+<p>它的作用是可以帮助我们去定位数据加密的位置。</p>
+<h3 id="断点调试控制按钮简介">断点调试控制按钮简介</h3>
+<p><img src="/blog/js-rev-02-debugging/12.png" alt="图片"></p>
+<p>图标从左至右依次介绍：</p>
+<ol>
+<li>暂停/恢复脚本执行（<code>Pause/Resume script execution</code>）：
+<ul>
+<li>图标通常显示为暂停（<code>||</code>）或播放（<code>▶</code>）。</li>
+<li>当脚本正在运行时，点击暂停（<code>||</code>）会中断脚本的执行，停在当前执行的代码行或下一个断点处。</li>
+<li>当脚本因断点或 <code>debugger</code> 语句暂停时，图标会变为播放（<code>▶</code>），点击它会恢复脚本执行，直到遇到下一个断点或脚本执行完毕。</li>
+</ul>
+</li>
+<li>跳过下一个函数调用（<code>Step over next function call</code>）：
+<ul>
+<li>图标通常是一个向下弯曲的箭头越过一个点（<code>↷</code>）。</li>
+<li>当执行暂停在包含函数调用的一行时，点击此按钮会执行该函数调用，然后暂停在同一层级的下一行代码。它不会进入被调用函数的内部。</li>
+</ul>
+</li>
+<li>进入下一个函数调用（<code>Step into next function call</code>）：
+<ul>
+<li>图标通常是一个向下的箭头指向一个点（<code>↓</code>）。</li>
+<li>当执行暂停在包含函数调用的一行时，点击此按钮会进入被调用函数的第一行代码处暂停。如果当前行没有函数调用，则行为类似下一步。</li>
+</ul>
+</li>
+<li>跳出当前函数（<code>Step out of current function</code>）：
+<ul>
+<li>图标通常是一个向上的箭头指离一个点（<code>↑</code>）。</li>
+<li>当执行暂停在某个函数内部时，点击此按钮会继续执行该函数的剩余部分，然后在调用该函数的那一行代码的下一行暂停。</li>
+</ul>
+</li>
+<li>下一步（<code>Step</code>）：
+<ul>
+<li>图标通常是一个向右的箭头指向一个点（<code>→•</code>）。</li>
+<li>点击此按钮会执行下一条代码语句，然后暂停。如果下一条语句是函数调用，它可能会进入该函数（行为有时类似进入）。</li>
+</ul>
+</li>
+<li>停用/启用所有断点（<code>Deactivate/Activate breakpoints</code>）：
+<ul>
+<li>图标通常是一个带有斜线的断点标记（<code>🚫</code>）。</li>
+<li>点击此按钮可以临时禁用所有已设置的断点，再次点击则重新启用它们。这在你想要让代码完整运行一次而不停在任何断点处时很有用，但又不想逐个移除断点。</li>
+</ul>
+</li>
+</ol>
+<h3 id="断点方法">断点方法</h3>
+<blockquote>
+<p><code>DOM</code> 事件断点定位加密位置</p>
+</blockquote>
+<p><code>DOM</code> 事件断点是在浏览器的开发者工具中提供的一种调试工具，用于在特定类型的 <code>DOM</code> 事件被触发时暂停 <code>JavaScript</code> 执行。使用 <code>DOM</code> 事件断点，你可以指定在哪些 <code>DOM</code> 事件上设置断点，比如点击（<code>click</code>）、改变（<code>change</code>）、加载（<code>load</code>）等。一旦设置了 <code>DOM</code> 事件断点，当相应的事件被触发时，浏览器会自动在触发事件的 <code>JavaScript</code> 代码行上暂停执行，从而允许你检查当前的程序状态、变量值，以及执行堆栈信息等。</p>
+<ul>
+<li>执行的比较靠前，距离加密函数比较远</li>
+</ul>
+<blockquote>
+<p><code>XHR</code> 断点定位加密位置</p>
+</blockquote>
+<p><code>XHR</code> 断点是在浏览器的开发者工具中设置的一种调试工具，用于在进行网络请求时暂停 <code>JavaScript</code> 执行。</p>
+<ul>
+<li>执行比较靠后，距离加密函数相对较近，可以根据栈快速定位</li>
+<li>注意：非 <code>XHR</code> 发送的接口就无法断点</li>
+</ul>
+<h3 id="网站加载时间轴">网站加载时间轴</h3>
+<p>加载 <code>HTML</code> -> 加载 <code>JS</code> -> 运行 <code>JS</code> 初始化 -> 用户触发某个事件 -> 调用某段 <code>JS</code> -> 加密函数 -> 给服务器发信息（<code>XHR-SEND</code>）-> 接收到服务器数据 -> 解密函数（如果数据加密的话）-> 刷新网页渲染</p>
+<h3 id="断点示例">断点示例</h3>
+<ul>
+<li>网址：<code>https://oauth.d.cn/auth/goLogin.html</code></li>
+<li>关键字定位</li>
+<li>跳过子函数（次态函数）执行：只在主函数内一步一步执行，不进入子函数内部</li>
+<li>进入子函数（次态函数）执行：在主函数内部一步一步执行，如果遇到子函数，会跳转到子函数内部一步一步执行</li>
+<li>跳出当前函数，回到调用位置</li>
+<li>单步执行，会进入到函数内部，更加细致</li>
+<li>屏蔽断点</li>
+</ul>
+<h2 id="方法栈">方法栈</h2>
+<p><strong>栈是一种先进后出的特殊线性表结构。</strong> 调用栈是解析器的一种机制，可以在脚本调用多个函数时，通过这种机制，我们能够追踪到哪个函数正在执行，执行的函数体又调用了哪个函数。</p>
+<ul>
+<li>当脚本要调用一个函数时，解析器把该函数添加到栈中并且执行这个函数。</li>
+<li>任何被这个函数调用的函数会进一步添加到调用栈中，并且运行到它们被上个程序调用的位置。</li>
+<li>当函数运行结束后，解释器将它从堆栈中取出，并在主代码列表中继续执行代码。</li>
+</ul>
+<p><img src="/blog/js-rev-02-debugging/13.png" alt="图片"></p>
+<h3 id="代码说明">代码说明</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> cc</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">a</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">b</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(a </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> b)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'调用的cc函数'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> bb</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">a</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">b</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(a </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> b)</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    cc</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'调用的bb函数'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> aa</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">a</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">b</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    bb</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(a, b)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'调用的aa函数'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">aa</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span></code></pre>
+<h3 id="xhr-断点案例"><code>XHR</code> 断点案例</h3>
+<blockquote>
+<p><code>XHR</code> 断点调试查看调用堆栈并获取密码加密位置，网址：<code>https://oauth.d.cn/auth/goLogin.html</code></p>
+</blockquote>
+<ol>
+<li>点击登录按钮后通过 <code>XHR</code> 获取 <code>API</code> 接口</li>
+</ol>
+<p><img src="/blog/js-rev-02-debugging/14.png" alt="图片"></p>
+<ol start="2">
+<li>通过 <code>XHR</code> 断点定位发送数据的函数位置</li>
+</ol>
+<p><img src="/blog/js-rev-02-debugging/15.png" alt="图片"></p>
+<ol start="3">
+<li>根据调用堆栈的函数执行顺序定位密码加密位置</li>
+</ol>
+<p><img src="/blog/js-rev-02-debugging/16.png" alt="图片"></p>
+<h3 id="事件监听器">事件监听器</h3>
+<blockquote>
+<p>根据点击事件定位代码触发的位置，网址：<code>https://oauth.d.cn/auth/goLogin.html</code></p>
+</blockquote>
+<ol>
+<li>通过元素选择器定位到登录按钮并选择事件监听器</li>
+</ol>
+<p><img src="/blog/js-rev-02-debugging/17.png" alt="图片"></p>
+<ol start="2">
+<li>点击进入到触发 <code>button</code> 的函数代码内部并设置断点（断点应打在函数内部的执行代码上）</li>
+</ol>
+<p><img src="/blog/js-rev-02-debugging/18.png" alt="图片"></p>
+<h2 id="debugger-原理"><code>debugger</code> 原理</h2>
+<p>在爬虫开发中可能会遇到 <code>debugger</code> 暂停的问题，通常是因为目标网站使用了反爬虫技术，故意在代码中插入 <code>debugger;</code> 语句或设置断点来干扰自动化工具（如爬虫）。</p>
+<h3 id="示范样例">示范样例</h3>
+<blockquote>
+<p>定时器 <code>debugger</code></p>
+</blockquote>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="html"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;!</span><span style="color:#22863A;--shiki-dark:#85E89D">DOCTYPE</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> html</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">html</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> lang</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"en"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">head</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">meta</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> charset</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"UTF-8"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">title</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>测试&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">title</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">head</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">h1</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> id</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"box"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">h1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">body</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">script</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    var</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> temp </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> document.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getElementById</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'box'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> debug_func</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        debugger</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    setInterval</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(debug_func, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">100</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    temp.innerHTML </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "大家晚上好"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">script</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">body</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">html</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span></code></pre>
+<blockquote>
+<p>控制台检测</p>
+</blockquote>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="html"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;!</span><span style="color:#22863A;--shiki-dark:#85E89D">DOCTYPE</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> html</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">html</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> lang</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"en"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">head</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">meta</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> charset</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"UTF-8"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">title</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>测试&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">title</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">head</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">body</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">hello</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">body</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">script</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> detectDevTools</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        var</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> threshold </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 200</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        var</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> widthThreshold </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.outerWidth </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerWidth </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> threshold;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        var</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> heightThreshold </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.outerHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> threshold;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (widthThreshold </span><span style="color:#D73A49;--shiki-dark:#F97583">||</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> heightThreshold) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            debugger</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'控制台打开了...'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    setInterval</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(detectDevTools, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">100</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">script</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">html</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span></code></pre>
+<blockquote>
+<p>构造器断点</p>
+</blockquote>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="html"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;!</span><span style="color:#22863A;--shiki-dark:#85E89D">DOCTYPE</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> html</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">html</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> lang</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"en"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">head</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">meta</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> charset</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"UTF-8"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">title</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>测试&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">title</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">head</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">body</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">hello</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">body</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">script</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 方式一</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> check</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 定义内部函数 do_check</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> do_check</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            (</span><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> () {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }[</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"constructor"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">](</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"debugger"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)()); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 动态执行 debugger 语句</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            do_check</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#005CC5;--shiki-dark:#79B8FF">arguments</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 递归调用，传入参数自增</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            do_check</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 调用 do_check，初始参数为 0</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (err) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(err); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 捕获并打印异常</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    check</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 调用 check 函数</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 方式二</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 使用 Function 构造函数动态创建包含 debugger 的函数</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // variable = Function("debugger;");</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 执行动态创建的函数</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // variable();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">script</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">html</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span></code></pre>
+<h3 id="浏览器过-debugger">浏览器过 <code>debugger</code></h3>
+<ol>
+<li>不在此处暂停：鼠标右击代码行号，一律不在此处暂停</li>
+</ol>
+<p><img src="/blog/js-rev-02-debugging/19.png" alt="图片"></p>
+<ol start="2">
+<li>编辑断点：
+<ul>
+<li>当浏览器运行到这个 <code>debugger</code> 代码的时候，这个时候它为 <code>true</code>，肯定会执行我们的 <code>debugger</code> 代码，那我们可以用浏览器的功能给它改成 <code>false</code></li>
+<li>鼠标右击行号，添加条件断点，添加一个不成立的条件</li>
+<li>写 <code>1===0</code> 的条件，永远为假，就永远不会进入这个断点了</li>
+</ul>
+</li>
+</ol>
+<p><img src="/blog/js-rev-02-debugging/20.png" alt="图片"></p>
+<p><img src="/blog/js-rev-02-debugging/21.png" alt="图片"></p>
+<h3 id="方法置空">方法置空</h3>
+<p>无限 <code>debugger</code> 产生的原因是 <code>setInterval</code> 这个函数造成的，所以我们可以重写这个函数，使无限 <code>debugger</code> 失效，在控制台中输入 <code>setInterval = function() {}</code> 即可。</p>
+<p>注意：一定要在 <code>debugger</code> 进入之前设置。</p>
+<p><img src="/blog/js-rev-02-debugging/22.png" alt="图片"></p>
+<h3 id="替换文件">替换文件</h3>
+<ul>
+<li>把 <code>JavaScript</code> 文件保存到本地修改，修改范围主要是将 <code>debugger</code> 相关的代码删除或者改写，可以使用文件替换方式</li>
+<li>用 <code>Pycharm</code> 启动的文件，后缀需要删除掉</li>
+</ul>
+<p><img src="/blog/js-rev-02-debugging/23.png" alt="图片"></p>
+<h3 id="代码注入hook">代码注入（<code>hook</code>）</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">var</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> _constructor </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> constructor;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  Function</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">prototype</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">constructor</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">attr</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">      if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (attr </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "debugger"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">          console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(attr);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">          return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">      return</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> _constructor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(attr);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span></code></pre>
+<p>调用 <code>constructor</code> 方法我们判断他传递的参数是不是 <code>debugger</code>，要是 <code>debugger</code> 的话就把这个方法改写，如果不是的话就是用原方法返回。</p>
+<p><img src="/blog/js-rev-02-debugging/24.png" alt="图片"></p> <div class="post-copyright"> <p><strong>本文标题：</strong>JS 调试技巧：开发者工具、断点、方法栈与过 debugger</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/js-rev-02-debugging/">https://zhanzhenguan.github.io/blog/js-rev-02-debugging/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-01-basics/">JS 逆向基础：环境准备、核心语法与浏览器对象</a> <p>从 Node 环境准备与 JavaScript 逆向的基本概念入手，认识请求头、请求参数、Cookie、响应数据等常见加密形式；梳理变量与数据类型、函数、作用域、条件与循环、数组、对象、定时器、异步编程、JSON、Ajax，以及 window 对象下 document、location、history、screen 等常用属性，为后续调试与扣代码打基础。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-03-hook/">HOOK 技术：定位加密、Cookie 与 XHR 拦截</a> <p>介绍 HOOK 技术的概念、可行性来源、使用场景与固定步骤；以定位加密位置为例演示 HOOK 的完整用法；讲解如何借助 Object.defineProperty 监听 Cookie 的读写；分别给出 HOOK XHR 请求与 XMLHttpRequest 拦截器的写法，并配爬虫案例说明。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-04-exec-runtime/">JS 调用与扣代码：PyExecJS、Express 接口与调试方法</a> <p>讲解 PyExecJS 的基本使用方式，以及用 Express 开放接口供 Python 调用的做法；介绍异步接口调用与 subprocess 异步调用两种调试方法；总结定位加密函数的常用手段，并以七麦等实战案例演示从定位、分析到 Python 模拟的完整流程。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/js-rev-01-basics/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">JS 逆向基础：环境准备、核心语法与浏览器对象</div> </a> <a class="next" href="/blog/js-rev-03-hook/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">HOOK 技术：定位加密、Cookie 与 XHR 拦截</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"JS 调试技巧：开发者工具、断点、方法栈与过 debugger","description":"介绍浏览器开发者工具中元素、网络、控制台、源代码、应用五个面板的常用操作；讲解断点的概念、调试控制按钮与各类断点的下法；通过 XHR 断点案例与事件监听器演示方法栈回溯加密位置；最后分析 debugger 语句的原理，给出方法置空、替换文件、代码注入三种绕过方式。","datePublished":"2026-12-09T00:00:00.000Z","dateModified":"2026-12-09T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/js-rev-02-debugging/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

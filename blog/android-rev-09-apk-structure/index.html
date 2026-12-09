@@ -1,0 +1,224 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="APK 是 ZIP，关键文件却都是二进制：dex、AndroidManifest、arsc、so、签名，apktool 与 jadx 的分工，smali 语法，回编与签名。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="APK 结构与反编译：apktool、jadx、smali 与重打包签名"><meta property="og:description" content="APK 是 ZIP，关键文件却都是二进制：dex、AndroidManifest、arsc、so、签名，apktool 与 jadx 的分工，smali 语法，回编与签名。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/android-rev-09-apk-structure/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>APK 结构与反编译：apktool、jadx、smali 与重打包签名</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/fdb71296/">安卓逆向</a>  <span class="sep">/</span> <span class="current">APK 结构与反编译：apktool、jadx、smali 与重打包签名</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>APK 结构与反编译：apktool、jadx、smali 与重打包签名</h1> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026年12月9日</time>  <span>· 约 3 分钟</span> <span>· 891 字</span> <span class="meta-tags"> <a class="tag" href="/tags/fdb71296/">#安卓逆向</a><a class="tag" href="/tags/201cfada/">#逆向工程</a><a class="tag" href="/tags/android/">#Android</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Android 逆向学习笔记 </div> <ol> <li><a href="/blog/android-rev-01-overview/">安卓逆向认知：APP 数据链路、技术栈全景与合规边界</a></li><li><a href="/blog/android-rev-02-env/">安卓逆向环境准备：JDK、adb、模拟器与真机 root</a></li><li><a href="/blog/android-rev-03-capture/">安卓抓包实战：Charles、Fiddler、HttpCanary 与 tcpdump 的选型与案例</a></li><li><a href="/blog/android-rev-04-java-basics/">Java 基础语法：读懂反编译代码的第一课</a></li><li><a href="/blog/android-rev-05-java-oop/">Java 面向对象与集合：类、接口、内部类与常用容器</a></li><li><a href="/blog/android-rev-06-java-data-structure/">Java 数据结构：数组、List、Map 与加密代码里的字节操作</a></li><li><a href="/blog/android-rev-07-java-crawler/">Java 网络请求与数据解析：HttpClient、OkHttp、JSON 与多线程</a></li><li><a href="/blog/android-rev-08-webmagic/">采集框架与工程化：webmagic、JS 引擎算签名与数据落库</a></li><li class="current">APK 结构与反编译：apktool、jadx、smali 与重打包签名（本文）</li><li><a href="/blog/android-rev-10-static-analysis/">静态分析定位加密：字符串搜索、交叉引用与算法特征识别</a></li><li><a href="/blog/android-rev-11-frida-intro/">Frida 入门：注入原理、三种连接模式与 Python API</a></li><li><a href="/blog/android-rev-12-frida-java-hook/">Frida Java 层 Hook：重载、构造、字段、内部类与主动调用</a></li><li><a href="/blog/android-rev-13-frida-native/">Frida Native Hook：so 库定位、Interceptor 与 JNI 动态注册</a></li><li><a href="/blog/android-rev-14-ssl-pinning/">SSL Pinning 对抗：证书固定的五种写法与绕过方式</a></li><li><a href="/blog/android-rev-15-anti-debug/">反调试与设备风控：root 检测、Frida 检测与过检思路</a></li><li><a href="/blog/android-rev-16-unpack/">加固与脱壳：认识三代壳，用 frida-dexdump 拿回真实 dex</a></li><li><a href="/blog/android-rev-17-algorithm/">算法还原与协议复现：从定位签名到 Python 对拍</a></li><li><a href="/blog/android-rev-18-engineering/">工程化与合规：把单点脚本做成可持续的采集系统</a></li> </ol> </div> <p>APK 就是一个 ZIP 包，但里面的关键文件都是二进制或字节码。搞清楚组织方式，才知道要看的东西在哪一层：清单在 Manifest，代码在 dex，原生逻辑在 so，资源在 arsc 和 res。</p>
+<h2 id="本章知识地图">本章知识地图</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mindmap</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  root((APK 结构与反编译))</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    包结构</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      classes.dex 与多 dex</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      AndroidManifest 二进制</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      resources.arsc</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      lib 下的 so</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      assets 与 res</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      META-INF 签名</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    反编译工具</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      apktool 解包 smali</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      jadx 反编译 Java</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      dex2jar 与 jd-gui</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    字节码</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      smali 寄存器</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      常用指令</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      方法签名</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    重打包</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      修改 smali</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      apktool b 回编</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      zipalign 对齐</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      apksigner 签名</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    签名机制</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      v1 jar 签名</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      v2 v3 块签名</span></span></code></pre>
+<h2 id="解压先看一眼">解压先看一眼</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">unzip</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -l</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> app.apk</span><span style="color:#D73A49;--shiki-dark:#F97583"> |</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> head</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -30</span></span></code></pre>
+<p>典型结构：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plaintext"><code><span class="line"><span>AndroidManifest.xml      # 二进制 XML，直接打开是乱码</span></span>
+<span class="line"><span>classes.dex              # 主 dex，字节码</span></span>
+<span class="line"><span>classes2.dex             # 多 dex 时的第二个</span></span>
+<span class="line"><span>resources.arsc           # 资源索引表</span></span>
+<span class="line"><span>res/                     # 布局、图片、字符串</span></span>
+<span class="line"><span>lib/arm64-v8a/*.so       # 原生库</span></span>
+<span class="line"><span>assets/                  # 任意资源，常放配置与模型</span></span>
+<span class="line"><span>META-INF/                # 签名文件</span></span></code></pre>
+<p>几个判断技巧：</p>
+<ul>
+<li><strong>有 <code>lib/</code> 目录</strong>说明有原生代码，加密可能在 so 层，需要 IDA。</li>
+<li><strong><code>classes2.dex</code>、<code>classes3.dex</code></strong> 说明方法数超过 65535，代码量大，重点类可能被拆到后面的 dex。</li>
+<li><strong><code>META-INF</code> 里只有 <code>.RSA</code>/<code>.SF</code></strong> 说明是 v1 签名；v2/v3 签名不体现在文件列表里，要用 <code>apksigner verify</code> 看。</li>
+<li><strong><code>assets/</code> 里有奇怪的 <code>.dat</code>、<code>.bin</code></strong>，可能是加固壳的加密 dex 或 VMP 字节码。</li>
+</ul>
+<h2 id="androidmanifest先看权限与入口">AndroidManifest：先看权限与入口</h2>
+<p>二进制 XML 要用 apktool 或 jadx 解出来。用 jadx 打开 APK 后，清单是格式化好的：</p>
+<p><img src="/blog/android-rev-09-apk-structure/2.png" alt="图片"></p>
+<p>重点看四项：</p>
+<table>
+<thead>
+<tr>
+<th>看什么</th>
+<th>为什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>package</code></td>
+<td>包名，Frida 的 <code>-f</code> 参数要用</td>
+</tr>
+<tr>
+<td><code>android:debuggable</code></td>
+<td>为 true 可直接用 jdwp 调试，省很多事</td>
+</tr>
+<tr>
+<td><code>uses-permission</code></td>
+<td>判断功能范围，如网络、定位、读取应用列表</td>
+</tr>
+<tr>
+<td><code>application</code> 的 <code>android:name</code></td>
+<td>自定义 Application，很多 SDK 在这里初始化</td>
+</tr>
+</tbody>
+</table>
+<p>自定义 Application 是常被忽略的入口：加固壳、风控 SDK、网络库的初始化往往写在这里，Hook 时机比 Activity 更早。</p>
+<h2 id="apktool解出-smali-与资源">apktool：解出 smali 与资源</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">apktool</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> d</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> app.apk</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -o</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> app_decoded</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -f</span></span></code></pre>
+<p>输出结构与过程：</p>
+<p><img src="/blog/android-rev-09-apk-structure/1.png" alt="图片"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plaintext"><code><span class="line"><span>app_decoded/</span></span>
+<span class="line"><span>├── AndroidManifest.xml   # 已转成可读 XML</span></span>
+<span class="line"><span>├── apktool.yml           # 版本、sdk 信息</span></span>
+<span class="line"><span>├── res/                  # 资源，已解码</span></span>
+<span class="line"><span>├── smali/                # 主 dex 的 smali</span></span>
+<span class="line"><span>├── smali_classes2/       # 第二个 dex</span></span>
+<span class="line"><span>└── unknown/              # 未识别的文件</span></span></code></pre>
+<p><code>apktool</code> 的强项是<strong>能回编</strong>，所以改逻辑、改资源、去广告都靠它；缺点是看 smali 比看 Java 累。</p>
+<h2 id="jadx反编译成-java">jadx：反编译成 Java</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 命令行批量导出</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">jadx</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -d</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> out_dir</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> app.apk</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 图形界面（推荐，能搜索和跳转）</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">jadx-gui</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> app.apk</span></span></code></pre>
+<p>jadx 把 dex 转成近似 Java 的代码，可读性远好于 smali。它不能回编，定位与理解用它、修改与重打包用 apktool，是标准组合。</p>
+<p>遇到 jadx 反编译失败（<code>--show-bad-code</code> 才显示），说明有混淆或畸形字节码，这时退回 smali 看原始指令。</p>
+<h2 id="smali-基本语法">smali 基本语法</h2>
+<p>smali 是 dex 字节码的文本形式，读法有几条就够用：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plaintext"><code><span class="line"><span>.class public Lcom/example/Utils;</span></span>
+<span class="line"><span>.super Ljava/lang/Object;</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>.method public static getSign(Ljava/lang/String;J)Ljava/lang/String;</span></span>
+<span class="line"><span>    .registers 4</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    new-instance v0, Ljava/lang/StringBuilder;</span></span>
+<span class="line"><span>    invoke-direct {v0}, Ljava/lang/StringBuilder;->&#x3C;init>()V</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    invoke-virtual {v0, p0}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;</span></span>
+<span class="line"><span>    invoke-virtual {v0, p1, p2}, Ljava/lang/StringBuilder;->append(J)Ljava/lang/StringBuilder;</span></span>
+<span class="line"><span>    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    move-result-object v0</span></span>
+<span class="line"><span>    return-object v0</span></span>
+<span class="line"><span>.end method</span></span></code></pre>
+<table>
+<thead>
+<tr>
+<th>指令</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>const-string v0, "abc"</code></td>
+<td>字符串常量</td>
+</tr>
+<tr>
+<td><code>new-instance</code></td>
+<td>创建对象（未初始化）</td>
+</tr>
+<tr>
+<td><code>invoke-direct</code></td>
+<td>调构造、私有方法</td>
+</tr>
+<tr>
+<td><code>invoke-virtual</code></td>
+<td>调实例方法</td>
+</tr>
+<tr>
+<td><code>invoke-static</code></td>
+<td>调静态方法</td>
+</tr>
+<tr>
+<td><code>iget-object</code> / <code>iput-object</code></td>
+<td>读/写实例字段</td>
+</tr>
+<tr>
+<td><code>sget-object</code> / <code>sput-object</code></td>
+<td>读/写静态字段</td>
+</tr>
+<tr>
+<td><code>move-result</code></td>
+<td>取上一条指令的返回值</td>
+</tr>
+<tr>
+<td><code>return-object</code></td>
+<td>返回对象</td>
+</tr>
+</tbody>
+</table>
+<p>类型描述符：<code>V</code> void、<code>Z</code> boolean、<code>I</code> int、<code>J</code> long、<code>F</code> float、<code>D</code> double、<code>Ljava/lang/String;</code> 对象、<code>[B</code> byte 数组。</p>
+<h2 id="重打包与签名">重打包与签名</h2>
+<p>改完 smali 要回编并重新签名，否则装不上（签名不一致）：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 1. 回编</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">apktool</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> b</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> app_decoded</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -o</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> app_patched.apk</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 2. 对齐（Android 2.3+ 建议，v2 签名要求对齐）</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">zipalign</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -p</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -f</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 4</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> app_patched.apk</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> app_aligned.apk</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 3. 生成密钥（只需一次）</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">keytool</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -genkeypair</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -v</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -keystore</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> demo.jks</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -alias</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> demo</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -keyalg</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> RSA</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -keysize</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2048</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -validity</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 10000</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 4. 签名（同时产出 v1/v2/v3）</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">apksigner</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> sign</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> --ks</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> demo.jks</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> --ks-key-alias</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> demo</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  --out</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> app_signed.apk</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> app_aligned.apk</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 5. 校验</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">apksigner</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> verify</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> --print-certs</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> app_signed.apk</span></span></code></pre>
+<p>三个常见失败：</p>
+<ul>
+<li><strong><code>INSTALL_PARSE_FAILED_NO_CERTIFICATES</code></strong>：忘了签名或签名后又被改动。</li>
+<li><strong><code>INSTALL_FAILED_UPDATE_INCOMPATIBLE</code></strong>：与原 APP 签名不同，先卸载原版（会丢数据）。</li>
+<li><strong>安装后闪退</strong>：多半是完整性校验（签名校验、dex 校验）被触发，需要 hook 校验逻辑，见第 15 章。</li>
+</ul>
+<h2 id="多-dex-与类查找">多 dex 与类查找</h2>
+<p>方法数超限后，dex 会被拆成多个。jadx 与 apktool 都会自动处理，但有两个坑：</p>
+<ul>
+<li><strong>类可能不在 <code>classes.dex</code></strong>，<code>grep</code> 找类时要搜全部 <code>smali*</code> 目录。</li>
+<li><strong>动态加载的 dex</strong>（插件化、加固）不在 APK 里，静态分析看不到，只能动态 dump（第 16 章）。</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 在全部 smali 目录里找类</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">grep</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -rn</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "Lcom/example/Utils;"</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> app_decoded/smali</span><span style="color:#005CC5;--shiki-dark:#79B8FF">*</span><span style="color:#032F62;--shiki-dark:#9ECBFF">/</span><span style="color:#D73A49;--shiki-dark:#F97583"> |</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> head</span></span></code></pre>
+<h2 id="资源与字符串">资源与字符串</h2>
+<p>字符串常量常在 <code>res/values/strings.xml</code>，但加密用的 key 一般不会放资源里，而是硬编码在代码或 so 中。资源里更常看的是：</p>
+<ul>
+<li><strong><code>res/xml/network_security_config.xml</code></strong>：证书固定与明文流量配置，直接决定抓包难度。</li>
+<li><strong><code>res/values/strings.xml</code></strong>：API 域名、第三方 SDK 的 key。</li>
+<li><strong><code>assets/</code> 下的配置</strong>：有时能看到签名用的盐。</li>
+</ul>
+<h2 id="本章小结">本章小结</h2>
+<ul>
+<li>APK 是 ZIP：代码在 dex、原生在 so、清单是二进制、签名分 v1/v2/v3。</li>
+<li>自定义 Application 是常被忽略的初始化入口。</li>
+<li>看用 jadx，改用 apktool，两者互补。</li>
+<li>smali 用到的主要是寄存器、invoke 系列与字段读写。</li>
+<li>重打包必须 zipalign + apksigner，签名不一致装不上，装上闪退多半是完整性校验。</li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>APK 结构与反编译：apktool、jadx、smali 与重打包签名</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/android-rev-09-apk-structure/">https://zhanzhenguan.github.io/blog/android-rev-09-apk-structure/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/android-rev-01-overview/">安卓逆向认知：APP 数据链路、技术栈全景与合规边界</a> <p>安卓逆向要解决四个问题：接口在哪、参数怎么加密、证书怎么校验、设备怎么识别。附技术栈地图、工具清单和授权测试的边界。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/android-rev-02-env/">安卓逆向环境准备：JDK、adb、模拟器与真机 root</a> <p>JDK 与 SDK 怎么选、adb 常用命令、模拟器与真机的取舍、Magisk 刷 root、frida-server 架构匹配，以及 APK 获取渠道和五个高频坑。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/android-rev-10-static-analysis/">静态分析定位加密：字符串搜索、交叉引用与算法特征识别</a> <p>不运行 APP 也能定位加密：从参数名出发用 jadx 全局搜索，按代码特征认出 MD5、HMAC、AES，判断逻辑在 Java 还是 so，区分混淆与加固。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/android-rev-07-java-crawler/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">Java 网络请求与数据解析：HttpClient、OkHttp、JSON 与多线程</div> </a> <a class="next" href="/blog/android-rev-04-java-basics/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">Java 基础语法：读懂反编译代码的第一课</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"APK 结构与反编译：apktool、jadx、smali 与重打包签名","description":"APK 是 ZIP，关键文件却都是二进制：dex、AndroidManifest、arsc、so、签名，apktool 与 jadx 的分工，smali 语法，回编与签名。","datePublished":"2026-12-09T00:00:00.000Z","dateModified":"2026-12-09T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/android-rev-09-apk-structure/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

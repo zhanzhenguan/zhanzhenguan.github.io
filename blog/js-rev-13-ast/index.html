@@ -1,0 +1,976 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="从词法分析、语法分析讲起，介绍 AST 的来龙去脉；讲解 Babel 中 parser、traverse、generator 三个核心库的用法，练习 path 属性、节点替换、自执行方法还原、evaluate 求值、编码类型还原、合并变量声明等常见变换；最后完成一个还原混淆代码的实战案例。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="AST 技术：Babel 解析、遍历、节点还原与实战"><meta property="og:description" content="从词法分析、语法分析讲起，介绍 AST 的来龙去脉；讲解 Babel 中 parser、traverse、generator 三个核心库的用法，练习 path 属性、节点替换、自执行方法还原、evaluate 求值、编码类型还原、合并变量声明等常见变换；最后完成一个还原混淆代码的实战案例。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/js-rev-13-ast/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>AST 技术：Babel 解析、遍历、节点还原与实战</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/js/">JS 逆向</a>  <span class="sep">/</span> <span class="current">AST 技术：Babel 解析、遍历、节点还原与实战</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>AST 技术：Babel 解析、遍历、节点还原与实战</h1> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026年12月9日</time>  <span>· 约 8 分钟</span> <span>· 2781 字</span> <span class="meta-tags"> <a class="tag" href="/tags/js/">#JS 逆向</a><a class="tag" href="/tags/201cfada/">#逆向工程</a><a class="tag" href="/tags/javascript/">#JavaScript</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：JS 逆向学习笔记 </div> <ol> <li><a href="/blog/js-rev-01-basics/">JS 逆向基础：环境准备、核心语法与浏览器对象</a></li><li><a href="/blog/js-rev-02-debugging/">JS 调试技巧：开发者工具、断点、方法栈与过 debugger</a></li><li><a href="/blog/js-rev-03-hook/">HOOK 技术：定位加密、Cookie 与 XHR 拦截</a></li><li><a href="/blog/js-rev-04-exec-runtime/">JS 调用与扣代码：PyExecJS、Express 接口与调试方法</a></li><li><a href="/blog/js-rev-05-digest/">摘要算法：MD5、SHA、HMAC 及实战</a></li><li><a href="/blog/js-rev-06-symmetric/">对称加密：分组模式、DES、AES 与魔改算法</a></li><li><a href="/blog/js-rev-07-asymmetric/">非对称加密：特征识别与三个实战案例</a></li><li><a href="/blog/js-rev-08-webpack/">Webpack 打包：模块组织形式与扣模块方法</a></li><li><a href="/blog/js-rev-09-sm/">国密算法：SM2、SM3、SM4 及请求头与载荷实战</a></li><li><a href="/blog/js-rev-10-wasm/">WASM 专题：模块加载、导出函数调用与逆向案例</a></li><li><a href="/blog/js-rev-11-miniprogram/">微信小程序逆向：包结构、Webpack 导包文件与调试工具</a></li><li><a href="/blog/js-rev-12-obfuscation/">JavaScript 混淆技术：OB 混淆原理与项目实战</a></li><li class="current">AST 技术：Babel 解析、遍历、节点还原与实战（本文）</li><li><a href="/blog/js-rev-14-rpc/">RPC 技术：WebSocket 通信、RPC 调用与实战</a></li><li><a href="/blog/js-rev-15-websocket/">WebSocket 专题：通信简介、逆向案例与 Protobuf</a></li><li><a href="/blog/js-rev-16-env/">补环境系列：环境检测、吐环境脚本、jsdom 与 JSVMP</a></li><li><a href="/blog/js-rev-17-env-framework/">补环境框架：原型链、环境检测与 vm2 沙箱</a></li><li><a href="/blog/js-rev-18-cookie/">Cookie 反爬：常见形式与实战案例</a></li><li><a href="/blog/js-rev-19-ruishu/">瑞数安全产品：简介与瑞数 5、瑞数 6 逆向分析</a></li><li><a href="/blog/js-rev-20-akamai/">Akamai 系列产品：逆向分析、风控分级与 TLS 指纹</a></li><li><a href="/blog/js-rev-21-captcha/">验证码专题：图片识别与滑块验证码协议</a></li> </ol> </div> <p>AST（抽象语法树）把源码解析成可以操作的树结构，是批量还原混淆代码的系统化方法。本章是整个专题里代码量较大的基础章，建议边读边动手。</p>
+<h2 id="本章知识地图">本章知识地图</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mindmap</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  root((AST 技术))</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    什么是AST技术</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      词法分析</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      语法分析</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      语义分析</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      代码生成</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      链接</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      加载和执行</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    AST语法学习</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      parser库使用</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      traverse 库学习</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      path属性语法学习</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      替换原有节点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      自执行方法还原</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      通用插件</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      evaluate（）方法学习</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      编码类型还原</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      合并变量声明与定义，这里的声明与定义是紧挨着。</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      方法还原</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    案例实战</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      解析混淆</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      ast还原</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    ob混淆解析工具</span></span></code></pre>
+<h2 id="什么是ast技术">什么是AST技术</h2>
+<p>AST （Abstract Syntax Tree），译为抽象语法树，是编译原理中的一个概念，为源代码的抽象语法结构的树状表示，树上的每个节点都表示源代码中的一种结构，这种数据结构可以类别为一个大的 JSON 对象。通过 <code>AST</code> 技术，我们面对的就不再是各种符号混杂空格而成的文本字符串，而是一个严谨规范的 树形结构，我们可以通过对 <code>AST</code> 树节点的一系列操作，借助机器高效且精准地修改代码。 <code>AST</code>的用途很广， IDE 的语法高亮、代码检查、格式化、压缩、转译等，都需要先将代码转化成 <code>AST</code> 再进行后续的操作， ES5 和 ES6 语法差异，为了向后兼容，在实际应用中需要进行语法的转换，也会用到 <code>AST</code>。 AST并不是为了逆向而生，但做逆向学会了<code>AST</code> ，在解混淆时可以如鱼得水.
+AST 的用途很广， IDE 的语法高亮、代码检查、格式化、压缩、转译等，都需要先将代码转化成 AST 再进行后续的操作</p>
+<blockquote>
+<p>通过 AST 解析网站：<a href="https://astexplorer.net/">https://astexplorer.net/</a>，左侧为我们要输入的 JavaScript 代码，右 侧为 AST 树状结构
+<img src="/blog/js-rev-13-ast/1.png" alt="图片">
+1.AST在编译中的位置(编译器转换过程)
+在编译原理中，编译器转换代码通常要经过六个步骤(其中词法分析, 语法分析, 代码生成是我们重点关注的)</p>
+</blockquote>
+<h3 id="1-词法分析">1. 词法分析</h3>
+<ul>
+<li>这个阶段会将源代码拆成最小的、不可再分的词法单元，称为 <code>token</code>。比如这行代码<code>var a =1</code> ；通常会被分解成 <code>var 、a、=、1、</code>; 这五个词法单元。另外刚才代码中的空格在 JavaScript 中是直接忽略的。</li>
+<li>比如一下这一句话
+2019年是祖国70周年</li>
+<li>我们可以把这句话拆分成最小单元，即：2019年、是、祖国、70、周年。这就是我们所说的分词，也是最小单元，因为如果我们把它再拆分出去的话，那就没有什么实际意义了。</li>
+<li><code>Javascript</code> 代码中的语法单元主要包括以下这么几种：</li>
+<li>关键字：例如 <code>var</code>、<code>let</code>、<code>const</code>等</li>
+<li>标识符：没有被引号括起来的连续字符，可能是一个变量，也可能是 <code>if</code>、<code>else</code> 这些关键字，又或者是 <code>true</code>、<code>false</code> 这些内置常量</li>
+<li>运算符： <code>+</code>、<code>-</code>、 <code>*</code>、<code>/</code> 等</li>
+<li>数字：像十六进制，十进制，八进制以及科学表达式等语法</li>
+<li>字符串：因为对计算机而言，字符串的内容会参与计算或显示</li>
+<li>空格：连续的空格，换行，缩进等</li>
+<li>注释：行注释或块注释都是一个不可拆分的最小语法单元</li>
+<li>其他：大括号、小括号、分号、冒号等</li>
+</ul>
+<h3 id="2-语法分析">2. 语法分析</h3>
+<ul>
+<li>这个过程是将词法单元转换成一个由元素逐级嵌套所组成的代表了程序语法结构的树， 这个树被称为抽象语法树</li>
+<li>上面我们已经得到了我们分词的结果，需要将词汇进行一个立体的组合，确定词语之间的关系，确定词语最终的表达含义。</li>
+<li>简而言之，语法分析是对分词的语法进行归类和结构化</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>// 举例</span></span>
+<span class="line"><span>  var a = 42;</span></span>
+<span class="line"><span>  var b = 5;</span></span>
+<span class="line"><span>  function addA(d) {</span></span>
+<span class="line"><span>      return a + d;</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  var c = addA(2) + b;</span></span></code></pre>
+<ul>
+<li>会将所有的分词进行分类
+<img src="/blog/js-rev-13-ast/2.png" alt="图片"></li>
+</ul>
+<h3 id="3语义分析">3.<strong>语义分析</strong></h3>
+<ul>
+<li>在AST上进行语义分析，检查变量使用是否合法，进行类型检查，生成符号表，检查函数调用等。这是确保源代码语义正确性的重要步骤。</li>
+</ul>
+<h3 id="4代码生成">4.<strong>代码生成</strong></h3>
+<ul>
+<li>在AST上应用各种优化技术，并将AST转换为目标代码，可以是机器代码、字节码或其他形式的代码。这是生成可执行代码的最终阶段。</li>
+</ul>
+<h3 id="5链接">5.<strong>链接</strong></h3>
+<ul>
+<li>如果源代码包含多个文件，链接阶段将这些文件合并成一个可执行文件，解决符号引用等。</li>
+</ul>
+<h3 id="6加载和执行">6.<strong>加载和执行</strong></h3>
+<ul>
+<li>生成的目标代码或可执行文件被加载到内存中并执行。
+<img src="/blog/js-rev-13-ast/3.png" alt="图片"></li>
+</ul>
+<ol start="2">
+<li>AST对爬虫的意义</li>
+</ol>
+<ul>
+<li>随着技术的革新，越来越多的前端为了保护其网站不被第三方爬取，使用了大量的混淆代码，让爬虫工 程师越来越难找到其核心参数加密代码。有时候定位到加密的地方，面对一大坨乱如麻的代码，内心也是拒绝的。</li>
+<li>这个时候，希望有一种工具，尽可能的将被混淆的代码进行处理，使其可读性大大增加，使爬虫工程师 能够轻而易举的进行定位，抠出其核心的加密代码。</li>
+<li>AST用在这里，只是一种辅助工具，并不能直接帮你找到核心的代码，还是得自己去分析，静态分析也好，动态调试也好，目的只有一个
+<strong>学习的目的</strong>
+<img src="/blog/js-rev-13-ast/4.png" alt="图片"></li>
+</ul>
+<h2 id="ast语法学习">AST语法学习</h2>
+<ul>
+<li>参考地址：<a href="https://www.babeljs.cn/docs/">https://www.babeljs.cn/docs/</a></li>
+<li>在线解析：<a href="https://astexplorer.net">https://astexplorer.net</a></li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>//练习语法</span></span>
+<span class="line"><span>  var a = "\u0068\u0065\u006c\u006c\u006f\u002c\u0041\u0053\u0054"</span></span></code></pre>
+<ol>
+<li>AST输出树结构</li>
+<li>type: 表示当前节点的类型，我们常用的类型判断方法,就是判断当前的节点是否为某个类型。</li>
+<li>start: 表示当前节点的起始位。</li>
+<li>end: 表示当前节点的末尾。</li>
+<li>loc : 表示当前节点所在的行列位置，里面也有start与end节点，这里的start与上面的start是不同 的，这里的start是表示节点所在起始的行列位置，而end表示的是节点所在末尾的行列位置。</li>
+<li>errors:是File节点所特有的属性，可以不用理会。</li>
+<li>program:包含整个源代码，不包含注释节点。</li>
+<li>sourceType: 通常用于标识源代码的类型，以告诉解析器或编译器它正在处理的代码是模块代码还是脚本代码(<strong>Script</strong>, <strong>Module</strong>)</li>
+<li>body:包含了程序的主体代码，即程序的主要逻辑。</li>
+<li><strong>语句块</strong>：“body” 可能表示一组语句，通常是一个代码块，这些语句按顺序执行。</li>
+<li><strong>函数体</strong>：对于函数或方法定义，“body” 包含了函数的主体代码，即函数内部的语句和逻辑。</li>
+<li><strong>类定义</strong>：对于类定义，“body” 可能包含类的成员，如属性和方法。</li>
+<li><strong>模块内容</strong>：对于模块或文件，“body” 可能包含文件中的顶级语句和声明。</li>
+<li><code>declarations</code>:通常用于表示变量、常量、函数、类等的声明</li>
+<li><code>id</code>:是函数,变量,类的名称</li>
+<li><code>init</code>: 通常代表声明的初始化值</li>
+<li>comments:源代码中所有的注释会在这里显示。
+2.常见节点类型
+<img src="/blog/js-rev-13-ast/5.png" alt="图片">
+3.<code>babel</code>库学习
+根据官网介绍,它是一个JavaScript 编译器，主要用于将 ECMAScript 2015+ 版本的代码转换为向后兼容 的 JavaScript 语法，以便能够运行在当前和旧版本的浏览器或其他环境中。</li>
+<li><code>@babel/core</code> ：Babel 编译器本身，提供了 babel 的编译 API；</li>
+<li><code>@babel/parser</code>：将 JavaScript 代码解析成 AST 语法树；</li>
+<li><code>@babel/traverse</code> ：遍历、修改 AST 语法树的各个节点；</li>
+<li><code>@babel/generator</code> ：将 AST 还原成 JavaScript 代码；</li>
+<li><code>@babel/types</code> ：判断、验证节点的类型、构建新 AST 节点等。</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>// 安装命令</span></span>
+<span class="line"><span>  npm install @babel/core --save-dev</span></span></code></pre>
+<h3 id="1-parser库使用">1. parser库使用</h3>
+<ul>
+<li>将JavaScript源代码 转换成一棵 AST 树、返回结果(在这里赋值给 ast )是一个 JSON 结构的数据</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const parse = require('@babel/parser')</span></span>
+<span class="line"><span>  // JS 转 ast语法树</span></span>
+<span class="line"><span>  jscode = `var a = "\u0068\u0065\u006c\u006c\u006f\u002c\u0041\u0053\u0054";`</span></span>
+<span class="line"><span>  let ast = parse.parse(jscode);</span></span>
+<span class="line"><span>  console.log(JSON.stringify(ast,null,'\t'))</span></span></code></pre>
+<h3 id="2-traverse-库学习">2. traverse 库学习</h3>
+<ul>
+<li>节点插件编写与节点转化</li>
+<li>你可以使用 <code>traverse</code> 函数来遍历AST。通常，你需要提供两个参数：AST 和访问器对象。</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const parse = require('@babel/parser')</span></span>
+<span class="line"><span>  const traverse = require('@babel/traverse').default</span></span>
+<span class="line"><span>  // JS 转 ast语法树</span></span>
+<span class="line"><span>  jscode = `var a = "\u0068\u0065\u006c\u006c\u006f\u002c\u0041\u0053\u0054";`</span></span>
+<span class="line"><span>  // 转换js代码为ast树结构</span></span>
+<span class="line"><span>  let ast = parse.parse(jscode);</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  // 用查找定位节点(ast结构树, 访问器对象)</span></span>
+<span class="line"><span>  traverse(ast, {</span></span>
+<span class="line"><span>      // 定位VariableDeclarator类别,path是定位之后的地址</span></span>
+<span class="line"><span>      VariableDeclarator(path){</span></span>
+<span class="line"><span>          console.log('Found identifier:', path.node.init.value);</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  })</span></span></code></pre>
+<h3 id="1-path属性语法学习">1. path属性语法学习</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  var a </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "</span><span style="color:#005CC5;--shiki-dark:#79B8FF">\u0068\u0065\u006c\u006c\u006f\u002c\u0041\u0053\u0054</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"</span><span style="color:#B31D28;--shiki-light-font-style:italic;--shiki-dark:#FDAEB7;--shiki-dark-font-style:italic">;</span></span></code></pre>
+<ul>
+<li><code>path.node</code>:表示当前path下的node节点</li>
+<li><code>path.toString()</code> :当前路径所对应的源代码</li>
+<li><code>path.parentPath</code> :用于获取当前path下的父path，多用于判断节点类型</li>
+<li><code>path.container</code> :用于获取当前path下的所有兄弟节点(包括自身)</li>
+<li><code>path.type</code> :获取当前节点类型</li>
+<li><code>path.get('')</code> :获取path的子路径</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const parse = require('@babel/parser')</span></span>
+<span class="line"><span>  const traverse = require('@babel/traverse').default</span></span>
+<span class="line"><span>  // JS 转 ast语法树</span></span>
+<span class="line"><span>  jscode = `var a = "\u0068\u0065\u006c\u006c\u006f\u002c\u0041\u0053\u0054";</span></span>
+<span class="line"><span>  var a = "1111";`</span></span>
+<span class="line"><span>  // 转换js代码为ast树结构</span></span>
+<span class="line"><span>  let ast = parse.parse(jscode);</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  // 用查找定位节点(ast结构树, 访问器对象)</span></span>
+<span class="line"><span>  traverse(ast, {</span></span>
+<span class="line"><span>      VariableDeclarator(path){</span></span>
+<span class="line"><span>          // console.log(path.node); // 表示当前path下的node节点</span></span>
+<span class="line"><span>          // console.log(path.type) // 获取当前节点类型</span></span>
+<span class="line"><span>          // console.log(path.toString()); // 用来获取当前遍历path的js源代码</span></span>
+<span class="line"><span>          // console.log(path.parentPath.node); //用于获取当前path下的父path，多用于判断节点类型</span></span>
+<span class="line"><span>          // console.log(path.get('init').toString()); // 获取下面的节点</span></span>
+<span class="line"><span>          // console.log(path.container); // 用于获取当前path下的所有兄弟节点(包括自身)</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>           // 只获取一个数据</span></span>
+<span class="line"><span>          console.log(path.node.init.value);</span></span>
+<span class="line"><span>          // 找到第一个后，可以停止遍历</span></span>
+<span class="line"><span>          // path.stop();</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  })</span></span></code></pre>
+<h3 id="2-替换原有节点">2. 替换原有节点</h3>
+<ul>
+<li>path.replaceWith :(单)节点替换函数</li>
+<li>还原数字相加： var b = 1 + 2</li>
+<li>还原字符串拼接： var c = “coo” + “kie”</li>
+<li>还原在一行的： var a = 1+1,b = 2+2;var c = 3;</li>
+<li>还原在一行的： var d = “1” + 1;</li>
+<li>还原在一行的： var e = 1 + ‘2’;</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const parse = require('@babel/parser')</span></span>
+<span class="line"><span>  const traverse = require('@babel/traverse').default</span></span>
+<span class="line"><span>  const types = require('@babel/types')</span></span>
+<span class="line"><span>  const generator = require("@babel/generator").default;</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  // JS 转 ast语法树</span></span>
+<span class="line"><span>  jscode = `var b = 1 + 2;</span></span>
+<span class="line"><span>  var c = "coo" + "kie";</span></span>
+<span class="line"><span>  var a = 1+1,b = 2+2;</span></span>
+<span class="line"><span>  var c = 3;</span></span>
+<span class="line"><span>  var d = "1" + 1;</span></span>
+<span class="line"><span>  var e = 1 + '2';</span></span>
+<span class="line"><span>  `</span></span>
+<span class="line"><span>  // 转换js代码为ast树结构</span></span>
+<span class="line"><span>  let ast = parse.parse(jscode);</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  // 用查找定位节点(ast结构树, 访问器对象)</span></span>
+<span class="line"><span>  traverse(ast, {</span></span>
+<span class="line"><span>      BinaryExpression(path) {</span></span>
+<span class="line"><span>          // 取出数组数据的单独对象</span></span>
+<span class="line"><span>          var {left, operator, right} = path.node</span></span>
+<span class="line"><span>          // 数字相加处理</span></span>
+<span class="line"><span>          if (types.isNumericLiteral(left) &#x26;&#x26; types.isNumericLiteral(right) &#x26;&#x26; operator == "+" || types.isStringLiteral(left) &#x26;&#x26; types.isStringLiteral(right)) {</span></span>
+<span class="line"><span>              value = left.value + right.value</span></span>
+<span class="line"><span>              // console.log(value);</span></span>
+<span class="line"><span>              // 会把原来的节点当中的原来的值进行替换</span></span>
+<span class="line"><span>              path.replaceWith(types.valueToNode(value))</span></span>
+<span class="line"><span>              // console.log(path.parentPath.node)</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>          if (types.isStringLiteral(left) &#x26;&#x26; types.isStringLiteral(right) &#x26;&#x26; operator == "+") {</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>              value = left.value + right.value</span></span>
+<span class="line"><span>              // console.log(value);</span></span>
+<span class="line"><span>              // 会把原来的节点当中的原来的值进行替换</span></span>
+<span class="line"><span>              path.replaceWith(types.valueToNode(value))</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>          if (types.isStringLiteral(left) &#x26;&#x26; types.isNumericLiteral(right) &#x26;&#x26; operator == "+" || types.isNumericLiteral(left) &#x26;&#x26; types.isStringLiteral(right)) {</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>              value = left.value + right.value</span></span>
+<span class="line"><span>              // console.log(value);</span></span>
+<span class="line"><span>              // 会把原来的节点当中的原来的值进行替换</span></span>
+<span class="line"><span>              path.replaceWith(types.valueToNode(value))</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  })</span></span>
+<span class="line"><span>  // 将ast还原成JavaScript代码</span></span>
+<span class="line"><span>  let {code} = generator(ast);</span></span>
+<span class="line"><span>  console.log(code)</span></span></code></pre>
+<ul>
+<li>replaceWithMultiple 多节点替换函数，调用方式</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">path.replaceWithMultiple(ArrayNode)</span><span style="color:#B31D28;--shiki-light-font-style:italic;--shiki-dark:#FDAEB7;--shiki-dark-font-style:italic">;</span></span></code></pre>
+<ul>
+<li>实参一般是 Array 类型，它只能用于 Array 的替换。</li>
+<li>即所有需要替换的节点在一个Array里面 举例：对如下变量进行处理</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>替换前：var arr = '3,4,0,5,1,2'['split'](',')</span></span>
+<span class="line"><span>  替换后：var arr = ["3", "4", "0", "5", "1", "2"]</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const generator = require("@babel/generator").default;</span></span>
+<span class="line"><span>  const parse = require('@babel/parser')</span></span>
+<span class="line"><span>  const traverse = require('@babel/traverse').default</span></span>
+<span class="line"><span>  const types = require('@babel/types')</span></span>
+<span class="line"><span>  // JS 转 ast语法树</span></span>
+<span class="line"><span>  jscode = `</span></span>
+<span class="line"><span>  var arr = '3,4,0,5,1,2'['split'](',')</span></span>
+<span class="line"><span>  `</span></span>
+<span class="line"><span>  // 转换js代码为ast树结构</span></span>
+<span class="line"><span>  let ast = parse.parse(jscode);</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  traverse(ast, {</span></span>
+<span class="line"><span>      CallExpression(path) {</span></span>
+<span class="line"><span>          let {callee, arguments} = path.node</span></span>
+<span class="line"><span>          let data = callee.object.value</span></span>
+<span class="line"><span>          let func = callee.property.value</span></span>
+<span class="line"><span>          let arg = arguments[0].value</span></span>
+<span class="line"><span>          var res = data[func](arg)</span></span>
+<span class="line"><span>          path.replaceWithMultiple(types.valueToNode(res))</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  })</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  // 将ast还原成JavaScript代码</span></span>
+<span class="line"><span>  let {code} = generator(ast);</span></span>
+<span class="line"><span>  console.log(code)</span></span></code></pre>
+<h3 id="3-自执行方法还原">3. 自执行方法还原</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>!(function () {</span></span>
+<span class="line"><span>      console.log('123')</span></span>
+<span class="line"><span>  })</span></span></code></pre>
+<ul>
+<li>插件编写</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const parse = require('@babel/parser')</span></span>
+<span class="line"><span>  const fs = require('fs')</span></span>
+<span class="line"><span>  const traverse = require("@babel/traverse").default;</span></span>
+<span class="line"><span>  const types = require("@babel/types");</span></span>
+<span class="line"><span>  const generator = require("@babel/generator").default;</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  process.argv.length > 2 ? File1 = process.argv[2] : File1 = './_encode.js'</span></span>
+<span class="line"><span>  process.argv.length > 3 ? File2 = process.argv[2] : File2 = './_decode.js'</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  jscode = fs.readFileSync(File1, {encoding: 'utf-8'})</span></span>
+<span class="line"><span>  let ast = parse.parse(jscode);</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  const _jy = {</span></span>
+<span class="line"><span>      UnaryExpression(path) {</span></span>
+<span class="line"><span>          let {argument} = path.node;</span></span>
+<span class="line"><span>          if (!types.isFunctionExpression(argument)) {</span></span>
+<span class="line"><span>              return;</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>          let {body, id, params} = argument;</span></span>
+<span class="line"><span>          if (id != null || params.length != 0) {</span></span>
+<span class="line"><span>              return;</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>          path.replaceWithMultiple(body.body)</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  traverse(ast, _jy)</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  let {code} = generator(ast);</span></span>
+<span class="line"><span>  console.log(code);</span></span>
+<span class="line"><span>  fs.writeFile(File2, code, (err) => {</span></span>
+<span class="line"><span>  });</span></span></code></pre>
+<h3 id="4通用插件">4.通用插件</h3>
+<p>假设 var d = true ? 1 : 2;还需要编写插件规则，有没有通用模板？</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const parse = require('@babel/parser')</span></span>
+<span class="line"><span>  const fs = require('fs')</span></span>
+<span class="line"><span>  const traverse = require("@babel/traverse").default;</span></span>
+<span class="line"><span>  const types = require("@babel/types");</span></span>
+<span class="line"><span>  const generator = require("@babel/generator").default;</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  process.argv.length > 2 ? File1 = process.argv[2] : File1 = './_encode.js'</span></span>
+<span class="line"><span>  process.argv.length > 3 ? File2 = process.argv[2] : File2 = './_decode.js'</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  jscode = fs.readFileSync(File1, {encoding: 'utf-8'})</span></span>
+<span class="line"><span>  let ast = parse.parse(jscode);</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  const _jy = {</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      "BinaryExpression|UnaryExpression|ConditionalExpression"(path) {</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>          // 防止溢出</span></span>
+<span class="line"><span>          if (path.isUnaryExpression({operator: "-"}) ||</span></span>
+<span class="line"><span>              path.isUnaryExpression({operator: "void"})) {</span></span>
+<span class="line"><span>              return;</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>          const {confident, value} = path.evaluate();</span></span>
+<span class="line"><span>          if (!confident)</span></span>
+<span class="line"><span>              return;</span></span>
+<span class="line"><span>          if (typeof value == 'number' &#x26;&#x26; (!Number.isFinite(value))) {</span></span>
+<span class="line"><span>              return;</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>          path.replaceWith(types.valueToNode(value));</span></span>
+<span class="line"><span>      },</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  traverse(ast, _jy)</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  let {code} = generator(ast);</span></span>
+<span class="line"><span>  console.log(code);</span></span>
+<span class="line"><span>  fs.writeFile(File2, code, (err) => {</span></span>
+<span class="line"><span>  });</span></span></code></pre>
+<h3 id="5-evaluate方法学习">5. evaluate()方法学习</h3>
+<ul>
+<li>针对作用域和引用，直接依据引用来计算出执行结果。</li>
+<li>列子1</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  navigator[</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"</span><span style="color:#005CC5;--shiki-dark:#79B8FF">\x75\x73</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"</span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"</span><span style="color:#005CC5;--shiki-dark:#79B8FF">\x65\x72</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"</span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"</span><span style="color:#005CC5;--shiki-dark:#79B8FF">\x41\x67</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"</span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"</span><span style="color:#005CC5;--shiki-dark:#79B8FF">\x65\x6e</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"</span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"</span><span style="color:#005CC5;--shiki-dark:#79B8FF">\x74</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span></code></pre>
+<ul>
+<li>例子2：</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>function _xl(){</span></span>
+<span class="line"><span>      x = 1 + 2 + 3 +4 + 5 + 6 + 7</span></span>
+<span class="line"><span>  }</span></span></code></pre>
+<ul>
+<li>插件编写</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>visitor2 = {</span></span>
+<span class="line"><span>      "BinaryExpression|Identifier"(path) {</span></span>
+<span class="line"><span>          const {confident, value} = path.evaluate();</span></span>
+<span class="line"><span>          confident &#x26;&#x26; path.replaceInline(types.valueToNode(value))</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  traverse(ast, visitor2)</span></span></code></pre>
+<h3 id="6-编码类型还原">6. 编码类型还原</h3>
+<ul>
+<li>处理前:</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>var a = 0x25,b = 0b10001001,c = 0o123456,</span></span>
+<span class="line"><span>  d = "\x68\x65\x6c\x6c\x6f\x2c\x41\x53\x54",</span></span>
+<span class="line"><span>  e = "\u0068\u0065\u006c\u006c\u006f\u002c\u0041\u0053\u0054";</span></span></code></pre>
+<ul>
+<li>处理后</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  var a </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 37</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,b </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 137</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,c </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 42798</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,d </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "hello,AST"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,e </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "hello,AST"</span></span></code></pre>
+<ul>
+<li>插件编写:</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const transform_literal = {</span></span>
+<span class="line"><span>      NumericLiteral({node}) {</span></span>
+<span class="line"><span>          if (node.extra &#x26;&#x26; /^0[obx]/i.test(node.extra.raw)) {</span></span>
+<span class="line"><span>              node.extra = undefined;</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>      },</span></span>
+<span class="line"><span>      StringLiteral({node}) {</span></span>
+<span class="line"><span>          if (node.extra &#x26;&#x26; /\\[ux]/gi.test(node.extra.raw)) {</span></span>
+<span class="line"><span>              node.extra = undefined;</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>      },</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  traverse(ast, transform_literal)</span></span></code></pre>
+<h3 id="7-合并变量声明与定义这里的声明与定义是紧挨着">7. 合并变量声明与定义，这里的声明与定义是紧挨着。</h3>
+<ul>
+<li>处理前:</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>var a,b,c;</span></span>
+<span class="line"><span>  a = 1;</span></span>
+<span class="line"><span>  b = 2;</span></span>
+<span class="line"><span>  c = 3;</span></span></code></pre>
+<ul>
+<li>处理后:</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  var a </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,b</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,c </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 3</span><span style="color:#B31D28;--shiki-light-font-style:italic;--shiki-dark:#FDAEB7;--shiki-dark-font-style:italic">;</span></span></code></pre>
+<ul>
+<li>插件编写</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const combinDefineAndNextAssgin =</span></span>
+<span class="line"><span>      {</span></span>
+<span class="line"><span>          VariableDeclarator(path) {</span></span>
+<span class="line"><span>              let {scope, node, parentPath} = path;</span></span>
+<span class="line"><span>              let {id, init} = node;</span></span>
+<span class="line"><span>              if (init != null) return;</span></span>
+<span class="line"><span>              let name = id.name;</span></span>
+<span class="line"><span>              let nextSibling = parentPath.getNextSibling();</span></span>
+<span class="line"><span>              if (!nextSibling.isExpressionStatement()) {</span></span>
+<span class="line"><span>                  return;</span></span>
+<span class="line"><span>              }</span></span>
+<span class="line"><span>              let expression = nextSibling.node.expression;</span></span>
+<span class="line"><span>              if (!types.isAssignmentExpression(expression)) {//非赋值语句直接return</span></span>
+<span class="line"><span>                  return;</span></span>
+<span class="line"><span>              }</span></span>
+<span class="line"><span>              let {left, operator, right} = expression;</span></span>
+<span class="line"><span>              if (!types.isIdentifier(left, {name: name}) || operator != "=") {//是否可以合并。</span></span>
+<span class="line"><span>                  return;</span></span>
+<span class="line"><span>              }</span></span>
+<span class="line"><span>              path.set("init", right);</span></span>
+<span class="line"><span>              nextSibling.remove();</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  traverse(ast, combinDefineAndNextAssgin);</span></span></code></pre>
+<h3 id="8-方法还原">8. 方法还原</h3>
+<ul>
+<li>处理前</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>function xl (arg,arg1){</span></span>
+<span class="line"><span>      return arg + arg1</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  var xx = xl('\u0068\u0065\u006c\u006c\u006f','\u002c\u0041\u0053\u0054') // --- > var xx = 'hello ast'</span></span></code></pre>
+<ul>
+<li>处理后</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  var xx </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'hello ast'</span></span></code></pre>
+<ul>
+<li>插件编写</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const parse = require('@babel/parser')</span></span>
+<span class="line"><span>  const fs = require('fs')</span></span>
+<span class="line"><span>  const traverse = require("@babel/traverse").default;</span></span>
+<span class="line"><span>  const types = require("@babel/types");</span></span>
+<span class="line"><span>  const generator = require("@babel/generator").default;</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  process.argv.length > 2 ? File1 = process.argv[2] : File1 = './_encode.js'</span></span>
+<span class="line"><span>  process.argv.length > 3 ? File2 = process.argv[2] : File2 = './_decode.js'</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  jscode = fs.readFileSync(File1, {encoding: 'utf-8'})</span></span>
+<span class="line"><span>  let ast = parse.parse(jscode);</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  // 判断类型是是不是字面量</span></span>
+<span class="line"><span>  function isNodeLiteral(node) {</span></span>
+<span class="line"><span>      if (Array.isArray(node)) {</span></span>
+<span class="line"><span>          return node.every(ele => isNodeLiteral(ele));</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>      if (types.isLiteral(node)) {</span></span>
+<span class="line"><span>          if (node.value == null) {</span></span>
+<span class="line"><span>              return false;</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>          return true;</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>      if (types.isBinaryExpression(node)) {</span></span>
+<span class="line"><span>          return isNodeLiteral(node.left) &#x26;&#x26; isNodeLiteral(node.right);</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>      if (types.isUnaryExpression(node, {</span></span>
+<span class="line"><span>          "operator": "-"</span></span>
+<span class="line"><span>      }) || types.isUnaryExpression(node, {</span></span>
+<span class="line"><span>          "operator": "+"</span></span>
+<span class="line"><span>      })) {</span></span>
+<span class="line"><span>          return isNodeLiteral(node.argument);</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      if (types.isObjectExpression(node)) {</span></span>
+<span class="line"><span>          let {properties} = node;</span></span>
+<span class="line"><span>          if (properties.length == 0) {</span></span>
+<span class="line"><span>              return true;</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>          return properties.every(property => isNodeLiteral(property));</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>      if (types.isArrayExpression(node)) {</span></span>
+<span class="line"><span>          let {elements} = node;</span></span>
+<span class="line"><span>          if (elements.length == 0) {</span></span>
+<span class="line"><span>              return true;</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>          return elements.every(element => isNodeLiteral(element));</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      return false;</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  const CalcCallExpression = {</span></span>
+<span class="line"><span>      FunctionDeclaration(path) {</span></span>
+<span class="line"><span>          let {node, parentPath} = path;</span></span>
+<span class="line"><span>          let {id, body} = node;</span></span>
+<span class="line"><span>          let len = body.body.length;</span></span>
+<span class="line"><span>          if (!types.isReturnStatement(body.body[len - 1])) {</span></span>
+<span class="line"><span>              return;</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>          // path.scope.getBinding 方法获取与该标识符相关联的绑定</span></span>
+<span class="line"><span>          const binding = parentPath.scope.getBinding(id.name);</span></span>
+<span class="line"><span>          // constant 属性表示标识符是否被认为是常量。如果标识符绑定在一个不可修改的值上（如字面量或函数声明），则该属性为 true</span></span>
+<span class="line"><span>          if (!binding || !binding.constant)</span></span>
+<span class="line"><span>              return;</span></span>
+<span class="line"><span>          // binding.referenced 是一个属性，用于判断绑定对象是否在代码中被引用 引用true</span></span>
+<span class="line"><span>          // parentPath.isProgram 方法来检查节点是否为顶级程序节点 顶级程序节点表示整个程序的根节点 最外层</span></span>
+<span class="line"><span>          if (!binding.referenced &#x26;&#x26; !parentPath.isProgram()) {</span></span>
+<span class="line"><span>              path.remove();</span></span>
+<span class="line"><span>              return;</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>          // 定位到计算的方法</span></span>
+<span class="line"><span>          let sourceCode = path.toString();</span></span>
+<span class="line"><span>          if (sourceCode.includes("try") || sourceCode.includes("random") || sourceCode.includes("Date")) {</span></span>
+<span class="line"><span>              //返回值不唯一不做处理</span></span>
+<span class="line"><span>              return;</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>          //直接eval，如果缺环境，让其主动报错，再补上即可。下同,函数声明eval不会报错。</span></span>
+<span class="line"><span>          eval(sourceCode);</span></span>
+<span class="line"><span>          try {</span></span>
+<span class="line"><span>              let canRemoved = true;</span></span>
+<span class="line"><span>              // binding.referencePaths 是 Babel AST 绑定对象的属性，用于获取与该绑定相关联的所有引用路径。</span></span>
+<span class="line"><span>              for (const referPath of binding.referencePaths) {</span></span>
+<span class="line"><span>                  let {parentPath, node} = referPath;</span></span>
+<span class="line"><span>                  if (!parentPath.isCallExpression({"callee": node})) {</span></span>
+<span class="line"><span>                      canRemoved = false;</span></span>
+<span class="line"><span>                      continue;</span></span>
+<span class="line"><span>                  }</span></span>
+<span class="line"><span>                  let arguments = parentPath.node.arguments;</span></span>
+<span class="line"><span>                  if (arguments.length == 0 || !isNodeLiteral(arguments)) {</span></span>
+<span class="line"><span>                      canRemoved = false;</span></span>
+<span class="line"><span>                      continue;</span></span>
+<span class="line"><span>                  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>                  let value = eval(parentPath.toString());</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>                  if (typeof value == "function" || typeof value == "undefined") {</span></span>
+<span class="line"><span>                      canRemoved = false;</span></span>
+<span class="line"><span>                      continue;</span></span>
+<span class="line"><span>                  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>                  console.log(parentPath.toString(), "-->", value);</span></span>
+<span class="line"><span>                  parentPath.replaceWith(types.valueToNode(value));</span></span>
+<span class="line"><span>              }</span></span>
+<span class="line"><span>              canRemoved &#x26;&#x26; path.remove();</span></span>
+<span class="line"><span>          } catch (e) {</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>      },</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  traverse(ast, CalcCallExpression);</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  let {code} = generator(ast);</span></span>
+<span class="line"><span>  console.log(code);</span></span>
+<span class="line"><span>  fs.writeFile(File2, code, (err) => {</span></span>
+<span class="line"><span>  });</span></span></code></pre>
+<h3 id="3fs库学习">3.fs库学习</h3>
+<p>安装命令 npm install fs</p>
+<ul>
+<li>读取文件</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  jscode </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> fs.readFileSync(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'encode.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,{encoding:</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'utf-8'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">})</span></span></code></pre>
+<ul>
+<li>写入文件</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  fs.writeFile(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'decode.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, code, (err)</span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8">{})</span><span style="color:#B31D28;--shiki-light-font-style:italic;--shiki-dark:#FDAEB7;--shiki-dark-font-style:italic">;</span></span></code></pre>
+<h3 id="4-generator库学习">4. <code>generator</code>库学习</h3>
+<ul>
+<li>生成新的 js code ，并保存到文件中输出</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const generator = require("@babel/generator").default;</span></span>
+<span class="line"><span>  let {code} = generator(ast);</span></span>
+<span class="line"><span>  _fs.writeFile('decode.js', code, (err)=>{});</span></span></code></pre>
+<ul>
+<li>删除所有注释</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  const {code} </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> generator(ast,</span><span style="color:#E36209;--shiki-dark:#FFAB70">opts</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"comments"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:false})</span><span style="color:#B31D28;--shiki-light-font-style:italic;--shiki-dark:#FDAEB7;--shiki-dark-font-style:italic">;</span></span></code></pre>
+<ul>
+<li>Unicode转中文或者其他非ASCII码字符。 是否压缩代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const output = generator(ast,opts = {jsescOption:{"minimal":true}},code);</span></span></code></pre>
+<h2 id="案例实战">案例实战</h2>
+<ol>
+<li>OB混淆高级1</li>
+</ol>
+<ul>
+<li>打开著名的JavaScript在线混淆网站:</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">JavaScript Obfuscator Tool</span></span></code></pre>
+<ul>
+<li>解析最高级的ob混淆</li>
+</ul>
+<h3 id="1-解析混淆">1. 解析混淆</h3>
+<ul>
+<li>定位你需要解析的数据</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>// 举例, 需要解析混淆之后的这种类型的代码</span></span>
+<span class="line"><span>function _0x10de60(_0x37ef9e, _0x34cea9, _0x424356, _0x5b8b31, _0x530358) {</span></span>
+<span class="line"><span>    return _0x3cf5(_0x37ef9e - 0x24b, _0x5b8b31);</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>_0x10de60(0x3fb, 0x507, 0x44c, 'vT&#x26;^', 0x4fd)</span></span></code></pre>
+<ul>
+<li>在代码中抠出执行返回数据的代码
+<img src="/blog/js-rev-13-ast/6.png" alt="图片"></li>
+<li>和网页执行js之后进行对比,看看数据解析的是否正确</li>
+<li>在控制台添加代码段,执行前先打上断点,搜索你解析的位置断点查看数据</li>
+</ul>
+<h3 id="2-ast还原">2. ast还原</h3>
+<ul>
+<li>首先找到混淆的代码和我们刚刚执行的方法一样的代码,需要满足这样的规则</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>function _0x10de60(_0x37ef9e, _0x34cea9, _0x424356, _0x5b8b31, _0x530358) {</span></span>
+<span class="line"><span>    return _0x3cf5(_0x37ef9e - 0x24b, _0x5b8b31);</span></span>
+<span class="line"><span>}</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>// 收集方法</span></span>
+<span class="line"><span>let fun_code = ''</span></span>
+<span class="line"><span>let fun_name = []</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>// 找到需要替换的方法</span></span>
+<span class="line"><span>const _func = {</span></span>
+<span class="line"><span>    // 获取到所有的方法类型的ast节点</span></span>
+<span class="line"><span>    FunctionDeclaration(path) {</span></span>
+<span class="line"><span>        // 取出节点中的id, params, body</span></span>
+<span class="line"><span>        let {id, params, body} = path.node;</span></span>
+<span class="line"><span>        // 判断接受的参数长度是不是5, 函数代码长度是不是1</span></span>
+<span class="line"><span>        if (params.length != 5 || body.body.length != 1) {</span></span>
+<span class="line"><span>            return</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        // 判断函数的数据是不是一个返回语句</span></span>
+<span class="line"><span>        if (!types.isReturnStatement(body.body[0])) {</span></span>
+<span class="line"><span>            return;</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        fun_code += path.toString()</span></span>
+<span class="line"><span>        fun_name.push(id.name)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span>traverse(ast, _func)</span></span>
+<span class="line"><span>// 执行方法  把方法都加载到当前的环境</span></span>
+<span class="line"><span>eval(fun_code)</span></span></code></pre>
+<ul>
+<li>在获取到js里面调用的位置,需要满足<code>_0x10de60(0x3fb, 0x507, 0x44c, 'vT&#x26;^', 0x4fd)</code>这种规则</li>
+<li>获取到符合这个规则的代码,然后通过eval来执行,因为这些方法我们已经全部扣下来了,所以是可以进行调用的</li>
+<li>判断这个方法名字有没有在我们上面的函数中出现</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>// 判断类型是是不是字面量</span></span>
+<span class="line"><span>function isNodeLiteral(node) {</span></span>
+<span class="line"><span>    if (Array.isArray(node)) {</span></span>
+<span class="line"><span>        return node.every(ele => isNodeLiteral(ele));</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>    if (types.isLiteral(node)) {</span></span>
+<span class="line"><span>    	if (node.value == null)</span></span>
+<span class="line"><span>    	{</span></span>
+<span class="line"><span>    		return false;</span></span>
+<span class="line"><span>    	}</span></span>
+<span class="line"><span>      return true;</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>    if(types.isBinaryExpression(node))</span></span>
+<span class="line"><span>    {</span></span>
+<span class="line"><span>    	return isNodeLiteral(node.left) &#x26;&#x26; isNodeLiteral(node.right);</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>    if (types.isUnaryExpression(node, {</span></span>
+<span class="line"><span>        "operator": "-"</span></span>
+<span class="line"><span>    }) || types.isUnaryExpression(node, {</span></span>
+<span class="line"><span>        "operator": "+"</span></span>
+<span class="line"><span>    })) {</span></span>
+<span class="line"><span>        return isNodeLiteral(node.argument);</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    if (types.isObjectExpression(node)) {</span></span>
+<span class="line"><span>        let { properties } = node;</span></span>
+<span class="line"><span>        if (properties.length == 0) {</span></span>
+<span class="line"><span>            return true;</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        return properties.every(property => isNodeLiteral(property));</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>    if (types.isArrayExpression(node)) {</span></span>
+<span class="line"><span>        let { elements } = node;</span></span>
+<span class="line"><span>        if (elements.length == 0) {</span></span>
+<span class="line"><span>            return true;</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        return elements.every(element => isNodeLiteral(element));</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    return false;</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span>const _xx = {</span></span>
+<span class="line"><span>    CallExpression(path) {</span></span>
+<span class="line"><span>        // 获取到执行方法的节点,得到callee和arguments</span></span>
+<span class="line"><span>        let {callee, arguments} = path.node;</span></span>
+<span class="line"><span>        // 判断执行的这个名字是不是一个标识符,方法有没有在我们刚刚抠出来的函数里面</span></span>
+<span class="line"><span>        if (!types.isIdentifier(callee) || !fun_name.includes(callee.name)) {</span></span>
+<span class="line"><span>            return</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        // 判断方法</span></span>
+<span class="line"><span>        if (!arguments.length == 5 || !isNodeLiteral(arguments)) {</span></span>
+<span class="line"><span>            return;</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        // console.log(path.toString())</span></span>
+<span class="line"><span>        // console.log(111111)</span></span>
+<span class="line"><span>        // 获取到符合要求的代码数据,并且执行</span></span>
+<span class="line"><span>        let value = eval(path.toString())</span></span>
+<span class="line"><span>        console.log(path.toString(),'---->' ,value)</span></span>
+<span class="line"><span>        // 将结果替换成执行之后的结果</span></span>
+<span class="line"><span>        path.replaceWith(types.valueToNode(value))</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>traverse(ast, _xx)</span></span></code></pre>
+<ul>
+<li>在将字符串拼接的问题解决</li>
+<li>在把文件的编码也全部解决</li>
+<li>最终代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const parse = require('@babel/parser')</span></span>
+<span class="line"><span>const fs = require('fs')</span></span>
+<span class="line"><span>const traverse = require("@babel/traverse").default;</span></span>
+<span class="line"><span>const types = require("@babel/types");</span></span>
+<span class="line"><span>const generator = require("@babel/generator").default;</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>process.argv.length > 2 ? File1 = process.argv[2] : File1 = './_encode.js'</span></span>
+<span class="line"><span>process.argv.length > 3 ? File2 = process.argv[2] : File2 = './_decode.js'</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>jscode = fs.readFileSync(File1, {encoding: 'utf-8'})</span></span>
+<span class="line"><span>let ast = parse.parse(jscode);</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>// 需要通过这个代码才能还原原本的数据,才能执行这些方法</span></span>
+<span class="line"><span>(function (_0xa8ec3d, _0x2606de) {</span></span>
+<span class="line"><span>    var _0x478f6c = _0xa8ec3d();</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    function _0x2c978f(_0x81c36a, _0x5a59fd, _0x1deaca, _0x4f8a4a, _0x5be23b) {</span></span>
+<span class="line"><span>        return _0x3cf5(_0x5be23b - -0x1dc, _0x1deaca);</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    function _0x2af083(_0x3033fc, _0x57432a, _0x11ac40, _0x4423ed, _0x407b57) {</span></span>
+<span class="line"><span>        return _0x3cf5(_0x57432a - 0x2a5, _0x4423ed);</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    function _0x45fe89(_0x144f7d, _0x43c342, _0x3f94a5, _0x4554dc, _0x4477fb) {</span></span>
+<span class="line"><span>        return _0x3cf5(_0x4477fb - -0x14f, _0x43c342);</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    function _0xa98447(_0x1b3bb3, _0x43843c, _0x5dd756, _0x276faf, _0x3bed7b) {</span></span>
+<span class="line"><span>        return _0x3cf5(_0x43843c - 0x193, _0x5dd756);</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    function _0x30e393(_0x20d513, _0x1b8618, _0x3633fc, _0x455543, _0x476f9d) {</span></span>
+<span class="line"><span>        return _0x3cf5(_0x1b8618 - 0x231, _0x455543);</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    while (!![]) {</span></span>
+<span class="line"><span>        try {</span></span>
+<span class="line"><span>            var _0x3d4edf = -parseInt(_0x2af083(0x677, 0x631, 0x6f1, 'T&#x26;$^', 0x610)) / (-0xc * -0x25c + -0x1169 + 0x573 * -0x2) + parseInt(_0x2af083(0x58d, 0x5eb, 0x516, '5*Kw', 0x6c6)) / (0x112c + 0x57 * 0x46 + -0x28f4) * (-parseInt(_0xa98447(0x4b8, 0x4b0, 'L82p', 0x4a6, 0x4ce)) / (0x71d * -0x5 + -0x5 * -0x4ff + 0xa99)) + parseInt(_0xa98447(0x476, 0x3af, 'qgCF', 0x2a5, 0x491)) / (-0x3b2 + 0x2ac + 0x7 * 0x26) * (parseInt(_0x2af083(0x66c, 0x634, 0x727, 'L82p', 0x588)) / (-0xa22 + 0x5 * 0x43 + 0x8d8)) + -parseInt(_0xa98447(0x3e6, 0x344, 'vT&#x26;^', 0x269, 0x333)) / (-0x2 * -0xf53 + 0x26e1 + 0x7b9 * -0x9) + parseInt(_0x2af083(0x5c4, 0x4c2, 0x405, '#2rS', 0x4b5)) / (0x1 * 0x2119 + -0x4b1 + -0x1c61) * (-parseInt(_0xa98447(0x4e0, 0x426, 'ZcMD', 0x4fe, 0x3d7)) / (0x15fc * -0x1 + 0x4fb + -0x31 * -0x59)) + parseInt(_0x30e393(0x5b6, 0x4a2, 0x520, 'L82p', 0x527)) / (0x171 * -0xa + 0x15 * -0x15a + 0x2ad5) * (parseInt(_0x2c978f(0x8a, 0x154, 'RNcz', 0x84, 0x94)) / (-0x1663 + -0x1 * -0x10a3 + -0xf7 * -0x6)) + -parseInt(_0x2af083(0x501, 0x4d3, 0x59a, 'WNR(', 0x449)) / (0x2 * 0x9e9 + -0x228a + 0xec3) * (-parseInt(_0xa98447(0x49c, 0x3c3, 'LDmE', 0x30a, 0x3a2)) / (0x66f + 0xe25 + 0x18 * -0xdb));</span></span>
+<span class="line"><span>            if (_0x3d4edf === _0x2606de) break; else _0x478f6c['push'](_0x478f6c['shift']());</span></span>
+<span class="line"><span>        } catch (_0x26a20f) {</span></span>
+<span class="line"><span>            _0x478f6c['push'](_0x478f6c['shift']());</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>}(_0x2c4e, -0x1127f + 0x105241 + -0x52ff3));</span></span>
+<span class="line"><span>// ……（此处省略一段超长代码）</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>// 收集方法</span></span>
+<span class="line"><span>let fun_code = ''</span></span>
+<span class="line"><span>let fun_name = []</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>// 找到需要替换的方法</span></span>
+<span class="line"><span>const _func = {</span></span>
+<span class="line"><span>    // 获取到所有的方法类型的ast节点</span></span>
+<span class="line"><span>    FunctionDeclaration(path) {</span></span>
+<span class="line"><span>        // 取出节点中的id, params, body</span></span>
+<span class="line"><span>        let {id, params, body} = path.node;</span></span>
+<span class="line"><span>        // 判断接受的参数长度是不是5, 函数代码长度是不是1</span></span>
+<span class="line"><span>        if (params.length != 5 || body.body.length != 1) {</span></span>
+<span class="line"><span>            return</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        // 判断函数的数据是不是一个返回语句</span></span>
+<span class="line"><span>        if (!types.isReturnStatement(body.body[0])) {</span></span>
+<span class="line"><span>            return;</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        fun_code += path.toString()</span></span>
+<span class="line"><span>        fun_name.push(id.name)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span>traverse(ast, _func)</span></span>
+<span class="line"><span>// 执行方法  把方法都加载到当前的环境</span></span>
+<span class="line"><span>eval(fun_code)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>// 判断类型是是不是字面量</span></span>
+<span class="line"><span>function isNodeLiteral(node) {</span></span>
+<span class="line"><span>    if (Array.isArray(node)) {</span></span>
+<span class="line"><span>        return node.every(ele => isNodeLiteral(ele));</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>    if (types.isLiteral(node)) {</span></span>
+<span class="line"><span>    	if (node.value == null)</span></span>
+<span class="line"><span>    	{</span></span>
+<span class="line"><span>    		return false;</span></span>
+<span class="line"><span>    	}</span></span>
+<span class="line"><span>      return true;</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>    if(types.isBinaryExpression(node))</span></span>
+<span class="line"><span>    {</span></span>
+<span class="line"><span>    	return isNodeLiteral(node.left) &#x26;&#x26; isNodeLiteral(node.right);</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>    if (types.isUnaryExpression(node, {</span></span>
+<span class="line"><span>        "operator": "-"</span></span>
+<span class="line"><span>    }) || types.isUnaryExpression(node, {</span></span>
+<span class="line"><span>        "operator": "+"</span></span>
+<span class="line"><span>    })) {</span></span>
+<span class="line"><span>        return isNodeLiteral(node.argument);</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    if (types.isObjectExpression(node)) {</span></span>
+<span class="line"><span>        let { properties } = node;</span></span>
+<span class="line"><span>        if (properties.length == 0) {</span></span>
+<span class="line"><span>            return true;</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        return properties.every(property => isNodeLiteral(property));</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>    if (types.isArrayExpression(node)) {</span></span>
+<span class="line"><span>        let { elements } = node;</span></span>
+<span class="line"><span>        if (elements.length == 0) {</span></span>
+<span class="line"><span>            return true;</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        return elements.every(element => isNodeLiteral(element));</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>    return false;</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span>const _xx = {</span></span>
+<span class="line"><span>    CallExpression(path) {</span></span>
+<span class="line"><span>        // 获取到执行方法的节点,得到callee和arguments</span></span>
+<span class="line"><span>        let {callee, arguments} = path.node;</span></span>
+<span class="line"><span>        // 判断执行的这个名字是不是一个标识符,方法有没有在我们刚刚抠出来的函数里面</span></span>
+<span class="line"><span>        if (!types.isIdentifier(callee) || !fun_name.includes(callee.name)) {</span></span>
+<span class="line"><span>            return</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>        // 判断方法</span></span>
+<span class="line"><span>        if (!arguments.length == 5 || !isNodeLiteral(arguments)) {</span></span>
+<span class="line"><span>            return;</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        // console.log(path.toString())</span></span>
+<span class="line"><span>        // console.log(111111)</span></span>
+<span class="line"><span>        // 获取到符合要求的代码数据,并且执行</span></span>
+<span class="line"><span>        let value = eval(path.toString())</span></span>
+<span class="line"><span>        console.log(path.toString(),'---->' ,value)</span></span>
+<span class="line"><span>        // 将结果替换成执行之后的结果</span></span>
+<span class="line"><span>        path.replaceWith(types.valueToNode(value))</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>traverse(ast, _xx)</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>// 通用字面量计算插件</span></span>
+<span class="line"><span>const constantFold = {</span></span>
+<span class="line"><span>    "BinaryExpression|UnaryExpression|ConditionalExpression"(path) {</span></span>
+<span class="line"><span>        // 防止溢出</span></span>
+<span class="line"><span>        if(path.isUnaryExpression({operator:"-"}) ||</span></span>
+<span class="line"><span>    	   path.isUnaryExpression({operator:"void"}))</span></span>
+<span class="line"><span>    	{</span></span>
+<span class="line"><span>    		return;</span></span>
+<span class="line"><span>    	}</span></span>
+<span class="line"><span>        //计算值的</span></span>
+<span class="line"><span>        const {confident, value} = path.evaluate();</span></span>
+<span class="line"><span>        if (!confident)</span></span>
+<span class="line"><span>            return;</span></span>
+<span class="line"><span>        //  Number.isFinite()用来检查一个数值是否为有限的（finite）。</span></span>
+<span class="line"><span>        if (typeof value == 'number' &#x26;&#x26; (!Number.isFinite(value))) {</span></span>
+<span class="line"><span>            return;</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>        path.replaceWith(types.valueToNode(value));</span></span>
+<span class="line"><span>    },</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span>traverse(ast, constantFold);</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>// 解决编码</span></span>
+<span class="line"><span>const transform_literal = {</span></span>
+<span class="line"><span>  NumericLiteral({node}) {</span></span>
+<span class="line"><span>    if (node.extra &#x26;&#x26; /^0[obx]/i.test(node.extra.raw)) {</span></span>
+<span class="line"><span>      node.extra = undefined;</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>  },</span></span>
+<span class="line"><span>  StringLiteral({node})</span></span>
+<span class="line"><span>  {</span></span>
+<span class="line"><span>    if (node.extra &#x26;&#x26; /\\[ux]/gi.test(node.extra.raw)) {</span></span>
+<span class="line"><span>      node.extra = undefined;</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>  },</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>traverse(ast, transform_literal);</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>let {code} = generator(ast);</span></span>
+<span class="line"><span>console.log(code);</span></span>
+<span class="line"><span>fs.writeFile(File2, code, (err) => {</span></span>
+<span class="line"><span>});</span></span></code></pre>
+<blockquote>
+<p>注：代码中的若干超长单行（整段混淆或 VM 代码）已用省略标记代替。</p>
+</blockquote>
+<ul>
+<li>我们就能将这些方法来进行还原</li>
+</ul>
+<h2 id="ob混淆解析工具">ob混淆解析工具</h2>
+<ul>
+<li><code>decodeObfuscator-main</code> 可以解官网的ob混淆可以直接拿过来使用</li>
+<li>使用方法</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>node main.js _encode.js _decode.js</span></span></code></pre>
+<ul>
+<li>优点:</li>
+<li>官网的ob混淆都能进行解析</li>
+<li>缺点:</li>
+<li>只能解析官方的ob混淆
+一套混淆的程序稍作改动,ast解析代码基本上都不能用了,需要大家慢慢去进行探索</li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>AST 技术：Babel 解析、遍历、节点还原与实战</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/js-rev-13-ast/">https://zhanzhenguan.github.io/blog/js-rev-13-ast/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-01-basics/">JS 逆向基础：环境准备、核心语法与浏览器对象</a> <p>从 Node 环境准备与 JavaScript 逆向的基本概念入手，认识请求头、请求参数、Cookie、响应数据等常见加密形式；梳理变量与数据类型、函数、作用域、条件与循环、数组、对象、定时器、异步编程、JSON、Ajax，以及 window 对象下 document、location、history、screen 等常用属性，为后续调试与扣代码打基础。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-02-debugging/">JS 调试技巧：开发者工具、断点、方法栈与过 debugger</a> <p>介绍浏览器开发者工具中元素、网络、控制台、源代码、应用五个面板的常用操作；讲解断点的概念、调试控制按钮与各类断点的下法；通过 XHR 断点案例与事件监听器演示方法栈回溯加密位置；最后分析 debugger 语句的原理，给出方法置空、替换文件、代码注入三种绕过方式。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-03-hook/">HOOK 技术：定位加密、Cookie 与 XHR 拦截</a> <p>介绍 HOOK 技术的概念、可行性来源、使用场景与固定步骤；以定位加密位置为例演示 HOOK 的完整用法；讲解如何借助 Object.defineProperty 监听 Cookie 的读写；分别给出 HOOK XHR 请求与 XMLHttpRequest 拦截器的写法，并配爬虫案例说明。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/js-rev-12-obfuscation/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">JavaScript 混淆技术：OB 混淆原理与项目实战</div> </a> <a class="next" href="/blog/js-rev-14-rpc/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">RPC 技术：WebSocket 通信、RPC 调用与实战</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"AST 技术：Babel 解析、遍历、节点还原与实战","description":"从词法分析、语法分析讲起，介绍 AST 的来龙去脉；讲解 Babel 中 parser、traverse、generator 三个核心库的用法，练习 path 属性、节点替换、自执行方法还原、evaluate 求值、编码类型还原、合并变量声明等常见变换；最后完成一个还原混淆代码的实战案例。","datePublished":"2026-12-09T00:00:00.000Z","dateModified":"2026-12-09T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/js-rev-13-ast/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

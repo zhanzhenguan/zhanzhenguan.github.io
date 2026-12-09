@@ -1,0 +1,744 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="从网站的环境检测讲起，介绍检测浏览器的常见手段；讲解吐环境脚本的思路与实现；分别说明用 Selenium 与 jsdom 补环境的做法；简介 JSVMP 技术；最后配一个完整的项目实战。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="补环境系列：环境检测、吐环境脚本、jsdom 与 JSVMP"><meta property="og:description" content="从网站的环境检测讲起，介绍检测浏览器的常见手段；讲解吐环境脚本的思路与实现；分别说明用 Selenium 与 jsdom 补环境的做法；简介 JSVMP 技术；最后配一个完整的项目实战。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/js-rev-16-env/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>补环境系列：环境检测、吐环境脚本、jsdom 与 JSVMP</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/js/">JS 逆向</a>  <span class="sep">/</span> <span class="current">补环境系列：环境检测、吐环境脚本、jsdom 与 JSVMP</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>补环境系列：环境检测、吐环境脚本、jsdom 与 JSVMP</h1> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026年12月9日</time>  <span>· 约 7 分钟</span> <span>· 2163 字</span> <span class="meta-tags"> <a class="tag" href="/tags/js/">#JS 逆向</a><a class="tag" href="/tags/201cfada/">#逆向工程</a><a class="tag" href="/tags/javascript/">#JavaScript</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：JS 逆向学习笔记 </div> <ol> <li><a href="/blog/js-rev-01-basics/">JS 逆向基础：环境准备、核心语法与浏览器对象</a></li><li><a href="/blog/js-rev-02-debugging/">JS 调试技巧：开发者工具、断点、方法栈与过 debugger</a></li><li><a href="/blog/js-rev-03-hook/">HOOK 技术：定位加密、Cookie 与 XHR 拦截</a></li><li><a href="/blog/js-rev-04-exec-runtime/">JS 调用与扣代码：PyExecJS、Express 接口与调试方法</a></li><li><a href="/blog/js-rev-05-digest/">摘要算法：MD5、SHA、HMAC 及实战</a></li><li><a href="/blog/js-rev-06-symmetric/">对称加密：分组模式、DES、AES 与魔改算法</a></li><li><a href="/blog/js-rev-07-asymmetric/">非对称加密：特征识别与三个实战案例</a></li><li><a href="/blog/js-rev-08-webpack/">Webpack 打包：模块组织形式与扣模块方法</a></li><li><a href="/blog/js-rev-09-sm/">国密算法：SM2、SM3、SM4 及请求头与载荷实战</a></li><li><a href="/blog/js-rev-10-wasm/">WASM 专题：模块加载、导出函数调用与逆向案例</a></li><li><a href="/blog/js-rev-11-miniprogram/">微信小程序逆向：包结构、Webpack 导包文件与调试工具</a></li><li><a href="/blog/js-rev-12-obfuscation/">JavaScript 混淆技术：OB 混淆原理与项目实战</a></li><li><a href="/blog/js-rev-13-ast/">AST 技术：Babel 解析、遍历、节点还原与实战</a></li><li><a href="/blog/js-rev-14-rpc/">RPC 技术：WebSocket 通信、RPC 调用与实战</a></li><li><a href="/blog/js-rev-15-websocket/">WebSocket 专题：通信简介、逆向案例与 Protobuf</a></li><li class="current">补环境系列：环境检测、吐环境脚本、jsdom 与 JSVMP（本文）</li><li><a href="/blog/js-rev-17-env-framework/">补环境框架：原型链、环境检测与 vm2 沙箱</a></li><li><a href="/blog/js-rev-18-cookie/">Cookie 反爬：常见形式与实战案例</a></li><li><a href="/blog/js-rev-19-ruishu/">瑞数安全产品：简介与瑞数 5、瑞数 6 逆向分析</a></li><li><a href="/blog/js-rev-20-akamai/">Akamai 系列产品：逆向分析、风控分级与 TLS 指纹</a></li><li><a href="/blog/js-rev-21-captcha/">验证码专题：图片识别与滑块验证码协议</a></li> </ol> </div> <p>补环境是在 Node 中模拟浏览器的 window、document、navigator 等对象，让扣下来的 JS 代码能直接运行。本章按“环境检测 → 吐环境 → 几种补法 → 项目实战”的顺序展开。</p>
+<h2 id="本章知识地图">本章知识地图</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mindmap</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  root((补环境系列))</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    环境检测</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    吐环境脚本</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      逆向目标</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      逆向结果</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Selenium补环境</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      逆向目标</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      实现代码</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      实际使用</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    jsdom补环境</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    了解jsvmp技术</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    项目实战</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      逆向目标</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      逆向分析</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      逆向结果</span></span></code></pre>
+<h2 id="环境检测">环境检测</h2>
+<ol>
+<li>什么是环境检测</li>
+</ol>
+<ul>
+<li>由于浏览器和node的差别,会导致浏览器的js代码在node没有办法执行,js代码会根据浏览器的这些属性来判断你是不是在真正的浏览器执行的代码,要不是正确的浏览器环境则不会返回正确的数据信息.</li>
+<li>拿到代码在node里面执行、经常看到这一类型的错误，提示xxx未定义，其实这一块就是浏览器对象的一些特征</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>if (navigator['userAgent']){</span></span>
+<span class="line"><span>      ^</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  ReferenceError: navigator is not defined</span></span></code></pre>
+<p>2.案例讲解</p>
+<ul>
+<li>检测执行代码是否存在<code>navigator</code>, 可以通过补空的方式</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>navigator = {}</span></span>
+<span class="line"><span>  navigator.userAgent = '11111'</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  function ps(){</span></span>
+<span class="line"><span>      if (navigator['userAgent']){</span></span>
+<span class="line"><span>          return 'hello world'</span></span>
+<span class="line"><span>      } else {</span></span>
+<span class="line"><span>          return  '失败'</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  console.log(ps());</span></span></code></pre>
+<ul>
+<li>检测属性长度,会根据长度来判断你的数据是否正确,是不是一个空数据</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>location = {}</span></span>
+<span class="line"><span>  location.href = '123123'</span></span>
+<span class="line"><span>  function ps(){</span></span>
+<span class="line"><span>      if (location['href'].length > 3){</span></span>
+<span class="line"><span>          return 'hello world'</span></span>
+<span class="line"><span>      } else {</span></span>
+<span class="line"><span>          return  '失败'</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  console.log(ps());</span></span></code></pre>
+<ul>
+<li>js异常代码捕获,很多情况下可能js代码会把异常给捕获掉导致我们结果不对</li>
+<li>可以输出异常捕获的内容, 或者可以直接把异常捕获的代码直接删除,把错误暴露出来</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>location = {}</span></span>
+<span class="line"><span>  location.host = '12334'</span></span>
+<span class="line"><span>  navigator = {}</span></span>
+<span class="line"><span>  navigator.userAgent = '1231234'</span></span>
+<span class="line"><span>  function pn() {</span></span>
+<span class="line"><span>      // try {</span></span>
+<span class="line"><span>          verify_local()</span></span>
+<span class="line"><span>          if (navigator['userAgent']) {</span></span>
+<span class="line"><span>              return 'hello world'</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>      // } catch (e) {</span></span>
+<span class="line"><span>      //     console.log(e)</span></span>
+<span class="line"><span>      //     return '错误的数据'</span></span>
+<span class="line"><span>      // }</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  function verify_local() {</span></span>
+<span class="line"><span>      if (location.host.length > 2) {</span></span>
+<span class="line"><span>          return 'xxx'</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  console.log(pn());</span></span></code></pre>
+<ul>
+<li>浏览器和node环境差异</li>
+<li>在 Node.js 中，<code>exports</code> 是一个用于导出模块中的函数、对象、变量等的对象。</li>
+<li>浏览器是undefined</li>
+<li>可以删除, 或者可以修改的判断成功</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>// 浏览器和 node差异</span></span>
+<span class="line"><span>  sss = "undefined" != typeof exports ? exports : void 0</span></span>
+<span class="line"><span>  console.log(typeof sss);</span></span></code></pre>
+<ul>
+<li>global检测</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  glb</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "undefined"</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> typeof window </span><span style="color:#B31D28;--shiki-light-font-style:italic;--shiki-dark:#FDAEB7;--shiki-dark-font-style:italic">?</span><span style="color:#D73A49;--shiki-dark:#F97583"> global</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:window</span></span></code></pre>
+<h2 id="吐环境脚本">吐环境脚本</h2>
+<ol>
+<li>简介
+<code>Proxy</code>可以理解为，在目标对象之前设一层”拦截”，外界对该对象的访问，都必须通过这层拦截,可以对外界的访问进行过滤和改写（表示可以用它”代理”某些操作，可以翻为“代理器”）。
+api地址: <a href="https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Reference/Global_Objects/Proxy">https://developer.mozilla.org/zh-CN/docs/Web/JavaScript/Reference/Global_Objects/Proxy</a>
+Proxy对象由两个部分组成：target、handler
+target:目标对象handler：是一个对象，声明了代理target的指定行为，支持的拦截操作，一共13种：</li>
+</ol>
+<ul>
+<li><code>get(target,propKey,receiver)</code>：拦截对象属性的读取。</li>
+<li><code>target</code>: 目标对象</li>
+<li><code>propKey</code>: 被获取的属性名。</li>
+<li><code>receiver</code>: Proxy 或者继承 Proxy 的对象</li>
+<li><code>set(target,propKey,value,receiver)</code>：拦截对象属性的设置，返回一个布尔值（修改成功）。</li>
+<li><code>target</code>: 目标对象</li>
+<li><code>propKey</code>: 被获取的属性名。</li>
+<li><code>value</code>: 新属性值。</li>
+<li><code>receiver</code>: Proxy 或者继承 Proxy 的对象
+一般的补环境的是通过运行程序后的undefined报错去一点一点分析，一点一点的去补一些环境，是非常掉头发的。
+所以我们使用 Proxy 对全局遍历window、document、navigator等常见环境检测点进行代理，拦截代理对象的读取、函数调用等操作，并通过控制台输出，这样的话我们就能够实现检测环境自吐的功能，后续我们再针对吐出来的环境统一的进行补环境，这样就会方便的多。</li>
+</ul>
+<ol start="2">
+<li>基础使用方法</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>var target = {</span></span>
+<span class="line"><span>      name: 'JACK',</span></span>
+<span class="line"><span>      age: 18,</span></span>
+<span class="line"><span>  };</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  var p = new Proxy(target, {</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      get: function (target, propertyKey, receiver) {</span></span>
+<span class="line"><span>          // 1 原对象</span></span>
+<span class="line"><span>          // 2 访问属性</span></span>
+<span class="line"><span>          // 3 代理器处理对象</span></span>
+<span class="line"><span>          console.log(target, propertyKey, receiver)</span></span>
+<span class="line"><span>      },</span></span>
+<span class="line"><span>      set: function(target,propertyKey,value,receiver){</span></span>
+<span class="line"><span>          // 1. 原对象</span></span>
+<span class="line"><span>          // 2. 设置的属性</span></span>
+<span class="line"><span>          // 3. 设置的值</span></span>
+<span class="line"><span>          // 4. 代理器代理的对象</span></span>
+<span class="line"><span>          console.log(target, propertyKey, value, receiver)</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  })</span></span>
+<span class="line"><span>  p.age</span></span>
+<span class="line"><span>  p.user = 'aa'</span></span></code></pre>
+<p><strong>注意</strong>:
+我们现在写的代码,已经能够去拦截到取值和设置的操作,但是这个代码会打乱代码的后续运行,还并没有把对应的操作作用在原对象上,怎么解决呢?
+3.数据返回</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>Reflect.get(target, propertyKey, receiver); //查找并返回target对象的name属性，receiver绑定this</span></span>
+<span class="line"><span>  Reflect.set(target, propertyKey, value, receiver); //设置target对象的name属性等于value</span></span></code></pre>
+<p><code>Reflect.set(target, name, value, receiver)</code> 是 JavaScript 中的 Reflect 对象的一个方法。它用于设置指定对象的属性值，并返回一个布尔值，表示设置是否成功。
+参数的含义如下：</p>
+<ul>
+<li><code>target</code>：要设置属性值的目标对象。</li>
+<li><code>propertyKey</code>：要设置的属性名。</li>
+<li><code>value</code>：要设置的属性值。</li>
+<li><code>receiver</code>（可选）：设置属性时绑定的 <code>this</code> 值。</li>
+</ul>
+<ol start="4">
+<li>完整代理使用</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>var target = {</span></span>
+<span class="line"><span>      name: 'JACK',</span></span>
+<span class="line"><span>      age: 18,</span></span>
+<span class="line"><span>  };</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  var p = new Proxy(target, {</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      get: function (target, propertyKey, receiver) {</span></span>
+<span class="line"><span>          temp = Reflect.get(target, propertyKey, receiver); //查找并返回target对象的name属性，receiver绑定this</span></span>
+<span class="line"><span>          // 1 原对象</span></span>
+<span class="line"><span>          // 2 访问属性</span></span>
+<span class="line"><span>          // 3 代理器处理对象</span></span>
+<span class="line"><span>          // console.log(target, propertyKey, receiver)</span></span>
+<span class="line"><span>          console.log(`对象${target}--> get了属性--> ${propertyKey} 值是--> ${temp}`);</span></span>
+<span class="line"><span>          return temp</span></span>
+<span class="line"><span>      },</span></span>
+<span class="line"><span>      set: function(target,p,value,receiver){</span></span>
+<span class="line"><span>          temp = Reflect.set(target, p, value, receiver);</span></span>
+<span class="line"><span>          // 1. 原对象</span></span>
+<span class="line"><span>          // 2. 设置的属性</span></span>
+<span class="line"><span>          // 3. 设置的值</span></span>
+<span class="line"><span>          // 4. 代理器代理的对象</span></span>
+<span class="line"><span>          // console.log(target, propertyKey, value, receiver)</span></span>
+<span class="line"><span>          console.log("set: ", target, p, target[p]);</span></span>
+<span class="line"><span>          return temp</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  })</span></span>
+<span class="line"><span>  // console.log(p.age);</span></span>
+<span class="line"><span>  p.user = 'aa'</span></span>
+<span class="line"><span>  console.log(p.user)</span></span></code></pre>
+<ol start="5">
+<li>代理封装</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>// 目标对象（被代理对象）</span></span>
+<span class="line"><span>  var target = {</span></span>
+<span class="line"><span>      name: 'JACK',</span></span>
+<span class="line"><span>      age: 18,</span></span>
+<span class="line"><span>      lili:{</span></span>
+<span class="line"><span>          zs:'nana'</span></span>
+<span class="line"><span>          </span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  };</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  function XlProxy(obj,name){</span></span>
+<span class="line"><span>      return new Proxy(obj,{</span></span>
+<span class="line"><span>          get(target, p, receiver) {</span></span>
+<span class="line"><span>              temp = Reflect.get(target,p,receiver)</span></span>
+<span class="line"><span>              console.log(`对象${name}--> get了属性--> ${p} 值是--> ${temp}`);</span></span>
+<span class="line"><span>              if (typeof temp == 'object'){</span></span>
+<span class="line"><span>                   // 对于对象套对象进行挂代理</span></span>
+<span class="line"><span>                   temp = XlProxy(temp,name + '-->' + p)</span></span>
+<span class="line"><span>              }</span></span>
+<span class="line"><span>              return temp</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>      })</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  sss = XlProxy(target,'target')</span></span>
+<span class="line"><span>  sss.name</span></span>
+<span class="line"><span>  sss.lili.zs</span></span></code></pre>
+<ol start="6">
+<li>封装所有使用方法</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>// 代理器封装</span></span>
+<span class="line"><span>  function get_enviroment(proxy_array) {</span></span>
+<span class="line"><span>      for(var i=0; i&#x3C;proxy_array.length; i++){</span></span>
+<span class="line"><span>          handler = '{\n' +</span></span>
+<span class="line"><span>              '    get: function(target, property, receiver) {\n' +</span></span>
+<span class="line"><span>              '        console.log("方法:", "get  ", "对象:", ' +</span></span>
+<span class="line"><span>              '"' + proxy_array[i] + '" ,' +</span></span>
+<span class="line"><span>              '"  属性:", property, ' +</span></span>
+<span class="line"><span>              '"  属性类型:", ' + 'typeof property, ' +</span></span>
+<span class="line"><span>              // '"  属性值:", ' + 'target[property], ' +</span></span>
+<span class="line"><span>              '"  属性值类型:", typeof target[property]);\n' +</span></span>
+<span class="line"><span>              '        return target[property];\n' +</span></span>
+<span class="line"><span>              '    },\n' +</span></span>
+<span class="line"><span>              '    set: function(target, property, value, receiver) {\n' +</span></span>
+<span class="line"><span>              '        console.log("方法:", "set  ", "对象:", ' +</span></span>
+<span class="line"><span>              '"' + proxy_array[i] + '" ,' +</span></span>
+<span class="line"><span>              '"  属性:", property, ' +</span></span>
+<span class="line"><span>              '"  属性类型:", ' + 'typeof property, ' +</span></span>
+<span class="line"><span>              // '"  属性值:", ' + 'target[property], ' +</span></span>
+<span class="line"><span>              '"  属性值类型:", typeof target[property]);\n' +</span></span>
+<span class="line"><span>              '        return Reflect.set(...arguments);\n' +</span></span>
+<span class="line"><span>              '    }\n' +</span></span>
+<span class="line"><span>              '}'</span></span>
+<span class="line"><span>          eval('try{\n' + proxy_array[i] + ';\n'</span></span>
+<span class="line"><span>          + proxy_array[i] + '=new Proxy(' + proxy_array[i] + ', ' + handler + ')}catch (e) {\n' + proxy_array[i] + '={};\n'</span></span>
+<span class="line"><span>          + proxy_array[i] + '=new Proxy(' + proxy_array[i] + ', ' + handler + ')}')</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  proxy_array = ['window', 'document', 'location', 'navigator', 'history','screen']</span></span>
+<span class="line"><span>  get_enviroment(proxy_array)</span></span></code></pre>
+<p>7.吐环境实战案例</p>
+<h3 id="1-逆向目标">1. 逆向目标</h3>
+<ul>
+<li>地址：<a href="https://q.10jqka.com.cn/">https://q.10jqka.com.cn/</a></li>
+<li>参数：v</li>
+</ul>
+<h3 id="2-逆向结果">2. 逆向结果</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>// 代理器封装</span></span>
+<span class="line"><span>  function get_enviroment(proxy_array) {</span></span>
+<span class="line"><span>      for(var i=0; i&#x3C;proxy_array.length; i++){</span></span>
+<span class="line"><span>          handler = '{\n' +</span></span>
+<span class="line"><span>              '    get: function(target, property, receiver) {\n' +</span></span>
+<span class="line"><span>              '        console.log("方法:", "get  ", "对象:", ' +</span></span>
+<span class="line"><span>              '"' + proxy_array[i] + '" ,' +</span></span>
+<span class="line"><span>              '"  属性:", property, ' +</span></span>
+<span class="line"><span>              '"  属性类型:", ' + 'typeof property, ' +</span></span>
+<span class="line"><span>              // '"  属性值:", ' + 'target[property], ' +</span></span>
+<span class="line"><span>              '"  属性值类型:", typeof target[property]);\n' +</span></span>
+<span class="line"><span>              '        return target[property];\n' +</span></span>
+<span class="line"><span>              '    },\n' +</span></span>
+<span class="line"><span>              '    set: function(target, property, value, receiver) {\n' +</span></span>
+<span class="line"><span>              '        console.log("方法:", "set  ", "对象:", ' +</span></span>
+<span class="line"><span>              '"' + proxy_array[i] + '" ,' +</span></span>
+<span class="line"><span>              '"  属性:", property, ' +</span></span>
+<span class="line"><span>              '"  属性类型:", ' + 'typeof property, ' +</span></span>
+<span class="line"><span>              // '"  属性值:", ' + 'target[property], ' +</span></span>
+<span class="line"><span>              '"  属性值类型:", typeof target[property]);\n' +</span></span>
+<span class="line"><span>              '        return Reflect.set(...arguments);\n' +</span></span>
+<span class="line"><span>              '    }\n' +</span></span>
+<span class="line"><span>              '}'</span></span>
+<span class="line"><span>          eval('try{\n' + proxy_array[i] + ';\n'</span></span>
+<span class="line"><span>          + proxy_array[i] + '=new Proxy(' + proxy_array[i] + ', ' + handler + ')}catch (e) {\n' + proxy_array[i] + '={};\n'</span></span>
+<span class="line"><span>          + proxy_array[i] + '=new Proxy(' + proxy_array[i] + ', ' + handler + ')}')</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  proxy_array = ['window', 'document', 'location', 'navigator', 'history','screen']</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  window = global;</span></span>
+<span class="line"><span>  window.addEventListener = function(args){</span></span>
+<span class="line"><span>      console.log('window的addEventListener:', args)</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  document = {</span></span>
+<span class="line"><span>      head: {},</span></span>
+<span class="line"><span>      createElement: function (args) {</span></span>
+<span class="line"><span>          console.log('document的createElement:', args)</span></span>
+<span class="line"><span>          if (args == 'div'){</span></span>
+<span class="line"><span>              return {}</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      },</span></span>
+<span class="line"><span>      addEventListener: function (args) {</span></span>
+<span class="line"><span>          console.log('document的addEventListener:', args)</span></span>
+<span class="line"><span>      },</span></span>
+<span class="line"><span>      // documentElement: function (args) {</span></span>
+<span class="line"><span>      //     console.log('document的documentElement:', args)</span></span>
+<span class="line"><span>      // }</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  // navigator = {</span></span>
+<span class="line"><span>  //     userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'</span></span>
+<span class="line"><span>  // }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  get_enviroment(proxy_array)</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>              n[e[57]] = P;</span></span>
+<span class="line"><span>              function D() {</span></span>
+<span class="line"><span>                  return O()</span></span>
+<span class="line"><span>              }</span></span>
+<span class="line"><span>              window.aaaa = D;</span></span>
+<span class="line"><span>              n[v(an, a[198], r[199])] = D</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  function aaa() {</span></span>
+<span class="line"><span>      console.log(window.aaaa());</span></span>
+<span class="line"><span>      // console.log(document.cookie);</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  aaa()</span></span></code></pre>
+<h2 id="selenium补环境">Selenium补环境</h2>
+<ol>
+<li>简介
+<code>Selenium</code>就是一个真实的环境地址,对于我们拿下来的js代码,在node是需要补环境的,但是在浏览器去执行的话,他就是一个真实的浏览器环境,所以可以节省我们扣代码的时间,我们可以把扣下来的代码直接用Selenium来进行访问
+2.实战案例</li>
+</ol>
+<h3 id="1-逆向目标-1">1. 逆向目标</h3>
+<ul>
+<li>网址:<a href="https://q.10jqka.com.cn/">https://q.10jqka.com.cn/</a></li>
+<li>参数:cookie :v</li>
+</ul>
+<h3 id="2-实现代码">2. 实现代码</h3>
+<ul>
+<li>我们把同花顺的js代码直接放到html文件</li>
+<li>python代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>import os</span></span>
+<span class="line"><span>  from selenium import webdriver</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  PRO_DIR = os.path.dirname(os.path.abspath(__file__))</span></span>
+<span class="line"><span>  def driver_sig(html_file):</span></span>
+<span class="line"><span>      option = webdriver.ChromeOptions()</span></span>
+<span class="line"><span>      option.add_argument('--disable-blink-features=AutomationControlled')</span></span>
+<span class="line"><span>      option.add_argument('headless')</span></span>
+<span class="line"><span>      driver = webdriver.Chrome(options=option)</span></span>
+<span class="line"><span>      driver.get(PRO_DIR +'\\'+ html_file)</span></span>
+<span class="line"><span>      # time.sleep(2)</span></span>
+<span class="line"><span>      # sig = driver.execute_script('return window.aaa()')</span></span>
+<span class="line"><span>      # print(sig)</span></span>
+<span class="line"><span>      return driver</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  html_file = 'index.html'</span></span>
+<span class="line"><span>  driv = driver_sig(html_file)</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  print(driv.execute_script('return window.aaa()'))</span></span></code></pre>
+<p>3.实现接口
+pip install flask</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>from flask import Flask</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  # 创建 Flask 应用实例</span></span>
+<span class="line"><span>  app = Flask(__name__)</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  # 定义路由和视图函数</span></span>
+<span class="line"><span>  @app.route('/')</span></span>
+<span class="line"><span>  def hello():</span></span>
+<span class="line"><span>      return 'Hello, Flask!'</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  # 启动应用</span></span>
+<span class="line"><span>  if __name__ == '__main__':</span></span>
+<span class="line"><span>      app.run()</span></span></code></pre>
+<ul>
+<li>Flask 是一个基于 Python 的轻量级、简单易用的 Web 应用框架。它提供了一个灵活且容易扩展的方式来构建 Web 应用程序。以下是一个简单的示例展示了如何使用 Flask 框架创建一个简易的 Web 应用：</li>
+<li>在上述示例中，我们首先导入了 Flask 模块，并创建了一个 Flask 应用实例 <code>app</code>。然后，使用 <code>@app.route()</code> 装饰器定义了一个路由以及对应的视图函数。在本例中，根路由 <code>'/'</code> 对应的视图函数是 <code>hello()</code>，它返回了一个简单的字符串 <code>'Hello, Flask!'</code>。最后，通过调用 <code>app.run()</code> 来启动应用。</li>
+<li>要运行这个应用，你需要确保已经安装了 Flask 模块。运行应用后，在浏览器中访问 <code>http://localhost:5000/</code>，你将看到输出的 <code>'Hello, Flask!'</code>。</li>
+</ul>
+<h3 id="1实际使用">1.实际使用</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span># -*- coding: utf-8 -*-</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  from flask import Flask, request</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  from selenium import webdriver</span></span>
+<span class="line"><span>  import os</span></span>
+<span class="line"><span>  from selenium.webdriver.common.by import By</span></span>
+<span class="line"><span>  # pip install flask</span></span>
+<span class="line"><span>  from flask import Flask, jsonify</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  PRO_DIR = os.path.dirname(os.path.abspath(__file__))</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  def driver_sig(html_file):</span></span>
+<span class="line"><span>      option = webdriver.ChromeOptions()</span></span>
+<span class="line"><span>      option.add_argument('--disable-blink-features=AutomationControlled')</span></span>
+<span class="line"><span>      option.add_argument('headless')</span></span>
+<span class="line"><span>      driver = webdriver.Chrome(options=option)</span></span>
+<span class="line"><span>      driver.get(PRO_DIR + '\\' + html_file)</span></span>
+<span class="line"><span>      # time.sleep(2)</span></span>
+<span class="line"><span>      # sig = driver.execute_script('return window.aaa()')</span></span>
+<span class="line"><span>      # print(sig)</span></span>
+<span class="line"><span>      return driver</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  html_file = 'index.html'</span></span>
+<span class="line"><span>  driv = driver_sig(html_file)</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  # 创建 Flask 应用实例</span></span>
+<span class="line"><span>  app = Flask(__name__)</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  # 定义路由和视图函数</span></span>
+<span class="line"><span>  @app.route('/s', methods=['get', 'post'])</span></span>
+<span class="line"><span>  def hello():</span></span>
+<span class="line"><span>      context = {</span></span>
+<span class="line"><span>          # 加载本地地址 生成cookie值</span></span>
+<span class="line"><span>          'v': driv.execute_script('return window.aaa()')</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>      # 返回cookie值</span></span>
+<span class="line"><span>      return jsonify(context=context)</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  # 启动应用</span></span>
+<span class="line"><span>  if __name__ == '__main__':</span></span>
+<span class="line"><span>      app.run()</span></span></code></pre>
+<h2 id="jsdom补环境">jsdom补环境</h2>
+<p>参考地址：<a href="https://github.com/jsdom/jsdom/wiki/jsdom-">https://github.com/jsdom/jsdom/wiki/jsdom-</a>中文文档
+<code>jsdom</code>是一个纯粹由 <code>javascript</code> 实现的一系列 web标准，特别是 WHATWG 组织制定的<a href="https://dom.spec.whatwg.org/">DOM</a>和 <a href="https://html.spec.whatwg.org/multipage/">HTML</a> 标准，用于在<code>nodejs</code>中使用。大体上来说，该项目的目标是模拟足够的Web浏览器子集，以便用于测试和挖掘真实世界的Web应用程序</p>
+<ol>
+<li>环境安装</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  npm install jsdom </span><span style="color:#B31D28;--shiki-light-font-style:italic;--shiki-dark:#FDAEB7;--shiki-dark-font-style:italic">--</span><span style="color:#24292E;--shiki-dark:#E1E4E8">save</span></span></code></pre>
+<ol start="2">
+<li>基本使用</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const jsdom = require("jsdom");</span></span>
+<span class="line"><span>  const { JSDOM } = jsdom;</span></span>
+<span class="line"><span>  const dom = new JSDOM(`&#x3C;!DOCTYPE html>&#x3C;p>Hello world&#x3C;/p>`);</span></span>
+<span class="line"><span>  title = dom.window.document.querySelector("p").textContent</span></span>
+<span class="line"><span>  console.log(title)</span></span></code></pre>
+<ol start="3">
+<li>添加参数形式</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>const dom = new JSDOM(``, {</span></span>
+<span class="line"><span>    url: "http://q.10jqka.com.cn/",</span></span>
+<span class="line"><span>    referrer: "http://q.10jqka.com.cn/",</span></span>
+<span class="line"><span>    contentType: "text/html",</span></span>
+<span class="line"><span>    includeNodeLocations: true,</span></span>
+<span class="line"><span>    storageQuota: 10000000</span></span>
+<span class="line"><span>  });</span></span></code></pre>
+<h2 id="了解jsvmp技术">了解jsvmp技术</h2>
+<ol>
+<li>js虚拟机保护方案
+参考文章：<a href="https://mp.weixin.qq.com/s/YDx5Dr-HDfAm-sAqeWW0qg">https://mp.weixin.qq.com/s/YDx5Dr-HDfAm-sAqeWW0qg</a></li>
+</ol>
+<ul>
+<li>JSVMP 的概念最早应该是由西北大学2015级硕士研究生匡开圆，在其2018年的学位论文中提出的，论文标题为：《基于 WebAssembly 的 JavaScript 代码虚拟化保护方法研究与实现》，同年还申请了国家专利，专利名称：《一种基于前端字节码技术的 JavaScript 虚拟化保护方法》，网上可以直接搜到</li>
+<li>常见的jsvmp的实现方法，你可以理解为：就是自己写了一段代码解释器，用来解释自己的代码 而这个自己的代码：可以是密文，也可以是所谓的明文
+2.jsvmp实现原理</li>
+<li>JSVMP 的核心是在 JavaScript 代码保护过程中引入代码虚拟化思想，实现源代码的虚拟化过程，将目标代码转换成自定义的字节码，这些字节码只有特殊的解释器才能识别，隐藏目标代码的关键逻辑。在匡开圆的论文中，利用 WebAssembly 技术实现了特殊的虚拟解释器，通过编译隐藏解释器的执行逻辑。JSVMP 的保护流程如下图所示：
+<img src="/blog/js-rev-16-env/1.png" alt="图片"></li>
+<li>大致的架构应该是这样子的：服务器端读取 JavaScript 代码 —> 词法分析 —> 语法分析 —> 生成AST语法树 —> 生成私有指令 —> 生成对应私有解释器，将私有指令加密与私有解释器发送给浏览器，然后一边解释，一边执行。</li>
+</ul>
+<ol start="3">
+<li>模拟jsvmp执行过程</li>
+</ol>
+<ul>
+<li>准备数据</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>var a = '丽丽'</span></span>
+<span class="line"><span>  var b = '菲菲'</span></span>
+<span class="line"><span>  var c = '莹莹'</span></span>
+<span class="line"><span>  var d = a+b</span></span>
+<span class="line"><span>  var e = c + d</span></span></code></pre>
+<ul>
+<li>将数据进行第一次转换</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>var a ;</span></span>
+<span class="line"><span>  a = '丽丽'</span></span>
+<span class="line"><span>  var b;</span></span>
+<span class="line"><span>  b = '菲菲'</span></span>
+<span class="line"><span>  var c;</span></span>
+<span class="line"><span>  c = '莹莹'</span></span>
+<span class="line"><span>  var d;</span></span>
+<span class="line"><span>  a+b;</span></span>
+<span class="line"><span>  d = ?;</span></span>
+<span class="line"><span>  var e;</span></span>
+<span class="line"><span>  c+d;</span></span>
+<span class="line"><span>  e = ?;</span></span></code></pre>
+<ul>
+<li>再次转换</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>// 我们假设赋值指令为 1, 加和指令为 2,声明指令为 3</span></span>
+<span class="line"><span>  // 如果按照从上到下的顺序，我们就可以将他们的操作变成指令性的[用|分割左侧和右侧]</span></span>
+<span class="line"><span>  // 1 赋值</span></span>
+<span class="line"><span>  // 2 加</span></span>
+<span class="line"><span>  // 3 声明</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  3 --- var | a</span></span>
+<span class="line"><span>  1 --- a |  '丽丽'</span></span>
+<span class="line"><span>  3 --- var | b</span></span>
+<span class="line"><span>  1 --- b |  '菲菲'</span></span>
+<span class="line"><span>  3 --- var | c</span></span>
+<span class="line"><span>  1 --- c |  '莹莹'</span></span>
+<span class="line"><span>  3 --- var | d</span></span>
+<span class="line"><span>  2 --- a | b  -----> ?</span></span>
+<span class="line"><span>  1 --- d | ?</span></span>
+<span class="line"><span>  3 --- var | e</span></span>
+<span class="line"><span>  2 --- d | c   -----> ?</span></span>
+<span class="line"><span>  1 --- e | ?(此处的d 与 c的和)</span></span></code></pre>
+<ul>
+<li>在将数据压缩到数组</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>_stack = [</span></span>
+<span class="line"><span>              [3, 'var', 'a'],</span></span>
+<span class="line"><span>              [1, 'a', '丽丽'],</span></span>
+<span class="line"><span>              [3, 'var', 'b'],</span></span>
+<span class="line"><span>              [1, 'b', '菲菲'],</span></span>
+<span class="line"><span>              [3, 'var', 'c'],</span></span>
+<span class="line"><span>              [1, 'c', '莹莹'],</span></span>
+<span class="line"><span>              [3, 'var', 'd'],</span></span>
+<span class="line"><span>              [2, 'a', 'b'],</span></span>
+<span class="line"><span>              [1, 'd', '?'],</span></span>
+<span class="line"><span>              [3, 'var', 'e'],</span></span>
+<span class="line"><span>              [2, 'd', 'c'],</span></span>
+<span class="line"><span>              [1, 'e', '?'],</span></span>
+<span class="line"><span>          ]</span></span></code></pre>
+<ul>
+<li>通过自己写的自执行函数,对数据进行处理</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>!function(_stack) {</span></span>
+<span class="line"><span>      var register;   // 这个就当做是问号的存储位置</span></span>
+<span class="line"><span>      var variable = {};   // 这个就当做是var变量的存储位置。由于没有其他声明方式的存在，所就不写其他的了</span></span>
+<span class="line"><span>      for (let i = 0; i &#x3C; _stack.length; i++) {</span></span>
+<span class="line"><span>          instruct = _stack[i][0];</span></span>
+<span class="line"><span>          left = _stack[i][1];</span></span>
+<span class="line"><span>          right = _stack[i][2];</span></span>
+<span class="line"><span>          if (instruct === 3) {</span></span>
+<span class="line"><span>              variable[right] = ''</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>          if (instruct === 1) {</span></span>
+<span class="line"><span>              if (right === '?') {</span></span>
+<span class="line"><span>                  variable[left] = register</span></span>
+<span class="line"><span>              } else {</span></span>
+<span class="line"><span>                  variable[left] = right</span></span>
+<span class="line"><span>              }</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>          if (instruct === 2) {</span></span>
+<span class="line"><span>              register = variable[left] + variable[right]</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>      };</span></span>
+<span class="line"><span>      console.log(variable)</span></span>
+<span class="line"><span>  } ([</span></span>
+<span class="line"><span>              [3, 'var', 'a'],</span></span>
+<span class="line"><span>              [1, 'a', '丽丽'],</span></span>
+<span class="line"><span>              [3, 'var', 'b'],</span></span>
+<span class="line"><span>              [1, 'b', '菲菲'],</span></span>
+<span class="line"><span>              [3, 'var', 'c'],</span></span>
+<span class="line"><span>              [1, 'c', '莹莹'],</span></span>
+<span class="line"><span>              [3, 'var', 'd'],</span></span>
+<span class="line"><span>              [2, 'a', 'b'],</span></span>
+<span class="line"><span>              [1, 'd', '?'],</span></span>
+<span class="line"><span>              [3, 'var', 'e'],</span></span>
+<span class="line"><span>              [2, 'd', 'c'],</span></span>
+<span class="line"><span>              [1, 'e', '?'],</span></span>
+<span class="line"><span>          ]</span></span>
+<span class="line"><span>  )</span></span></code></pre>
+<ul>
+<li>实际jsvmp会更加的复杂,这个是基本的逻辑,就行自己写一个解释器来解释自己的代码
+关于jsvmp的解法一般有3种，<code>补环境，和插桩扣逻辑，jsrpc</code>，当然还有自动化等方式可自行研究试试</li>
+</ul>
+<h2 id="项目实战">项目实战</h2>
+<ol>
+<li>案例</li>
+</ol>
+<h3 id="1-逆向目标-2">1. 逆向目标</h3>
+<ul>
+<li>目标网址:<a href="https://www.douyin.com/user/MS4wLjABAAAAyGi6PcV0GZZRrjzymBW6N942bvw1A-rT5RWuc5rHTwg?vid=7347993775496629542">https://www.douyin.com/user/MS4wLjABAAAAyGi6PcV0GZZRrjzymBW6N942bvw1A-rT5RWuc5rHTwg?vid=7347993775496629542</a></li>
+<li>解析参数:a_bogus</li>
+</ul>
+<h3 id="2逆向分析">2.逆向分析</h3>
+<ul>
+<li>通过xhr定位加密位置</li>
+<li>xhr定位数据在xhr之前,我们需要跟栈找数据位置</li>
+<li>定位的位置在上一个栈
+<img src="/blog/js-rev-16-env/2.png" alt="图片"></li>
+<li>可以通过日志调试查看数据信息</li>
+<li>通过条件断点,准确定位到那一次信息
+<img src="/blog/js-rev-16-env/3.png" alt="图片"></li>
+<li>进去之后就是单独的自执行方法为jsvmp方法</li>
+</ul>
+<h3 id="3逆向结果">3.逆向结果</h3>
+<ul>
+<li>JavaScript代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>kong = function (res) {</span></span>
+<span class="line"><span>    console.log('11111-->', res)</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>function get_enviroment(proxy_array) {</span></span>
+<span class="line"><span>    for (var i = 0; i &#x3C; proxy_array.length; i++) {</span></span>
+<span class="line"><span>        handler = '{\n' +</span></span>
+<span class="line"><span>            '    get: function(target, property, receiver) {\n' +</span></span>
+<span class="line"><span>            '        console.log("方法:", "get  ", "对象:", ' +</span></span>
+<span class="line"><span>            '"' + proxy_array[i] + '" ,' +</span></span>
+<span class="line"><span>            '"  属性:", property, ' +</span></span>
+<span class="line"><span>            '"  属性类型:", ' + 'typeof property, ' +</span></span>
+<span class="line"><span>            // '"  属性值:", ' + 'target[property], ' +</span></span>
+<span class="line"><span>            '"  属性值类型:", typeof target[property]);\n' +</span></span>
+<span class="line"><span>            '        return target[property];\n' +</span></span>
+<span class="line"><span>            '    },\n' +</span></span>
+<span class="line"><span>            '    set: function(target, property, value, receiver) {\n' +</span></span>
+<span class="line"><span>            '        console.log("方法:", "set  ", "对象:", ' +</span></span>
+<span class="line"><span>            '"' + proxy_array[i] + '" ,' +</span></span>
+<span class="line"><span>            '"  属性:", property, ' +</span></span>
+<span class="line"><span>            '"  属性类型:", ' + 'typeof property, ' +</span></span>
+<span class="line"><span>            // '"  属性值:", ' + 'target[property], ' +</span></span>
+<span class="line"><span>            '"  属性值类型:", typeof target[property]);\n' +</span></span>
+<span class="line"><span>            '        return Reflect.set(...arguments);\n' +</span></span>
+<span class="line"><span>            '    }\n' +</span></span>
+<span class="line"><span>            '}'</span></span>
+<span class="line"><span>        eval('try{\n' + proxy_array[i] + ';\n'</span></span>
+<span class="line"><span>            + proxy_array[i] + '=new Proxy(' + proxy_array[i] + ', ' + handler + ')}catch (e) {\n' + proxy_array[i] + '={};\n'</span></span>
+<span class="line"><span>            + proxy_array[i] + '=new Proxy(' + proxy_array[i] + ', ' + handler + ')}')</span></span>
+<span class="line"><span>    }</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>proxy_array = ['window', 'document', 'navigator', 'location', 'history']</span></span>
+<span class="line"><span>window = global</span></span>
+<span class="line"><span>// window.bdms = {}</span></span>
+<span class="line"><span>window.requestAnimationFrame = function (res) {</span></span>
+<span class="line"><span>    return {}</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>window.screen = {}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>window.XMLHttpRequest = require('xmlhttprequest').XMLHttpRequest</span></span>
+<span class="line"><span>// XMLHttpRequest.prototype = new XMLHttpRequest()</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>navigator = {</span></span>
+<span class="line"><span>    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0',</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span>document = {</span></span>
+<span class="line"><span>    all: [],</span></span>
+<span class="line"><span>    createElement: function (res) {</span></span>
+<span class="line"><span>        console.log('document里面的createElement的值是:', res)</span></span>
+<span class="line"><span>        if (res === 'span') {</span></span>
+<span class="line"><span>            return {}</span></span>
+<span class="line"><span>        } else {</span></span>
+<span class="line"><span>            return {}</span></span>
+<span class="line"><span>        }</span></span>
+<span class="line"><span>    },</span></span></code></pre>
+<blockquote>
+<p>注：代码中的若干超长单行（整段混淆或 VM 代码）已用省略标记代替。
+说明：以上只保留了代码的开头部分。原稿这里是整段扣下来的代码（后续还有 8018 行），不影响理解正文思路，故省略。</p>
+</blockquote>
+<ul>
+<li>python</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>import requests</span></span>
+<span class="line"><span>  import execjs</span></span>
+<span class="line"><span>  from loguru import logger</span></span>
+<span class="line"><span>  from concurrent.futures import ThreadPoolExecutor</span></span>
+<span class="line"><span>  import os</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  requests = requests.session()</span></span>
+<span class="line"><span>  # typeof R == 'string' &#x26;&#x26;  R.length > 100</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  class Dy_vido:</span></span>
+<span class="line"><span>      def __init__(self):</span></span>
+<span class="line"><span>          # self.url_search = "https://www.douyin.com/aweme/v1/web/general/search/single/"</span></span>
+<span class="line"><span>          self.url_api = "https://www.toutiao.com/api/pc/list/feed"</span></span>
+<span class="line"><span>          self.headers = {</span></span>
+<span class="line"><span>              "accept": "application/json, text/plain, */*",</span></span>
+<span class="line"><span>              "accept-language": "zh-CN,zh;q=0.9",</span></span>
+<span class="line"><span>              "cache-control": "no-cache",</span></span>
+<span class="line"><span>              "pragma": "no-cache",</span></span>
+<span class="line"><span>              "priority": "u=1, i",</span></span>
+<span class="line"><span>              "referer": "https://www.douyin.com/user/MS4wLjABAAAAldrNlnQQf3JhlLukKhaL9iqca0V6Gkj15x_n6SL8I1UOjnfumyxnX4f5qCRAX_KP",</span></span>
+<span class="line"><span>              "sec-ch-ua": "\"Chromium\";v=\"124\", \"Google Chrome\";v=\"124\", \"Not-A.Brand\";v=\"99\"",</span></span>
+<span class="line"><span>              "sec-ch-ua-mobile": "?0",</span></span>
+<span class="line"><span>              "sec-ch-ua-platform": "\"Windows\"",</span></span>
+<span class="line"><span>              "sec-fetch-dest": "empty",</span></span>
+<span class="line"><span>              "sec-fetch-mode": "cors",</span></span>
+<span class="line"><span>              "sec-fetch-site": "same-origin",</span></span>
+<span class="line"><span>              "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",</span></span>
+<span class="line"><span>// ……（此处省略一段超长代码）</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>          self.js = execjs.compile(open("1111.js", encoding="utf-8").read())</span></span>
+<span class="line"><span>      def get_video(self):</span></span>
+<span class="line"><span>          params = "offset=0&#x26;channel_id=94349549395&#x26;max_behot_time=0&#x26;category=pc_profile_channel&#x26;disable_raw_data=true&#x26;aid=24&#x26;app_name=toutiao_web&#x26;msToken=kLTKdvJVlD0ic46bCg2UWm6yPYuHU1gqIsJAGeofYoqCX2nHpCvoQ1qAAki8maAIfUgjBxG0EeB9fOxdMrDgUIJ8U7GpGO2tmOinaSZQoqHcHTPxDL2O7o7U4K73mfk%3D"</span></span>
+<span class="line"><span>          ab = self.js.call("aa", params)</span></span>
+<span class="line"><span>          print(ab)</span></span>
+<span class="line"><span>          url = self.url_api + "?" + params + '&#x26;a_bogus=' + ab</span></span>
+<span class="line"><span>          # print(url)</span></span>
+<span class="line"><span>          response = requests.get(url, headers=self.headers).json()</span></span>
+<span class="line"><span>          print(response)</span></span>
+<span class="line"><span>          for item in response['aweme_list']:</span></span>
+<span class="line"><span>              items = {}</span></span>
+<span class="line"><span>              items['nickname'] = item['author']['nickname']</span></span>
+<span class="line"><span>              items['video_url'] = item['video']['play_addr']['url_list'][0]</span></span>
+<span class="line"><span>              items['video_title'] = item['preview_title'].split("#")[0]</span></span>
+<span class="line"><span>              print(items)</span></span>
+<span class="line"><span>      def main(self):</span></span>
+<span class="line"><span>          self.get_video()</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  if __name__ == '__main__':</span></span>
+<span class="line"><span>      dy = Dy_vido()</span></span>
+<span class="line"><span>      dy.main()</span></span></code></pre>
+<blockquote>
+<p>注：代码中的若干超长单行（整段混淆或 VM 代码）已用省略标记代替。</p>
+</blockquote> <div class="post-copyright"> <p><strong>本文标题：</strong>补环境系列：环境检测、吐环境脚本、jsdom 与 JSVMP</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/js-rev-16-env/">https://zhanzhenguan.github.io/blog/js-rev-16-env/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-01-basics/">JS 逆向基础：环境准备、核心语法与浏览器对象</a> <p>从 Node 环境准备与 JavaScript 逆向的基本概念入手，认识请求头、请求参数、Cookie、响应数据等常见加密形式；梳理变量与数据类型、函数、作用域、条件与循环、数组、对象、定时器、异步编程、JSON、Ajax，以及 window 对象下 document、location、history、screen 等常用属性，为后续调试与扣代码打基础。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-02-debugging/">JS 调试技巧：开发者工具、断点、方法栈与过 debugger</a> <p>介绍浏览器开发者工具中元素、网络、控制台、源代码、应用五个面板的常用操作；讲解断点的概念、调试控制按钮与各类断点的下法；通过 XHR 断点案例与事件监听器演示方法栈回溯加密位置；最后分析 debugger 语句的原理，给出方法置空、替换文件、代码注入三种绕过方式。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-03-hook/">HOOK 技术：定位加密、Cookie 与 XHR 拦截</a> <p>介绍 HOOK 技术的概念、可行性来源、使用场景与固定步骤；以定位加密位置为例演示 HOOK 的完整用法；讲解如何借助 Object.defineProperty 监听 Cookie 的读写；分别给出 HOOK XHR 请求与 XMLHttpRequest 拦截器的写法，并配爬虫案例说明。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/js-rev-15-websocket/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">WebSocket 专题：通信简介、逆向案例与 Protobuf</div> </a> <a class="next" href="/blog/js-rev-17-env-framework/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">补环境框架：原型链、环境检测与 vm2 沙箱</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"补环境系列：环境检测、吐环境脚本、jsdom 与 JSVMP","description":"从网站的环境检测讲起，介绍检测浏览器的常见手段；讲解吐环境脚本的思路与实现；分别说明用 Selenium 与 jsdom 补环境的做法；简介 JSVMP 技术；最后配一个完整的项目实战。","datePublished":"2026-12-09T00:00:00.000Z","dateModified":"2026-12-09T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/js-rev-16-env/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

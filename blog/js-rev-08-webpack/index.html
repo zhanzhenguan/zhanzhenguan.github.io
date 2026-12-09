@@ -1,0 +1,429 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="讲解 Webpack 打包后的数组形式与对象格式两种模块组织方式，以及加载器、模块导出的对应关系；通过三个由浅入深的教学案例，演示如何定位并导出包含加密逻辑的目标模块。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="Webpack 打包：模块组织形式与扣模块方法"><meta property="og:description" content="讲解 Webpack 打包后的数组形式与对象格式两种模块组织方式，以及加载器、模块导出的对应关系；通过三个由浅入深的教学案例，演示如何定位并导出包含加密逻辑的目标模块。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/js-rev-08-webpack/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>Webpack 打包：模块组织形式与扣模块方法</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/js/">JS 逆向</a>  <span class="sep">/</span> <span class="current">Webpack 打包：模块组织形式与扣模块方法</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>Webpack 打包：模块组织形式与扣模块方法</h1> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026年12月9日</time>  <span>· 约 3 分钟</span> <span>· 1010 字</span> <span class="meta-tags"> <a class="tag" href="/tags/js/">#JS 逆向</a><a class="tag" href="/tags/201cfada/">#逆向工程</a><a class="tag" href="/tags/javascript/">#JavaScript</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：JS 逆向学习笔记 </div> <ol> <li><a href="/blog/js-rev-01-basics/">JS 逆向基础：环境准备、核心语法与浏览器对象</a></li><li><a href="/blog/js-rev-02-debugging/">JS 调试技巧：开发者工具、断点、方法栈与过 debugger</a></li><li><a href="/blog/js-rev-03-hook/">HOOK 技术：定位加密、Cookie 与 XHR 拦截</a></li><li><a href="/blog/js-rev-04-exec-runtime/">JS 调用与扣代码：PyExecJS、Express 接口与调试方法</a></li><li><a href="/blog/js-rev-05-digest/">摘要算法：MD5、SHA、HMAC 及实战</a></li><li><a href="/blog/js-rev-06-symmetric/">对称加密：分组模式、DES、AES 与魔改算法</a></li><li><a href="/blog/js-rev-07-asymmetric/">非对称加密：特征识别与三个实战案例</a></li><li class="current">Webpack 打包：模块组织形式与扣模块方法（本文）</li><li><a href="/blog/js-rev-09-sm/">国密算法：SM2、SM3、SM4 及请求头与载荷实战</a></li><li><a href="/blog/js-rev-10-wasm/">WASM 专题：模块加载、导出函数调用与逆向案例</a></li><li><a href="/blog/js-rev-11-miniprogram/">微信小程序逆向：包结构、Webpack 导包文件与调试工具</a></li><li><a href="/blog/js-rev-12-obfuscation/">JavaScript 混淆技术：OB 混淆原理与项目实战</a></li><li><a href="/blog/js-rev-13-ast/">AST 技术：Babel 解析、遍历、节点还原与实战</a></li><li><a href="/blog/js-rev-14-rpc/">RPC 技术：WebSocket 通信、RPC 调用与实战</a></li><li><a href="/blog/js-rev-15-websocket/">WebSocket 专题：通信简介、逆向案例与 Protobuf</a></li><li><a href="/blog/js-rev-16-env/">补环境系列：环境检测、吐环境脚本、jsdom 与 JSVMP</a></li><li><a href="/blog/js-rev-17-env-framework/">补环境框架：原型链、环境检测与 vm2 沙箱</a></li><li><a href="/blog/js-rev-18-cookie/">Cookie 反爬：常见形式与实战案例</a></li><li><a href="/blog/js-rev-19-ruishu/">瑞数安全产品：简介与瑞数 5、瑞数 6 逆向分析</a></li><li><a href="/blog/js-rev-20-akamai/">Akamai 系列产品：逆向分析、风控分级与 TLS 指纹</a></li><li><a href="/blog/js-rev-21-captcha/">验证码专题：图片识别与滑块验证码协议</a></li> </ol> </div> <p>现代前端站点大多由 Webpack 打包，加密逻辑往往封装在某个模块里。本章讲清打包后的代码结构，再用三个案例练习“找加载器、导出模块”。</p>
+<h2 id="本章知识地图">本章知识地图</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mindmap</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  root((Webpack 打包))</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    webpack打包</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      webpack数组形式</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      webpack对象格式</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    教学案例1</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    教学案例2</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    教学案例3</span></span></code></pre>
+<h2 id="webpack打包">webpack打包</h2>
+<p><strong>概念:</strong></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>webpack 是 JavaScript 应用程序的模块打包器,可以把开发中的所有资源（图片、js文件、css文</span></span>
+<span class="line"><span>  件等）都看成模块，通过loader（加载器）和 plugins （插件）对资源进行处理，打包成符合生产环境</span></span>
+<span class="line"><span>  部署的前端资源。所有的资源都是通过 JavaScript 渲染出来的。</span></span></code></pre>
+<ul>
+<li><code>webpack</code> 是一个基于模块化的打包（构建）工具, 它把一切都视作模块</li>
+<li>如果一个页面大部分是script标签构成，80%以上是 <code>webpack</code> 打包。</li>
+<li><strong>地址</strong>：<a href="http://cls.cn/telegraph">http://cls.cn/telegraph</a></li>
+</ul>
+<ol>
+<li><code>webpack</code>打包简介</li>
+</ol>
+<ul>
+<li>整个打包的文件是一个自执行函数</li>
+<li>方法里面是<code>webpack</code>的加载器</li>
+<li>存放的模块就是js的每个功能,可以有两中方式,数组和键值对的形式</li>
+</ul>
+<ol start="2">
+<li>加载器样式</li>
+</ol>
+<ul>
+<li>加载器是网站的开发人员用工具生成的我们可以不用管直接拿过来用就好(一般加载器的名字都是n可以直接通过加载器的名字定位到打包的位置)</li>
+<li>加载器的核心代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>!function (e) {</span></span>
+<span class="line"><span>      // 存放加载器</span></span>
+<span class="line"><span>      var c = {}</span></span>
+<span class="line"><span>      // t是加载器对应的名字</span></span>
+<span class="line"><span>      function n(t) {</span></span>
+<span class="line"><span>          // 创建一个a对象 </span></span>
+<span class="line"><span>          var a = c[t] = {</span></span>
+<span class="line"><span>              i: t, // 表示模块的标识符，它被设置为参数 t。</span></span>
+<span class="line"><span>              l: !1, // 一个布尔值，初始值为 false，用于标记模块是否已经加载。</span></span>
+<span class="line"><span>              exports: {} // 一个空对象，用于将模块的导出内容存储在其中。</span></span>
+<span class="line"><span>          };</span></span>
+<span class="line"><span>          console.log(a)</span></span>
+<span class="line"><span>          // 执行函数里面的方法</span></span>
+<span class="line"><span>          return e[t].call(a.exports, a, a.exports, n),</span></span>
+<span class="line"><span>              // 设置模块已被加载</span></span>
+<span class="line"><span>              a.l = !0,</span></span>
+<span class="line"><span>              a.exports</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>     //  </span></span>
+<span class="line"><span>      n.m = e</span></span>
+<span class="line"><span>      // 入口</span></span>
+<span class="line"><span>      n(2)</span></span>
+<span class="line"><span>  }([])</span></span></code></pre>
+<h3 id="1-webpack数组形式">1. <code>webpack</code>数组形式</h3>
+<ul>
+<li>给需要处理业务的模块进行打包，通过下标取值</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>// 这个格式就是webpack</span></span>
+<span class="line"><span>  !function (e) {</span></span>
+<span class="line"><span>      // 存放加载器</span></span>
+<span class="line"><span>      var c = {}</span></span>
+<span class="line"><span>      function n(t) {</span></span>
+<span class="line"><span>          var a = c[t] = {</span></span>
+<span class="line"><span>              i: t,</span></span>
+<span class="line"><span>              l: !1,</span></span>
+<span class="line"><span>              exports: {}</span></span>
+<span class="line"><span>          };</span></span>
+<span class="line"><span>          console.log(a)</span></span>
+<span class="line"><span>          return e[t].call(a.exports, a, a.exports, n),</span></span>
+<span class="line"><span>              a.l = !0,</span></span>
+<span class="line"><span>              a.exports</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>      n.m = e</span></span>
+<span class="line"><span>      // 入口</span></span>
+<span class="line"><span>      n(2)</span></span>
+<span class="line"><span>  }([</span></span>
+<span class="line"><span>      // 存放模块</span></span>
+<span class="line"><span>      function () {</span></span>
+<span class="line"><span>          console.log('负责登陆')</span></span>
+<span class="line"><span>      },</span></span>
+<span class="line"><span>      function () {</span></span>
+<span class="line"><span>          console.log('负责注册')</span></span>
+<span class="line"><span>      },</span></span>
+<span class="line"><span>      function () {</span></span>
+<span class="line"><span>          console.log('负责注册')</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  ])</span></span></code></pre>
+<h3 id="2-webpack对象格式">2. <code>webpack</code>对象格式</h3>
+<ul>
+<li>给需要处理业务的模块进行打包，通过 key 取值</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>!function (e) {</span></span>
+<span class="line"><span>      var t = {};</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  // 所有的模块 都是从这个加载器 执行的 分发器</span></span>
+<span class="line"><span>      function n(r) {</span></span>
+<span class="line"><span>          if (t[r])</span></span>
+<span class="line"><span>              return t[r].exports;</span></span>
+<span class="line"><span>          var o = t[r] = {</span></span>
+<span class="line"><span>              i: r,</span></span>
+<span class="line"><span>              l: !1,</span></span>
+<span class="line"><span>              exports: {}</span></span>
+<span class="line"><span>          };</span></span>
+<span class="line"><span>          return e[r].call(o.exports, o, o.exports, n),</span></span>
+<span class="line"><span>              o.l = !0,</span></span>
+<span class="line"><span>              o.exports</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      n('xialuo') // 对象 根据KEY 找模块</span></span>
+<span class="line"><span>  }({</span></span>
+<span class="line"><span>          0: function () {</span></span>
+<span class="line"><span>              console.log('我是模块1 负责加密')</span></span>
+<span class="line"><span>          },</span></span>
+<span class="line"><span>          'xialuo': function () {</span></span>
+<span class="line"><span>              console.log('我是模块2 负责解密')</span></span>
+<span class="line"><span>          },</span></span>
+<span class="line"><span>          2: function () {</span></span>
+<span class="line"><span>              console.log('我是模块3 负责爬数据')</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  );</span></span></code></pre>
+<p>3.多个<code>js</code>文件打包</p>
+<ul>
+<li>如果模块比较多，就会将模块打包成JS文件, 然后定义一个全局变量 <code>window["webpackJsonp"] =[ ]</code>，它的作用是存储需要动态导入的模块，然后重写 <code>window["webpackJsonp"]</code>数组的 push( ) 方法为 <code>webpackJsonpCallback( )</code> ,也就是说 <code>window["webpackJsonp"].push( )</code>其实执行的是<code>webpackJsonpCallback( )</code> , <code>window["webpackJsonp"].push( )</code> 接收三个参数,第一个参数是模块的ID,第二个参数是 一个数组或者对象,里面定义大量的函数,第三个参数是要调用的函数(可选)
+<img src="/blog/js-rev-08-webpack/1.png" alt="图片"></li>
+</ul>
+<h2 id="教学案例1">教学案例1</h2>
+<p>1.逆向目标</p>
+<ul>
+<li>首页：<a href="https://36kr.com/">https://36kr.com/</a></li>
+<li>逆向参数： password: 8cbf7f88e70300def68533a74c77b785e11d743c77627b624</li>
+</ul>
+<ol start="2">
+<li>参数定位</li>
+</ol>
+<ul>
+<li>通过登录按钮触发发包请求</li>
+<li>关键字定位<code>password</code></li>
+<li><code>xhr</code>断点定位(根据栈堆来进行调试)
+<img src="/blog/js-rev-08-webpack/2.png" alt="图片">
+3.逆向代码分析</li>
+<li><code>o.a.get(t, "password")</code> 获取网页输入的明文密码</li>
+<li><code>Object(i.b)</code>是加密代码</li>
+<li><code>Object(i.b)</code>是将<code>i.b</code>包装到新对象中实际使用和<code>i.b()</code>是差不多的</li>
+<li>进入加密代码,查看加密逻辑
+<img src="/blog/js-rev-08-webpack/3.png" alt="图片"></li>
+<li>可以看到a函数是加密的主体逻辑</li>
+<li>通过t的导出的方法进行加密的</li>
+<li>n可以很明显看出为<code>webpack</code>打包的方法</li>
+<li>跟进到加载器的位置,拿到加载器,把需要的方法扣下来就行
+4.逆向结果</li>
+<li>JavaScript代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>window = global;</span></span>
+<span class="line"><span>  navigator = {};</span></span>
+<span class="line"><span>  navigator.appName = 'Netscape'</span></span>
+<span class="line"><span>  var bc;</span></span>
+<span class="line"><span>  !function (e) {</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      var f = l;</span></span>
+<span class="line"><span>      // a()</span></span>
+<span class="line"><span>      bc = n;</span></span>
+<span class="line"><span>  }({</span></span>
+<span class="line"><span>      '769': function (e, t, n) {</span></span>
+<span class="line"><span>          </span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  });</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  // console.log()</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  i = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCeiLxP4ZavN8qhI+x+whAiFpGWpY9y1AHSQC86qEMBVnmqC8vdZAfxxuQWeQaeMWG07lXhXegTjZ5wn9pHnjg15wbjRGSTfwuZxSFW6sS3GYlrg40ckqAagzIjkE+5OLPsdjVYQyhLfKxj/79oOfjl/lV3rQnk/SSczHW0PEyUbQIDAQAB"</span></span>
+<span class="line"><span>  a = function (e) {</span></span>
+<span class="line"><span>      var t = bc('769')</span></span>
+<span class="line"><span>          , r = new t.JSEncrypt;</span></span>
+<span class="line"><span>      r.setPublicKey(i);</span></span>
+<span class="line"><span>      var a = r.encrypt(e);</span></span>
+<span class="line"><span>      return a</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  console.log(a('1234'));</span></span></code></pre>
+<h2 id="教学案例2">教学案例2</h2>
+<p>1.逆向目标</p>
+<ul>
+<li>地址:<a href="https://shanxisheng-zfcgdzmcgov.cn/gpmall-main-web/basic/sxNotice">https://shanxisheng-zfcgdzmcgov.cn/gpmall-main-web/basic/sxNotice</a></li>
+<li>接口: <a href="https://shanxisheng-zfcgdzmcgov.cn/gpmall-bpoc/notice/v1/ignore/getNoticeList">https://shanxisheng-zfcgdzmcgov.cn/gpmall-bpoc/notice/v1/ignore/getNoticeList</a></li>
+<li>逆向参数:<code>nsssjss</code></li>
+</ul>
+<ol start="2">
+<li>参数定位</li>
+</ol>
+<ul>
+<li><code>xhr</code>定位数据
+<img src="/blog/js-rev-08-webpack/4.png" alt="图片">
+3.逆向代码分析</li>
+<li>调用了<code>l.b</code>函数<code>"".concat(r, "$$").concat(n)</code>是查询字符串的参数
+<img src="/blog/js-rev-08-webpack/5.png" alt="图片"></li>
+</ul>
+<ol start="4">
+<li>收集<code>webpack</code>调用模块</li>
+</ol>
+<ul>
+<li>批量扣模块方式,下断点刷新页面
+<img src="/blog/js-rev-08-webpack/6.png" alt="图片"></li>
+<li>进入到加载器内部,删除缓存的模块包让他能进入执行代码</li>
+<li>清空缓存的模块<code>r = {}</code>
+<img src="/blog/js-rev-08-webpack/7.png" alt="图片"></li>
+<li>在给一个参数用来接受的模块参数
+<img src="/blog/js-rev-08-webpack/8.png" alt="图片"></li>
+<li>在当前位置下一个条件断点,这个代码没有断点的作用给的条件是0,作用就是把方法都收集到<code>aaa</code>当中</li>
+<li><code>aaa[n]=e[n], 0</code>
+<img src="/blog/js-rev-08-webpack/9.png" alt="图片"></li>
+<li>在到方法下面下个断点就能把所有的方法进行收集
+<img src="/blog/js-rev-08-webpack/10.png" alt="图片"></li>
+<li>把所有方法都收集下来</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>result = '{'; for(let x of Object.keys(aaa)){result = result + '"' + x + '"' + ":" + aaa[x] + ','}; result = result + '}'</span></span></code></pre>
+<p><img src="/blog/js-rev-08-webpack/11.png" alt="图片">
+<strong>注意:</strong> 复制下来代码的<code>\n</code>需要去除一下, 很多情况下格式也会有问题,要注意排除
+5.逆向结果</p>
+<ul>
+<li>JavaScript代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>var bc;</span></span>
+<span class="line"><span>  window = global</span></span>
+<span class="line"><span>  !(function (e) {</span></span>
+<span class="line"><span>      function t(t) {</span></span>
+<span class="line"><span>          for (var r, a, i = t[0], u = t[1], s = t[2], l = 0, d = []; l &#x3C; i.length; l++)</span></span>
+<span class="line"><span>              a = i[l],</span></span>
+<span class="line"><span>              Object.prototype.hasOwnProperty.call(c, a) &#x26;&#x26; c[a] &#x26;&#x26; d.push(c[a][0]),</span></span>
+<span class="line"><span>                  c[a] = 0;</span></span>
+<span class="line"><span>          for (r in u)</span></span>
+<span class="line"><span>              Object.prototype.hasOwnProperty.call(u, r) &#x26;&#x26; (e[r] = u[r]);</span></span>
+<span class="line"><span>          for (f &#x26;&#x26; f(t); d.length;)</span></span>
+<span class="line"><span>              d.shift()();</span></span>
+<span class="line"><span>          return o.push.apply(o, s || []),</span></span>
+<span class="line"><span>              n()</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      function n() {</span></span>
+<span class="line"><span>          for (var e, t = 0; t &#x3C; o.length; t++) {</span></span>
+<span class="line"><span>              for (var n = o[t], r = !0, a = 1; a &#x3C; n.length; a++) {</span></span>
+<span class="line"><span>                  var u = n[a];</span></span>
+<span class="line"><span>                  0 !== c[u] &#x26;&#x26; (r = !1)</span></span>
+<span class="line"><span>              }</span></span>
+<span class="line"><span>              r &#x26;&#x26; (o.splice(t--, 1),</span></span>
+<span class="line"><span>                  e = i(i.s = n[0]))</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>          return e</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      var r = {}</span></span>
+<span class="line"><span>          , a = {</span></span>
+<span class="line"><span>          app: 0</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>          , c = {</span></span>
+<span class="line"><span>          app: 0</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>          , o = [];</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      function i(t) {</span></span>
+<span class="line"><span>          if (r[t])</span></span>
+<span class="line"><span>              return r[t].exports;</span></span>
+<span class="line"><span>          var n = r[t] = {</span></span>
+<span class="line"><span>              i: t,</span></span>
+<span class="line"><span>              l: !1,</span></span>
+<span class="line"><span>              exports: {}</span></span>
+<span class="line"><span>          };</span></span>
+<span class="line"><span>          console.log(t)</span></span>
+<span class="line"><span>          return e[t].call(n.exports, n, n.exports, i),</span></span>
+<span class="line"><span>              n.l = !0,</span></span>
+<span class="line"><span>              n.exports</span></span>
+<span class="line"><span>      }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>      i.e = function (e) {</span></span>
+<span class="line"><span>          var t = [];</span></span>
+<span class="line"><span>          a[e] ? t.push(a[e]) : 0 !== a[e] &#x26;&#x26; {</span></span>
+<span class="line"><span>              "chunk-00be5498": 1,</span></span>
+<span class="line"><span>              "chunk-00de3cbc": 1,</span></span>
+<span class="line"><span>              "chunk-00f8faf6": 1,</span></span>
+<span class="line"><span>              "chunk-51759201": 1,</span></span>
+<span class="line"><span>              "chunk-027db952": 1,</span></span>
+<span class="line"><span>              "chunk-02e90913": 1,</span></span></code></pre>
+<blockquote>
+<p>注：代码中的若干超长单行（整段混淆或 VM 代码）已用省略标记代替。
+说明：以上只保留了代码的开头部分。原稿这里是整段扣下来的代码（后续还有 2650 行），不影响理解正文思路，故省略。</p>
+</blockquote>
+<ul>
+<li>python 代码</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>import requests</span></span>
+<span class="line"><span>  import json</span></span>
+<span class="line"><span>  import execjs</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  js = execjs.compile(open('1111.js', encoding='utf-8').read())</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  headers = {</span></span>
+<span class="line"><span>      "accept": "application/json, text/plain, */*",</span></span>
+<span class="line"><span>      "accept-language": "zh-CN,zh;q=0.9",</span></span>
+<span class="line"><span>      "cache-control": "no-cache",</span></span>
+<span class="line"><span>      "content-type": "application/json",</span></span>
+<span class="line"><span>      "form-token": "97e491bafd39375ea26797ea015ade85",</span></span>
+<span class="line"><span>      "nsssjss": js.call('get_data'),</span></span>
+<span class="line"><span>      "origin": "https://shanxisheng-zfcgdzmcgov.cn",</span></span>
+<span class="line"><span>      "pragma": "no-cache",</span></span>
+<span class="line"><span>      "priority": "u=1, i",</span></span>
+<span class="line"><span>      "referer": "https://shanxisheng-zfcgdzmcgov.cn/gpmall-main-web/basic/sxNotice",</span></span>
+<span class="line"><span>      "regioncode": "140001000",</span></span>
+<span class="line"><span>      "regionguid": "140001",</span></span>
+<span class="line"><span>      "sec-ch-ua": "\"Google Chrome\";v=\"131\", \"Chromium\";v=\"131\", \"Not_A Brand\";v=\"24\"",</span></span>
+<span class="line"><span>      "sec-ch-ua-mobile": "?0",</span></span>
+<span class="line"><span>      "sec-ch-ua-platform": "\"Windows\"",</span></span>
+<span class="line"><span>      "sec-fetch-dest": "empty",</span></span>
+<span class="line"><span>      "sec-fetch-mode": "cors",</span></span>
+<span class="line"><span>      "sec-fetch-site": "same-origin",</span></span>
+<span class="line"><span>      "sitecode": "sxzfcg",</span></span>
+<span class="line"><span>      # "siteguid": "6883226032309207040",</span></span>
+<span class="line"><span>      # "timestamp": "1733644335002",</span></span>
+<span class="line"><span>      "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",</span></span>
+<span class="line"><span>      "webapp": "1"</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  url = "https://shanxisheng-zfcgdzmcgov.cn/gpmall-bpoc/notice/v1/ignore/getNoticeList"</span></span>
+<span class="line"><span>  data = {</span></span>
+<span class="line"><span>      "regionGuid": "232",</span></span>
+<span class="line"><span>      "regionCode": "140000000",</span></span>
+<span class="line"><span>      "agreementTypeCode": "",</span></span>
+<span class="line"><span>      "pageSize": 10,</span></span>
+<span class="line"><span>      "pageNum": 3,</span></span>
+<span class="line"><span>      "noticeType": "0"</span></span>
+<span class="line"><span>  }</span></span>
+<span class="line"><span>  data = json.dumps(data, separators=(',', ':'))</span></span>
+<span class="line"><span>  response = requests.post(url, headers=headers, data=data)</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>  print(response.text)</span></span>
+<span class="line"><span>  print(response)</span></span></code></pre>
+<h2 id="教学案例3">教学案例3</h2>
+<ol>
+<li>逆向目标</li>
+</ol>
+<ul>
+<li>网址:<a href="https://lark.yuekeyun.com/">https://lark.yuekeyun.com/</a></li>
+<li>接口：<a href="https://passport.iqiyi.com/apis/reglogin/login.action">https://passport.iqiyi.com/apis/reglogin/login.action</a></li>
+<li>需求：<code>passwd</code></li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plain"><code><span class="line"><span>var bc;</span></span>
+<span class="line"><span>  ((e) => {</span></span>
+<span class="line"><span>          "use strict";</span></span>
+<span class="line"><span>          var e = e</span></span>
+<span class="line"><span>              , a = {};</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>          function d(c) {</span></span>
+<span class="line"><span>              var f = a[c];</span></span>
+<span class="line"><span>              if (void 0 !== f)</span></span>
+<span class="line"><span>                  return f.exports;</span></span>
+<span class="line"><span>              var b = a[c] = {</span></span>
+<span class="line"><span>                  id: c,</span></span>
+<span class="line"><span>                  loaded: !1,</span></span>
+<span class="line"><span>                  exports: {}</span></span>
+<span class="line"><span>              };</span></span>
+<span class="line"><span>              console.log(c)</span></span>
+<span class="line"><span>              return e[c].call(b.exports, b, b.exports, d),</span></span>
+<span class="line"><span>                  b.loaded = !0,</span></span>
+<span class="line"><span>                  b.exports</span></span>
+<span class="line"><span>          }</span></span>
+<span class="line"><span>  </span></span>
+<span class="line"><span>          d.m = e,</span></span>
+<span class="line"><span>              d.amdO = {},</span></span>
+<span class="line"><span>              (() => {</span></span>
+<span class="line"><span>                      var e = [];</span></span>
+<span class="line"><span>                      d.O = (a, c, f, b) => {</span></span>
+<span class="line"><span>                          if (!c) {</span></span>
+<span class="line"><span>                              var r = 1 / 0;</span></span>
+<span class="line"><span>                              for (i = 0; i &#x3C; e.length; i++) {</span></span>
+<span class="line"><span>                                  for (var [c, f, b] = e[i], t = !0, o = 0; o &#x3C; c.length; o++)</span></span>
+<span class="line"><span>                                      (!1 &#x26; b || r >= b) &#x26;&#x26; Object.keys(d.O).every((e => d.O[e](c[o]))) ? c.splice(o--, 1) : (t = !1,</span></span>
+<span class="line"><span>                                      b &#x3C; r &#x26;&#x26; (r = b));</span></span>
+<span class="line"><span>                                  if (t) {</span></span>
+<span class="line"><span>                                      e.splice(i--, 1);</span></span>
+<span class="line"><span>                                      var n = f();</span></span>
+<span class="line"><span>                                      void 0 !== n &#x26;&#x26; (a = n)</span></span>
+<span class="line"><span>                                  }</span></span>
+<span class="line"><span>                              }</span></span>
+<span class="line"><span>                              return a</span></span>
+<span class="line"><span>                          }</span></span>
+<span class="line"><span>                          b = b || 0;</span></span>
+<span class="line"><span>                          for (var i = e.length; i > 0 &#x26;&#x26; e[i - 1][2] > b; i--)</span></span>
+<span class="line"><span>                              e[i] = e[i - 1];</span></span>
+<span class="line"><span>                          e[i] = [c, f, b]</span></span>
+<span class="line"><span>                      }</span></span>
+<span class="line"><span>                  }</span></span>
+<span class="line"><span>              )(),</span></span>
+<span class="line"><span>              d.n = e => {</span></span>
+<span class="line"><span>                  var a = e &#x26;&#x26; e.__esModule ? () => e.default : () => e;</span></span>
+<span class="line"><span>                  return d.d(a, {</span></span>
+<span class="line"><span>                      a: a</span></span>
+<span class="line"><span>                  }),</span></span>
+<span class="line"><span>                      a</span></span>
+<span class="line"><span>              }</span></span>
+<span class="line"><span>              ,</span></span>
+<span class="line"><span>              d.d = (e, a) => {</span></span>
+<span class="line"><span>                  for (var c in a)</span></span>
+<span class="line"><span>                      d.o(a, c) &#x26;&#x26; !d.o(e, c) &#x26;&#x26; Object.defineProperty(e, c, {</span></span>
+<span class="line"><span>                          enumerable: !0,</span></span>
+<span class="line"><span>                          get: a[c]</span></span></code></pre>
+<blockquote>
+<p>说明：以上只保留了代码的开头部分。原稿这里是整段扣下来的代码（后续还有 1400 行），不影响理解正文思路，故省略。</p>
+</blockquote> <div class="post-copyright"> <p><strong>本文标题：</strong>Webpack 打包：模块组织形式与扣模块方法</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/js-rev-08-webpack/">https://zhanzhenguan.github.io/blog/js-rev-08-webpack/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-01-basics/">JS 逆向基础：环境准备、核心语法与浏览器对象</a> <p>从 Node 环境准备与 JavaScript 逆向的基本概念入手，认识请求头、请求参数、Cookie、响应数据等常见加密形式；梳理变量与数据类型、函数、作用域、条件与循环、数组、对象、定时器、异步编程、JSON、Ajax，以及 window 对象下 document、location、history、screen 等常用属性，为后续调试与扣代码打基础。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-02-debugging/">JS 调试技巧：开发者工具、断点、方法栈与过 debugger</a> <p>介绍浏览器开发者工具中元素、网络、控制台、源代码、应用五个面板的常用操作；讲解断点的概念、调试控制按钮与各类断点的下法；通过 XHR 断点案例与事件监听器演示方法栈回溯加密位置；最后分析 debugger 语句的原理，给出方法置空、替换文件、代码注入三种绕过方式。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/js-rev-03-hook/">HOOK 技术：定位加密、Cookie 与 XHR 拦截</a> <p>介绍 HOOK 技术的概念、可行性来源、使用场景与固定步骤；以定位加密位置为例演示 HOOK 的完整用法；讲解如何借助 Object.defineProperty 监听 Cookie 的读写；分别给出 HOOK XHR 请求与 XMLHttpRequest 拦截器的写法，并配爬虫案例说明。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/js-rev-07-asymmetric/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">非对称加密：特征识别与三个实战案例</div> </a> <a class="next" href="/blog/js-rev-09-sm/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">国密算法：SM2、SM3、SM4 及请求头与载荷实战</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Webpack 打包：模块组织形式与扣模块方法","description":"讲解 Webpack 打包后的数组形式与对象格式两种模块组织方式，以及加载器、模块导出的对应关系；通过三个由浅入深的教学案例，演示如何定位并导出包含加密逻辑的目标模块。","datePublished":"2026-12-09T00:00:00.000Z","dateModified":"2026-12-09T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/js-rev-08-webpack/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

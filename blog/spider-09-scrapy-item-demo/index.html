@@ -1,0 +1,242 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Item 容器与 Field 字段定义，item 中的数据映射，XPath 提取与赋值，以及多数据保存与豆瓣爬虫完整案例。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="Scrapy 与 Items：数据容器、字段映射与豆瓣案例"><meta property="og:description" content="Item 容器与 Field 字段定义，item 中的数据映射，XPath 提取与赋值，以及多数据保存与豆瓣爬虫完整案例。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/spider-09-scrapy-item-demo/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>Scrapy 与 Items：数据容器、字段映射与豆瓣案例</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/fdd054bd/">爬虫</a>  <span class="sep">/</span> <span class="current">Scrapy 与 Items：数据容器、字段映射与豆瓣案例</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>Scrapy 与 Items：数据容器、字段映射与豆瓣案例</h1> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026年12月9日</time>  <span>· 约 1 分钟</span> <span>· 355 字</span> <span class="meta-tags"> <a class="tag" href="/tags/python/">#Python</a><a class="tag" href="/tags/fdd054bd/">#爬虫</a><a class="tag" href="/tags/scrapy/">#Scrapy</a><a class="tag" href="/tags/item/">#Item</a> </span> </div> </header>   <h2 id="96多数据保存">9.6.多数据保存</h2>
+<p>在解析<code>response</code>响应对象的过程当中，解析出来的数据可能是一个新的可访问的<code>URL</code>，如果需要对解析出来的<code>URL</code>地址进行请求并获取数据该如何完成？</p>
+<h5 id="确定需求">确定需求</h5>
+<p>从响应对象中提取<code>URL</code>，对这样的<code>URL</code>也发送请求然后提取它的数据。</p>
+<h5 id="项目准备">项目准备</h5>
+<ol>
+<li>创建<code>蜻蜓FM</code>项目：<code>scrapy startproject fm</code></li>
+<li>进入到<code>fm</code>文件夹，创建<code>qingting</code>爬虫：<code>scrapy genspider qingting qingting.fm/rank</code></li>
+<li>编辑<code>spiders/qingting.py</code></li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cmdline</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy.http </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HtmlResponse</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> QingtingSpider</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">scrapy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Spider</span><span style="color:#24292E;--shiki-dark:#E1E4E8">):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    name </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'qingting'</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    # 注意点: 当前图片域名与蜻蜓FM域名不一致</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    # allowed_domains = ['qingting.fm']</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    allowed_domains </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'qingting.fm'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'pic.qtfm.cn'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    start_urls </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'https://m.qingting.fm/rank/'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> parse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, response: HtmlResponse, </span><span style="color:#D73A49;--shiki-dark:#F97583">**</span><span style="color:#24292E;--shiki-dark:#E1E4E8">kwargs):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        a_list </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> response.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"//div[@class='rank-list']/a"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> a_temp </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> a_list:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            rank_number </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> a_temp.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"./div[@class='badge']//text()"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).extract_first()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            img_url </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> a_temp.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"./img/@src"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).extract_first()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            title </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> a_temp.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"./div[@class='content']/div[@class='title']/text()"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).extract_first()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            desc </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> a_temp.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"./div[@class='content']/div[@class='desc']/text()"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).extract_first()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            play_number </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> a_temp.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">".//div[@class='info-item'][1]/span/text()"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).extract_first()</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            # 使用yield关键字将解析的数据返回给pipline</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            yield</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                'rank_number'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: rank_number,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                'img_url'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: img_url,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                'title'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: title,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                'desc'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: desc,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                'play_number'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: play_number</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            # 构造新的请求对象: 使用cb_kwargs传递形参</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            yield</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy.Request(img_url, </span><span style="color:#E36209;--shiki-dark:#FFAB70">callback</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.parse_image, </span><span style="color:#E36209;--shiki-dark:#FFAB70">cb_kwargs</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"image_name"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: title})</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    # 解析图片方法</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> parse_image</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, response, image_name):</span></span></code></pre>
+<h5 id="图片保存">图片保存</h5>
+<p>在<code>piplines.py</code>中编辑代码：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># Define your item pipelines here</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">#</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># Don't forget to add your pipeline to the ITEM_PIPELINES setting</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># See: https://docs.scrapy.org/en/latest/topics/item-pipeline.html</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># useful for handling different item types with a single interface</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> os</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> itemadapter </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ItemAdapter</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> FmPipeline</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> process_item</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, item, spider):</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        # getcwd(): 用于获取当前工作目录(Current Working Directory)的路径</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        download_path </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> os.getcwd() </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '/download/'</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#D73A49;--shiki-dark:#F97583"> not</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> os.path.exists(download_path):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            os.mkdir(download_path)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        # 图片保存</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        image_name </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> item.get(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"image_name"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        image_content </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> item.get(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"image_content"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> image_name:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            with</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> open</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(download_path </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> image_name, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"wb"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> f:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                f.write(image_content)</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">                print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"图片保存成功: "</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, image_name)</span></span></code></pre>
+<p>代码编写完成后开启管道并运行爬虫脚本。
+在代码运行完毕后会输出大量的<code>Scrapy</code>日志信息，我们可以输出的日志信息简化，配置如下：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 在settings.py中写入配置项</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 设置scrapy日志信息级别为warning, 忽略info信息</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">LOG_LEVEL</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'WARNING'</span></span></code></pre>
+<h5 id="保存图片的同时一并保存fm信息">保存图片的同时一并保存<code>FM</code>信息</h5>
+<p>在<code>process_item</code>函数中，我们可以将图片保存到文件中，那么如果既想保存图片，又想保存在<code>parse</code>函数中提取到的信息应该怎么办呢？
+在代码内部判断数据是图片还是信息，如果是图片就保存到图片文件，如果是信息就保存到<code>csv</code>文件或者存储到数据库中。
+代码如下：</p>
+<blockquote>
+<p><code>qingting.py</code></p>
+</blockquote>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            'type'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'image'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            "image_name"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: image_name </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> ".png"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            "image_content"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: response.body</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> __name__</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '__main__'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    cmdline.execute(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'scrapy crawl qingting --nolog'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.split())</span></span></code></pre>
+<blockquote>
+<p><code>pipelines.py</code></p>
+</blockquote>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># Define your item pipelines here</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">#</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># Don't forget to add your pipeline to the ITEM_PIPELINES setting</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># See: https://docs.scrapy.org/en/latest/topics/item-pipeline.html</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># useful for handling different item types with a single interface</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> os</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pymongo</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> itemadapter </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ItemAdapter</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> FmPipeline</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> process_item</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, item, spider):</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        # 获取返回的数据类型</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        type_ </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> item.get(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'type'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> type_ </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'image'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            # getcwd(): 用于获取当前工作目录(Current Working Directory)的路径</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            download_path </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> os.getcwd() </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '/download/'</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#D73A49;--shiki-dark:#F97583"> not</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> os.path.exists(download_path):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                os.mkdir(download_path)</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            # 图片保存</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            image_name </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> item.get(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"image_name"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            image_content </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> item.get(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"image_content"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            with</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> open</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(download_path </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> image_name, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"wb"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> f:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                f.write(image_content)</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">                print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"图片保存成功: "</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, image_name)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        elif</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> type_ </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'info'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            mongo_client </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pymongo.MongoClient()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            collection </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mongo_client[</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'py_spider'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">][</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'qingtingFM'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            collection.insert_one(item)</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">            print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'数据插入成功:'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, item.get(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'title'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">))</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        else</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">            print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'数据类型不符合规定...'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span></code></pre>
+<h2 id="97案例---豆瓣爬虫">9.7.案例 - 豆瓣爬虫</h2>
+<h5 id="项目构建">项目构建</h5>
+<p>命令如下：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 项目创建</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">scrapy</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> startproject</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> douban</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 爬虫文件创建</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">cd</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> douban</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">scrapy</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> genspider</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> top250</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> https://movie.douban.com/top250?start=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x26;filter</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span></span></code></pre>
+<p><code>spiders</code>文件夹下的<code>top250.py</code>文件内容如下：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cmdline</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy.http </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HtmlResponse</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Top250Spider</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">scrapy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Spider</span><span style="color:#24292E;--shiki-dark:#E1E4E8">):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    name </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "top250"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    allowed_domains </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"douban.com"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    start_urls </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"https://movie.douban.com/top250?start=0&#x26;filter="</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> parse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, response: HtmlResponse, </span><span style="color:#D73A49;--shiki-dark:#F97583">**</span><span style="color:#24292E;--shiki-dark:#E1E4E8">kwargs):</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        pass</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> __name__</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '__main__'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    cmdline.execute(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'scrapy crawl top250'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.split())</span></span></code></pre>
+<h5 id="数据解析">数据解析</h5>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cmdline</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scrapy.http </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HtmlResponse</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Top250Spider</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">scrapy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Spider</span><span style="color:#24292E;--shiki-dark:#E1E4E8">):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    name </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "top250"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    allowed_domains </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"douban.com"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    start_urls </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"https://movie.douban.com/top250?start=0&#x26;filter="</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> parse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, response: HtmlResponse, </span><span style="color:#D73A49;--shiki-dark:#F97583">**</span><span style="color:#24292E;--shiki-dark:#E1E4E8">kwargs):</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        # 查看请求头信息</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        # print(response.request.headers)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        </span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        li_list </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> response.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"//ol[@class='grid_view']/li"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> li_temp </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> li_list:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            image </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> li_temp.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">".//img/@src"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).extract_first()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            title </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> li_temp.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">".//span[@class='title'][1]/text()"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).extract_first()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            rating_num </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> li_temp.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">".//span[@class='rating_num']/text()"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).extract_first()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            people_num </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> li_temp.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">".//div[@class='star']/span[4]/text()"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).extract_first()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            </span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            # 信息验证</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">            print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'--->'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, image, title, rating_num, people_num)</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> __name__</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '__main__'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    cmdline.execute(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'scrapy crawl top250'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.split())</span></span></code></pre>
+<p>注意点：
+豆瓣网站设置了<code>rebots.txt</code>验证，需要在<code>settings.py</code>文件中关闭<code>rebots.txt</code>验证。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">ROBOTSTXT_OBEY</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> False</span></span></code></pre>
+<p>另外需要在<code>setting.py</code>中设置爬虫的<code>User-Agent</code>。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 方式一</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">USER_AGENT</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> \</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">             "(KHTML, like Gecko) Chrome/117.0.0.0 Safari/537.36"</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 方式二</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">DEFAULT_REQUEST_HEADERS</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "User-Agent"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                  "(KHTML, like Gecko) Chrome/117.0.0.0 Safari/537.36"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">"""</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">在配置文件中设置的请求头是固定的, 如果发送的请求过多也可能造成当前请求头失效。</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">所以需要在请求的过程中要对请求头进行随机变换，想要完成这种功能需要借助中间件完成。</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">"""</span></span></code></pre> <div class="post-copyright"> <p><strong>本文标题：</strong>Scrapy 与 Items：数据容器、字段映射与豆瓣案例</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/spider-09-scrapy-item-demo/">https://zhanzhenguan.github.io/blog/spider-09-scrapy-item-demo/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/spider-09-scrapy-middleware/">Scrapy 下载中间件：请求拦截、请求头、代理与反爬应对</a> <p>下载中间件启用与请求拦截，自定义请求头/Cookie/代理，process_request/process_response 钩子，反爬应对与 settings 中间件配置项。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/spider-09-scrapy-pipeline-advance/">Scrapy 管道与进阶：Item Pipeline、数据清洗、去重与增量</a> <p>Item Pipeline 数据清洗、持久化与多管道配置，数据去重与增量爬虫，dont_filter 参数与 start_requests 方法，发送 POST 请求。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/spider-09-scrapy-start/">Scrapy 框架（上）：架构、安装、启动流程与首个爬虫</a> <p>Scrapy 简介与架构组成，环境安装与创建项目，目录结构，spider 类、运行命令与启动流程，Response 常用属性与提取方法，第一个爬虫完整演示。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/spider-08-proxy-pool/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">代理池：代理原理、获取方式与定时检测维护</div> </a> <a class="next" href="/blog/spider-09-scrapy-middleware/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">Scrapy 下载中间件：请求拦截、请求头、代理与反爬应对</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Scrapy 与 Items：数据容器、字段映射与豆瓣案例","description":"Item 容器与 Field 字段定义，item 中的数据映射，XPath 提取与赋值，以及多数据保存与豆瓣爬虫完整案例。","datePublished":"2026-12-09T00:00:00.000Z","dateModified":"2026-12-09T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/spider-09-scrapy-item-demo/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

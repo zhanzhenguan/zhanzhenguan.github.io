@@ -1,0 +1,205 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="壳的三代演进与识别方法，frida-dexdump 搜 dex035 魔数批量 dump，dump 之后的修复与加载顺序还原，以及脱壳失败的原因。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="加固与脱壳：认识三代壳，用 frida-dexdump 拿回真实 dex"><meta property="og:description" content="壳的三代演进与识别方法，frida-dexdump 搜 dex035 魔数批量 dump，dump 之后的修复与加载顺序还原，以及脱壳失败的原因。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/android-rev-16-unpack/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>加固与脱壳：认识三代壳，用 frida-dexdump 拿回真实 dex</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/fdb71296/">安卓逆向</a>  <span class="sep">/</span> <span class="current">加固与脱壳：认识三代壳，用 frida-dexdump 拿回真实 dex</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>加固与脱壳：认识三代壳，用 frida-dexdump 拿回真实 dex</h1> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026年12月9日</time>  <span>· 约 4 分钟</span> <span>· 1245 字</span> <span class="meta-tags"> <a class="tag" href="/tags/fdb71296/">#安卓逆向</a><a class="tag" href="/tags/201cfada/">#逆向工程</a><a class="tag" href="/tags/android/">#Android</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Android 逆向学习笔记 </div> <ol> <li><a href="/blog/android-rev-01-overview/">安卓逆向认知：APP 数据链路、技术栈全景与合规边界</a></li><li><a href="/blog/android-rev-02-env/">安卓逆向环境准备：JDK、adb、模拟器与真机 root</a></li><li><a href="/blog/android-rev-03-capture/">安卓抓包实战：Charles、Fiddler、HttpCanary 与 tcpdump 的选型与案例</a></li><li><a href="/blog/android-rev-04-java-basics/">Java 基础语法：读懂反编译代码的第一课</a></li><li><a href="/blog/android-rev-05-java-oop/">Java 面向对象与集合：类、接口、内部类与常用容器</a></li><li><a href="/blog/android-rev-06-java-data-structure/">Java 数据结构：数组、List、Map 与加密代码里的字节操作</a></li><li><a href="/blog/android-rev-07-java-crawler/">Java 网络请求与数据解析：HttpClient、OkHttp、JSON 与多线程</a></li><li><a href="/blog/android-rev-08-webmagic/">采集框架与工程化：webmagic、JS 引擎算签名与数据落库</a></li><li><a href="/blog/android-rev-09-apk-structure/">APK 结构与反编译：apktool、jadx、smali 与重打包签名</a></li><li><a href="/blog/android-rev-10-static-analysis/">静态分析定位加密：字符串搜索、交叉引用与算法特征识别</a></li><li><a href="/blog/android-rev-11-frida-intro/">Frida 入门：注入原理、三种连接模式与 Python API</a></li><li><a href="/blog/android-rev-12-frida-java-hook/">Frida Java 层 Hook：重载、构造、字段、内部类与主动调用</a></li><li><a href="/blog/android-rev-13-frida-native/">Frida Native Hook：so 库定位、Interceptor 与 JNI 动态注册</a></li><li><a href="/blog/android-rev-14-ssl-pinning/">SSL Pinning 对抗：证书固定的五种写法与绕过方式</a></li><li><a href="/blog/android-rev-15-anti-debug/">反调试与设备风控：root 检测、Frida 检测与过检思路</a></li><li class="current">加固与脱壳：认识三代壳，用 frida-dexdump 拿回真实 dex（本文）</li><li><a href="/blog/android-rev-17-algorithm/">算法还原与协议复现：从定位签名到 Python 对拍</a></li><li><a href="/blog/android-rev-18-engineering/">工程化与合规：把单点脚本做成可持续的采集系统</a></li> </ol> </div> <p>jadx 只看到几个壳类、搜不到业务代码，说明 APK 被加固了：真实 dex 在运行时才解密到内存。脱壳就是在这个过程里把 dex 抢出来。</p>
+<h2 id="本章知识地图">本章知识地图</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mindmap</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  root((加固与脱壳))</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    壳的分类</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      一代 整体加密</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      二代 抽取式</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      三代 VMP 与 Dex2C</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      代码混淆的区别</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    识别</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      lib 目录特征库名</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      Application 被替换</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      assets 里的大文件</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      dex 体积异常</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    脱壳</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      frida-dexdump</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      内存搜索 dex035</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      dump 与修复</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      FRIDA-DEXDump</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    后续</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      dex 加载顺序</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      多 dex 合并</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      反编译验证</span></span></code></pre>
+<h2 id="先分清混淆不是加固">先分清：混淆不是加固</h2>
+<p>两件事经常被混着说，处理方式完全不同。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>混淆</th>
+<th>加固</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>手段</td>
+<td>改类名方法名、插花指令、字符串加密</td>
+<td>把 dex 整体加密，运行时解密加载</td>
+</tr>
+<tr>
+<td>jadx 表现</td>
+<td>能看到完整逻辑，只是名字是 <code>a</code>、<code>b</code></td>
+<td>只能看到壳的几个类，业务类全无</td>
+</tr>
+<tr>
+<td>处理难度</td>
+<td>靠动态调试与调用栈还原</td>
+<td>必须脱壳才能静态分析</td>
+</tr>
+</tbody>
+</table>
+<p>判断是否加固，最快的办法是看 <code>lib/</code> 目录里有没有壳的 so：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>libjiagu.so / libjiagu_art.so      # 360</span></span>
+<span class="line"><span>libshella-*.so                     # 梆梆</span></span>
+<span class="line"><span>libtosprotection.*.so              # 腾讯乐固</span></span>
+<span class="line"><span>libexec.so / libexecmain.so        # 爱加密</span></span>
+<span class="line"><span>libmobisec.so                      # 阿里聚安全</span></span></code></pre>
+<p>再看 <code>AndroidManifest.xml</code> 的 <code>android:name</code>，加固后通常指向壳的 <code>StubApp</code>、<code>AppWrapper</code> 之类的类，而不是业务自己的 <code>Application</code>。</p>
+<h2 id="三代壳的差异">三代壳的差异</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[一代 整体加密] --> A1[dart 全量解密到内存]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A1 --> A2[内存里有完整 dex 可直接 dump]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B[二代 抽取式] --> B1[方法体被抽空 nop]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B1 --> B2[dump 出来是残缺 dex 需修复]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C[三代 VMP/Dex2C] --> C1[方法转 native 或自定义指令]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C1 --> C2[dump 无效 必须还原指令或动态跟踪]</span></span></code></pre>
+<ul>
+<li><strong>一代</strong>：APK 里的 dex 只是壳，真实 dex 加密存在 assets。运行时解密成一整块 dex 加载。<strong>脱壳最容易</strong>，内存 dump 就能拿到。</li>
+<li><strong>二代抽取（落地加载 / 抽代码）</strong>：dex 的 method 体被抽走，只在调用时才回填到内存。dump 出来的 dex 方法体是空的，需要按调用逐方法回填，工具修不了的部分只能动态跟踪。</li>
+<li><strong>三代 VMP / Dex2C</strong>：把 Java 方法编译成自定义字节码或 native 代码，dex 结构完整但方法体无效。<strong>dump 毫无意义</strong>，只能按需动态分析具体方法。</li>
+</ul>
+<p>认清三代很重要：拿一代的方法去打三代，会白干一周。</p>
+<h2 id="frida-dexdump内存搜索--批量-dump">frida-dexdump：内存搜索 + 批量 dump</h2>
+<p>原理直接：dex 文件头是固定魔数 <code>64 65 78 0A 30 33 35 00</code>（即 <code>dex\n035\0</code>），在进程内存里按这个特征扫，命中就按 header 里的 <code>file_size</code> 读出来。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pip</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> install</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> frida-dexdump</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 按包名附加，dump 全部</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">frida-dexdump</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -f</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> com.example.app</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 只 dump 指定进程</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">frida-dexdump</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -n</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> com.example.app</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 指定输出目录</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">frida-dexdump</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -f</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> com.example.app</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -o</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> ./dump</span></span></code></pre>
+<p><img src="/blog/android-rev-16-unpack/1.png" alt="图片"></p>
+<p>上图中一次 dump 出了几十个 dex，这是正常现象：ART 在加载与 JIT 过程中会产生多个 dex 片段，业务代码往往分散在其中几个里。</p>
+<p>其他常用参数：</p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-d</code></td>
+<td>只 dump、不附加（对已运行进程）</td>
+</tr>
+<tr>
+<td><code>--deep-search</code></td>
+<td>深度搜索，覆盖更多内存段（慢）</td>
+</tr>
+<tr>
+<td><code>-s</code></td>
+<td>指定扫描的 dex 魔数（应对非标准头）</td>
+</tr>
+<tr>
+<td><code>--sleep</code></td>
+<td>dump 前等待秒数，等 APP 完成初始化</td>
+</tr>
+</tbody>
+</table>
+<p><strong>关键技巧：dump 时机。</strong> 太早业务类还没解密，太晚可能被卸载或覆盖。经验是：进入首页、触发一次关键请求之后再 dump，命中率最高。</p>
+<h2 id="dump-之后怎么办">dump 之后怎么办</h2>
+<p>拿到一堆 dex，按下面的顺序处理：</p>
+<ol>
+<li><strong>按体积排序</strong>，业务代码通常在最大的几个里。</li>
+<li><strong>用 jadx 逐个打开</strong>，搜业务关键字（接口路径、参数名）。</li>
+<li><strong>确认 dex 完整性</strong>：能正常反编译、类数量合理、方法体不是 <code>nop</code>。</li>
+<li><strong>合并</strong>：把多个 dex 一起丢进 jadx（jadx 支持多文件），交叉引用才不会断。</li>
+<li><strong>命名对齐</strong>：dump 出的 dex 没有原始文件名，重命名成 <code>classes_dump_1.dex</code> 之类的可读名字。</li>
+</ol>
+<p>如果 jadx 报 <code>Method not found</code>、<code>bad dex</code> 或大量方法体为空，说明是二代抽取壳，需要专门的修复工具（如 FART、Youpk 这类主动调用回填的方案），或者直接放弃静态、转向动态 Hook。</p>
+<h2 id="其他脱壳路线">其他脱壳路线</h2>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>适用</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>frida-dexdump</td>
+<td>一代、部分二代</td>
+<td>最简单，覆盖面广</td>
+</tr>
+<tr>
+<td>FRIDA-DEXDump</td>
+<td>同上</td>
+<td>另一份实现，参数更细</td>
+</tr>
+<tr>
+<td>BlackDex</td>
+<td>手机端 App</td>
+<td>免电脑，直接在设备上脱</td>
+</tr>
+<tr>
+<td>FART / Youpk</td>
+<td>二代抽取</td>
+<td>主动调用触发方法回填</td>
+</tr>
+<tr>
+<td>定制 ROM</td>
+<td>深度</td>
+<td>在 <code>ClassLinker::DefineClass</code> 下钩子，最通用但成本最高</td>
+</tr>
+</tbody>
+</table>
+<p><code>ClassLinker::DefineClass</code> 是 ART 加载类的必经之路，在这里拦能拿到所有解密后的 dex 与类定义，内存脱壳方案基本都绕不开它。</p>
+<h2 id="脱壳失败的六个原因">脱壳失败的六个原因</h2>
+<ol>
+<li><strong>dump 太早</strong>：壳还没解密完，扫不到东西。加 <code>--sleep</code> 或手动等到首页。</li>
+<li><strong>dump 太晚</strong>：壳检测到调试后主动清空内存或退出。</li>
+<li><strong>多进程</strong>：业务跑在 <code>:remote</code> 子进程，主进程里没有 dex。用 <code>frida-ps -Uai</code> 看有哪些进程。</li>
+<li><strong>反调试拦截</strong>：frida 一附加就崩（见第 15 章），先过检再脱。</li>
+<li><strong>非标准 dex 头</strong>：壳改了魔数，用 <code>-s</code> 指定或换工具。</li>
+<li><strong>抽取壳</strong>：dump 出来是残缺的，误以为成功。验证办法是看方法体是否为空。</li>
+</ol>
+<h2 id="与静态分析的衔接">与静态分析的衔接</h2>
+<p>脱壳只是把”能不能读”变成”读得到”，后面还是第 10 章那套流程：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart LR</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[脱壳拿到 dex] --> B[jadx 打开]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C[搜接口路径与参数名]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D[定位加密方法]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E[判断 Java 还是 native]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> F[Java 直接还原]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> G[native 转第 13 章]</span></span></code></pre>
+<p>一个提醒：<strong>脱壳产物不要外传</strong>。它包含完整业务代码，属于他人知识产权，只在授权评估范围内本地使用。</p>
+<h2 id="本章小结">本章小结</h2>
+<ul>
+<li>混淆能看不能懂，加固是看不到，先分清再动手。</li>
+<li>看 <code>lib/</code> 里的壳 so 与 <code>Application</code> 指向，能快速判断是否加固。</li>
+<li>一代内存 dump 就够，二代要修复，三代只能动态分析。</li>
+<li>frida-dexdump 的内核是搜 <code>dex\n035</code> 魔数，dump 时机比工具更重要。</li>
+<li>dump 出来要验证方法体是否为空，否则会把残缺 dex 当成成功。</li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>加固与脱壳：认识三代壳，用 frida-dexdump 拿回真实 dex</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/android-rev-16-unpack/">https://zhanzhenguan.github.io/blog/android-rev-16-unpack/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/android-rev-01-overview/">安卓逆向认知：APP 数据链路、技术栈全景与合规边界</a> <p>安卓逆向要解决四个问题：接口在哪、参数怎么加密、证书怎么校验、设备怎么识别。附技术栈地图、工具清单和授权测试的边界。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/android-rev-02-env/">安卓逆向环境准备：JDK、adb、模拟器与真机 root</a> <p>JDK 与 SDK 怎么选、adb 常用命令、模拟器与真机的取舍、Magisk 刷 root、frida-server 架构匹配，以及 APK 获取渠道和五个高频坑。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/android-rev-10-static-analysis/">静态分析定位加密：字符串搜索、交叉引用与算法特征识别</a> <p>不运行 APP 也能定位加密：从参数名出发用 jadx 全局搜索，按代码特征认出 MD5、HMAC、AES，判断逻辑在 Java 还是 so，区分混淆与加固。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/android-rev-15-anti-debug/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">反调试与设备风控：root 检测、Frida 检测与过检思路</div> </a> <a class="next" href="/blog/android-rev-17-algorithm/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">算法还原与协议复现：从定位签名到 Python 对拍</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"加固与脱壳：认识三代壳，用 frida-dexdump 拿回真实 dex","description":"壳的三代演进与识别方法，frida-dexdump 搜 dex035 魔数批量 dump，dump 之后的修复与加载顺序还原，以及脱壳失败的原因。","datePublished":"2026-12-09T00:00:00.000Z","dateModified":"2026-12-09T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/android-rev-16-unpack/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

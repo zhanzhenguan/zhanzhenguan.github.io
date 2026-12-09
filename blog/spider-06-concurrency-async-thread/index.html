@@ -1,0 +1,379 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="asyncio 结合 requests 完成异步爬虫，aiohttp 异步网络请求，aiomysql 异步写入 MySQL，以及使用多线程完成并发爬虫。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="并发爬虫（上）：asyncio、aiohttp、aiomysql 与多线程"><meta property="og:description" content="asyncio 结合 requests 完成异步爬虫，aiohttp 异步网络请求，aiomysql 异步写入 MySQL，以及使用多线程完成并发爬虫。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/spider-06-concurrency-async-thread/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>并发爬虫（上）：asyncio、aiohttp、aiomysql 与多线程</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/fdd054bd/">爬虫</a>  <span class="sep">/</span> <span class="current">并发爬虫（上）：asyncio、aiohttp、aiomysql 与多线程</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>并发爬虫（上）：asyncio、aiohttp、aiomysql 与多线程</h1> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026年12月9日</time>  <span>· 约 3 分钟</span> <span>· 925 字</span> <span class="meta-tags"> <a class="tag" href="/tags/python/">#Python</a><a class="tag" href="/tags/fdd054bd/">#爬虫</a><a class="tag" href="/tags/065a9b80/">#并发</a><a class="tag" href="/tags/asyncio/">#asyncio</a> </span> </div> </header>   <h2 id="61asyncio结合requests完成爬虫任务">6.1.asyncio结合requests完成爬虫任务</h2>
+<p><code>requests</code>是<code>python</code>中的同步网络爬虫库，并不能直接使用<code>asyncio</code>运行。所以我们使用<code>asyncio</code>中的<code>run_in_executor</code>方法创建线程池完成并发。</p>
+<blockquote>
+<p>代码示例</p>
+</blockquote>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> asyncio</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> requests</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> functools </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> partial</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> bs4 </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> BeautifulSoup</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">url </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'https://movie.douban.com/top250?start=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">{}</span><span style="color:#032F62;--shiki-dark:#9ECBFF">&#x26;filter='</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">headers </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "User-Agent"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/117.0.0.0 Safari/537.36"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">loop </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> asyncio.get_event_loop()</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">async</span><span style="color:#D73A49;--shiki-dark:#F97583"> def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> get_movie_info</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(page):</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    # run_in_executor不支持关键字参数传递headers, 使用偏函数传递</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    response </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> await</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> loop.run_in_executor(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">None</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, partial(requests.get, url.format(page </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 25</span><span style="color:#24292E;--shiki-dark:#E1E4E8">), </span><span style="color:#E36209;--shiki-dark:#FFAB70">headers</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">headers))</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    # print(response)</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    # print(response.request.headers)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    soup </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> BeautifulSoup(response.text, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'lxml'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    div_list </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> soup.find_all(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'div'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">class_</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'hd'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> title </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> div_list:</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(title.get_text())</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> __name__</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '__main__'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    # 异步随机调度导致输出的标题不是顺序输出</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    tasks </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [loop.create_task(get_movie_info(page)) </span><span style="color:#D73A49;--shiki-dark:#F97583">for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> page </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> range</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    loop.run_until_complete(asyncio.wait(tasks))</span></span></code></pre>
+<blockquote>
+<p>注意点</p>
+</blockquote>
+<ol>
+<li><code>asyncio.loop.run_in_executor</code>方法:</li>
+</ol>
+<ul>
+<li>执行那些不支持异步的阻塞函数, 默认并不支持关键字参数的传递。</li>
+<li>想要使用关键字参数，就必须预先设定某些参数值。这就是<code>partial</code>处理的。</li>
+</ul>
+<ol>
+<li><code>partial(requests.get, url.format(page * 25), headers=headers)</code>等同以下代码:</li>
+</ol>
+<ul>
+<li><code>requests.get(url.format(page * 25), headers=headers)</code></li>
+</ul>
+<ol>
+<li><code>functools.partial</code>:</li>
+</ol>
+<ul>
+<li>可以帮你创建一个新的函数，这个函数在调用时会自动将某些参数传给原函数</li>
+</ul>
+<h2 id="62使用aiohttp完成爬虫任务">6.2.使用aiohttp完成爬虫任务</h2>
+<p>由于<code>requests</code>爬虫库本身不支持异步，在<code>asyncio</code>中需要开启线程池才能使用。在使用上稍微有些麻烦，为了解决这个问题，我们使用支持异步操作的<code>aiohttp</code>来完成爬虫任务。</p>
+<h5 id="介绍与安装">介绍与安装</h5>
+<blockquote>
+<p>介绍
+<code>aiohttp</code>是一个异步的网络库，可以实现<code>HTTP</code>客户端，也可以实现<code>HTTP</code>服务器，爬虫阶段我们只用它来实现<code>HTTP</code>客户端功能。
+官网：<a href="https://docs.aiohttp.org/en/stable/">https://docs.aiohttp.org/en/stable/</a>
+<code>aiohttp</code>客户端相关的官方文档：<a href="https://docs.aiohttp.org/en/stable/client.html#aiohttp-client">https://docs.aiohttp.org/en/stable/client.html#aiohttp-client</a>
+安装</p>
+</blockquote>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pip</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> install</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> aiohttp</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> https://pypi.tuna.tsinghua.edu.cn/simple</span></span></code></pre>
+<h5 id="基本使用">基本使用</h5>
+<blockquote>
+<p>示例代码</p>
+</blockquote>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> asyncio</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> aiohttp </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ClientSession</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">url </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "https://www.baidu.com"</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">headers </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "User-Agent"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                  "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/117.0.0.0 Safari/537.36"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">async</span><span style="color:#D73A49;--shiki-dark:#F97583"> def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> get_baidu</span><span style="color:#24292E;--shiki-dark:#E1E4E8">():</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    async</span><span style="color:#D73A49;--shiki-dark:#F97583"> with</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ClientSession() </span><span style="color:#D73A49;--shiki-dark:#F97583">as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> session:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        async</span><span style="color:#D73A49;--shiki-dark:#F97583"> with</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> session.get(url, </span><span style="color:#E36209;--shiki-dark:#FFAB70">headers</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">headers) </span><span style="color:#D73A49;--shiki-dark:#F97583">as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> response:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            response </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> await</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> response.text()</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">            print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(response)</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> __name__</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '__main__'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    asyncio.run(get_baidu())</span></span></code></pre>
+<h5 id="并发操作">并发操作</h5>
+<blockquote>
+<p>示例代码</p>
+</blockquote>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> asyncio</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    # 等待下载</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    await</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> asyncio.wait(tasks)</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> __name__</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '__main__'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    asyncio.run(main())</span></span></code></pre>
+<h5 id="练习使用aiohttp抓取豆瓣电影标题">练习：使用<code>aiohttp</code>抓取豆瓣电影标题</h5>
+<blockquote>
+<p>示例代码</p>
+</blockquote>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> asyncio</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> aiohttp</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> bs4 </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> BeautifulSoup</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">url </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'https://movie.douban.com/top250?start=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">{}</span><span style="color:#032F62;--shiki-dark:#9ECBFF">&#x26;filter='</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">headers </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "User-Agent"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                  "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/117.0.0.0 Safari/537.36"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">async</span><span style="color:#D73A49;--shiki-dark:#F97583"> def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> get_movie_info</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(page):</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    async</span><span style="color:#D73A49;--shiki-dark:#F97583"> with</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> aiohttp.ClientSession() </span><span style="color:#D73A49;--shiki-dark:#F97583">as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> session:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        async</span><span style="color:#D73A49;--shiki-dark:#F97583"> with</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> session.get(url.format(page </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 25</span><span style="color:#24292E;--shiki-dark:#E1E4E8">), </span><span style="color:#E36209;--shiki-dark:#FFAB70">headers</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">headers) </span><span style="color:#D73A49;--shiki-dark:#F97583">as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> response:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            soup </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> BeautifulSoup(</span><span style="color:#D73A49;--shiki-dark:#F97583">await</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> response.text(), </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'lxml'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            div_list </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> soup.find_all(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'div'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">class_</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'hd'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> title </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> div_list:</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">                print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(title.get_text())</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> __name__</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '__main__'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    loop </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> asyncio.get_event_loop()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    tasks </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [loop.create_task(get_movie_info(page)) </span><span style="color:#D73A49;--shiki-dark:#F97583">for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> page </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> range</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    loop.run_until_complete(asyncio.wait(tasks))</span></span></code></pre>
+<h2 id="63aiomysql的使用">6.3.aiomysql的使用</h2>
+<h5 id="安装">安装</h5>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="shell"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pip</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> install</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> aiomysql</span></span></code></pre>
+<p>利用<code>python3</code>中新加入的异步关键词<code>async/await</code>, 我们使用各种异步操作为来执行各种异步的操作，如使用<code>aiohttp</code>来代替<code>requests</code>来执行异步的网络请求操作，使用<code>motor</code>来代替同步的<code>pymongo</code>库来操作<code>mongo</code>数据库，我们在开发同步的<code>python</code>程序时，我们会使用<code>PyMySQL</code>来操作<code>mysql</code>数据库，同样，我们会使用<code>aiomysql</code>来异步操作<code>mysql</code>数据库。</p>
+<h5 id="使用方式">使用方式</h5>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> asyncio</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> aiomysql</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">loop </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> asyncio.get_event_loop()</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">async</span><span style="color:#D73A49;--shiki-dark:#F97583"> def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> test_example</span><span style="color:#24292E;--shiki-dark:#E1E4E8">():</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    conn </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> await</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> aiomysql.connect(</span><span style="color:#E36209;--shiki-dark:#FFAB70">host</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'127.0.0.1'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">port</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">3306</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#E36209;--shiki-dark:#FFAB70">                                  user</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'root'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">password</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'root'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">db</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'py_spider'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#E36209;--shiki-dark:#FFAB70">                                  loop</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">loop)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    cursor </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> await</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> conn.cursor()</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    await</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cursor.execute(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"SELECT * from ali_work"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    # 打印输出当前表中的字段信息</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(cursor.description)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    result </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> await</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cursor.fetchall()</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(result)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    await</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cursor.close()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    conn.close()</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">loop.run_until_complete(test_example())</span></span></code></pre>
+<h5 id="通过异步爬虫完成数据存储">通过异步爬虫完成数据存储</h5>
+<blockquote>
+<p>使用<code>asyncio</code>完成汽车之家的汽车参数信息并保存到<code>mysql</code>数据库中网址：<a href="https://www.che168.com/china/a0_0msdgscncgpi1ltocsp7exf4x0/?pvareaid=102179#currengpostion">https://www.che168.com/china/a0_0msdgscncgpi1ltocsp7exf4x0/?pvareaid=102179#currengpostion</a>
+思路分析：</p>
+</blockquote>
+<ol>
+<li>当前页面数据为静态数据，在翻页时<code>url</code>中的<code>sp1</code>会变更为<code>sp2</code>，所以当前页面可以使用<code>xpath</code>提取数据。</li>
+<li>通过首页进入到详情页有当前汽车的配置信息，汽车配置信息页中的数据是动态数据，可以使用抓包的方式获取<code>api</code>。</li>
+<li>根据获取的<code>api</code>链接发现当前链接中存在查询字符串：<code>specid</code></li>
+<li>回到首页，在汽车列表中通过元素发现<code>li</code>标签中存在汽车的<code>id</code>值，获取<code>id</code>值拼接<code>api</code>链接地址。</li>
+<li>构造请求访问构造好的<code>api</code>地址获取数据。
+注意点：</li>
+</ol>
+<ul>
+<li>查看<code>api</code>接口返回的数据我们发现当前返回的数据类型并不是<code>json</code>数据，需要对返回的数据进行处理。处理方式有以下两种：</li>
+<li>拿到返回数据后进行字符串切片，保留<code>json</code>数据部分</li>
+<li>将<code>api</code>链接中的<code>callback=configTitle</code>查询字符串参数删除</li>
+<li>汽车之家页面编码格式会随机变换，需要使用<code>chardet</code>第三方包实时监测编码格式，并且当页面编码格式为<code>UTF-8-SIG</code>时<code>specid</code>数据不存在。</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="shell"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pip</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> install</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> chardet</span></span></code></pre>
+<p>代码实现：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">"""</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        self.redis_client.close()</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    # 获取汽车id</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    async def get_car_id(self, page, session, pool):</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        async with session.get(self.url.format(page), headers=self.headers) as response:</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            content = await response.read()</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            encoding = chardet.detect(content)['encoding']  # 汽车之家会检测是否频繁请求, 如果频繁请求则将页面替换成UTF8编码格式并无法获取汽车id</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            # print(encoding)</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            if encoding == 'GB2312' or encoding == 'ISO-8859-1':</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                result = content.decode('gbk')</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            else:</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                result = content.decode(encoding)</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                print('被反爬了...')</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            tree = etree.HTML(result)</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            id_list = tree.xpath('//ul[@class="viewlist_ul"]/li/@specid')</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            if id_list:</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                print(id_list)</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                tasks = [asyncio.create_task(self.get_car_info(spec_id, session, pool)) for spec_id in id_list]</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                await asyncio.wait(tasks)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    # 当获取到页面中所有的汽车id之后要进行api连接的拼接并获取api数据</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    async def get_car_info(self, spec_id, session, pool):</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        async with session.get(self.api_url.format(spec_id), headers=self.headers) as response:</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            result = await response.json()</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            if result['result'].get('paramtypeitems'):</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                item = dict()</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                item['name'] = result['result']['paramtypeitems'][0]['paramitems'][0]['value']</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                item['price'] = result['result']['paramtypeitems'][0]['paramitems'][1]['value']</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                item['brand'] = result['result']['paramtypeitems'][0]['paramitems'][2]['value']</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                item['altitude'] = result['result']['paramtypeitems'][1]['paramitems'][2]['value']</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                item['breadth'] = result['result']['paramtypeitems'][1]['paramitems'][1]['value']</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                item['length'] = result['result']['paramtypeitems'][1]['paramitems'][0]['value']</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                await self.save_car_info(item, pool)</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            else:</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                print('数据不存在...')</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    @staticmethod</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    def get_md5(dict_item):</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        md5 = hashlib.md5()</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        md5.update(str(dict_item).encode('utf-8'))</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        return md5.hexdigest()</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    async def save_car_info(self, item, pool):</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        print(item)</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        # 使用异步上下文管理器创建链接对象以及游标对象</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        async with pool.acquire() as conn:</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            async with conn.cursor() as cursor:</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                val_md5 = self.get_md5(item)</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                # 保存成功返回1, 保存失败返回0</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                redis_result = self.redis_client.sadd('car:filter', val_md5)</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                if redis_result:</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                    sql = """</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                        insert into car_info(</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">                            id</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, name, price, brand, altitude, breadth, length) values (</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                                %</span><span style="color:#24292E;--shiki-dark:#E1E4E8">s, </span><span style="color:#D73A49;--shiki-dark:#F97583">%</span><span style="color:#24292E;--shiki-dark:#E1E4E8">s, </span><span style="color:#D73A49;--shiki-dark:#F97583">%</span><span style="color:#24292E;--shiki-dark:#E1E4E8">s, </span><span style="color:#D73A49;--shiki-dark:#F97583">%</span><span style="color:#24292E;--shiki-dark:#E1E4E8">s, </span><span style="color:#D73A49;--shiki-dark:#F97583">%</span><span style="color:#24292E;--shiki-dark:#E1E4E8">s, </span><span style="color:#D73A49;--shiki-dark:#F97583">%</span><span style="color:#24292E;--shiki-dark:#E1E4E8">s, </span><span style="color:#D73A49;--shiki-dark:#F97583">%</span><span style="color:#24292E;--shiki-dark:#E1E4E8">s</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                            )</span><span style="color:#B31D28;--shiki-light-font-style:italic;--shiki-dark:#FDAEB7;--shiki-dark-font-style:italic">;</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                    """</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                    try:</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                        await cursor.execute(sql, (</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                            0,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                            item['name'],</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                            item['price'],</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                            item['brand'],</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                            item['altitude'],</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                            item['breadth'],</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                            item['length']</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                        ))</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                        await conn.commit()</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                        print('插入成功...')</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                    except Exception as e:</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                        print('数据插入失败:', e)</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                        await conn.rollback()</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                else:</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                    print('数据重复...')</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    # 启动函数</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    async def main(self):</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        # 创建数据库连接池并获取游标对象</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        async with aiomysql.create_pool(user='root', password='root', db='py_spider') as pool:</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">            async with pool.acquire() as conn:</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                async with conn.cursor() as cursor:</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                    # 创建表</span></span></code></pre>
+<h5 id="补充使用motor保存数据">补充：使用<code>motor</code>保存数据</h5>
+<blockquote>
+<p>使用<code>fake_useragent</code>实现随机<code>UA</code>安装指令：1<code>pip install fake_useragent</code>2<code>pip install motor</code></p>
+</blockquote>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                item[</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'breadth'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> result[</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'result'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">][</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'paramtypeitems'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">][</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">][</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'paramitems'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">][</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">][</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'value'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                item[</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'length'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> result[</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'result'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">][</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'paramtypeitems'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">][</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">][</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'paramitems'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">][</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">][</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'value'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                await</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.save_car_info(item)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            else</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">                print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'数据不存在...'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    @</span><span style="color:#005CC5;--shiki-dark:#79B8FF">staticmethod</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> get_md5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(dict_item):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        md5 </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hashlib.md5()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        md5.update(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">str</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(dict_item).encode(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'utf-8'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">))</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> md5.hexdigest()</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    async</span><span style="color:#D73A49;--shiki-dark:#F97583"> def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> save_car_info</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self, item):</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        """</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        motor自行维护了数据库连接池, 无需手动关闭连接对象</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        """</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        md5_hash </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.get_md5(item)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        redis_result </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.redis_client.sadd(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'car:filter'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, md5_hash)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> redis_result:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            await</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.mongo_client.insert_one(item)</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">            print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'数据插入成功:'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, item)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        else</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">            print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'数据重复...'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    async</span><span style="color:#D73A49;--shiki-dark:#F97583"> def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> main</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(self):</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        async</span><span style="color:#D73A49;--shiki-dark:#F97583"> with</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> aiohttp.ClientSession() </span><span style="color:#D73A49;--shiki-dark:#F97583">as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> session:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            tasks </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [asyncio.create_task(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">self</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.get_car_id(page, session)) </span><span style="color:#D73A49;--shiki-dark:#F97583">for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> page </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> range</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">101</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)]</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            await</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> asyncio.wait(tasks)</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> __name__</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '__main__'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    car </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> CarSpider()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    asyncio.run(car.main())</span></span></code></pre>
+<h2 id="64使用多线程完成并发爬虫">6.4.使用多线程完成并发爬虫</h2>
+<p>在上一小节中我们使用了<code>asyncio</code>的方式完成了并发爬虫，但是大多数时候最常用的还是基于多线程的方式来完成爬虫需求，所以还是有必要回顾一下之前所学习的多线程知识点。</p>
+<h5 id="爬虫需求">爬虫需求</h5>
+<blockquote>
+<p>根据豆瓣协程爬虫代码改写成多线程模式</p>
+</blockquote>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> requests</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> threading</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> lxml </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> etree</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">url </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'https://movie.douban.com/top250?start=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">{}</span><span style="color:#032F62;--shiki-dark:#9ECBFF">&#x26;filter='</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">headers </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "User-Agent"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                  "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/117.0.0.0 Safari/537.36"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">def</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> get_movie_info</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(page):</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    response </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> requests.get(url.format(page </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 25</span><span style="color:#24292E;--shiki-dark:#E1E4E8">), </span><span style="color:#E36209;--shiki-dark:#FFAB70">headers</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">headers).text</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    tree </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> etree.HTML(response)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    result </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> tree.xpath(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"//div[@class='hd']/a/span[1]/text()"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    print</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(result)</span></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> __name__</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '__main__'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    thread_obj_list </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [threading.Thread(</span><span style="color:#E36209;--shiki-dark:#FFAB70">target</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">get_movie_info, </span><span style="color:#E36209;--shiki-dark:#FFAB70">args</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(page,)) </span><span style="color:#D73A49;--shiki-dark:#F97583">for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> page </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> range</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)]</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> thread_obj </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> thread_obj_list:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        thread_obj.start()</span></span></code></pre> <div class="post-copyright"> <p><strong>本文标题：</strong>并发爬虫（上）：asyncio、aiohttp、aiomysql 与多线程</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/spider-06-concurrency-async-thread/">https://zhanzhenguan.github.io/blog/spider-06-concurrency-async-thread/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/spider-06-concurrency-pool-process/">并发爬虫（下）：线程池、多进程与并发实战</a> <p>使用线程池完成并发爬虫，使用多进程完成并发爬虫，以及综合异步与多进程的并发爬虫实战案例。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/spider-01-intro/">初识爬虫：概念、流程、HTTP/HTTPS 与编码</a> <p>爬虫相关概念与合规边界，爬虫基本流程与案例演示，HTTP 与 HTTPS 协议基础，以及常见字符编码与解码处理。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/spider-02-requests-advanced/">requests 模块（下）：Cookie、会话、重试与代理</a> <p>requests 处理 Cookie，重定向与历史请求，SSL 证书校验，请求超时与 retrying 重试，JSON 数据发送，session 会话保持与代理 proxy 设置。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/spider-05-storage-pool-mongo/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">数据存储（下）：连接池、MongoDB 与数据清洗</div> </a> <a class="next" href="/blog/spider-06-concurrency-pool-process/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">并发爬虫（下）：线程池、多进程与并发实战</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"并发爬虫（上）：asyncio、aiohttp、aiomysql 与多线程","description":"asyncio 结合 requests 完成异步爬虫，aiohttp 异步网络请求，aiomysql 异步写入 MySQL，以及使用多线程完成并发爬虫。","datePublished":"2026-12-09T00:00:00.000Z","dateModified":"2026-12-09T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/spider-06-concurrency-async-thread/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>
