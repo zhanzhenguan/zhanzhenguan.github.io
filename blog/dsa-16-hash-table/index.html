@@ -1,0 +1,295 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="讲解哈希表（散列表）的空间换时间原理；哈希函数由 key 生成索引；哈希冲突与开放定址、再哈希、链地址法，JDK1.8 链表+红黑树方案；Integer/Float/Long/Double/String 的哈希值计算；自定义对象 hashCode 与 equals 的约定。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="哈希表：原理、哈希冲突与哈希值计算"><meta property="og:description" content="讲解哈希表（散列表）的空间换时间原理；哈希函数由 key 生成索引；哈希冲突与开放定址、再哈希、链地址法，JDK1.8 链表+红黑树方案；Integer/Float/Long/Double/String 的哈希值计算；自定义对象 hashCode 与 equals 的约定。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/dsa-16-hash-table/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>哈希表：原理、哈希冲突与哈希值计算</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/14db252e/">数据结构与算法</a>  <span class="sep">/</span> <span class="current">哈希表：原理、哈希冲突与哈希值计算</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>哈希表：原理、哈希冲突与哈希值计算</h1> <div class="meta"> <time datetime="2022-05-18T00:00:00.000Z">2022年5月18日</time>  <span>· 约 7 分钟</span> <span>· 2394 字</span> <span class="meta-tags"> <a class="tag" href="/tags/0fea7c47/">#数据结构</a><a class="tag" href="/tags/046a899e/">#算法</a><a class="tag" href="/tags/java/">#Java</a><a class="tag" href="/tags/0d55064c/">#哈希表</a><a class="tag" href="/tags/fc0def18/">#散列</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：数据结构与算法学习笔记 </div> <ol> <li><a href="/blog/dsa-01-complexity/">算法复杂度：大 O 表示法、常见量级与斐波那契数列分析</a></li><li><a href="/blog/dsa-02-dynamic-array/">动态数组：线性表基础、ArrayList 逐步实现、扩容缩容与取模优化</a></li><li><a href="/blog/dsa-03-linked-list/">链表：单向链表、虚拟头结点与双向链表的逐步实现及对比</a></li><li><a href="/blog/dsa-04-circular-linked-list/">循环链表：单向/双向循环链表、约瑟夫问题与静态链表</a></li><li><a href="/blog/dsa-05-stack/">栈：LIFO 线性表、接口设计、动态数组组合实现与典型应用</a></li><li><a href="/blog/dsa-06-queue/">队列：FIFO 队列、双端队列、循环队列与循环双端队列</a></li><li><a href="/blog/dsa-07-binary-tree/">二叉树基础：真二叉树、满二叉树、完全二叉树与四种遍历</a></li><li><a href="/blog/dsa-08-binary-tree-code/">通用二叉树实现：遍历、求高、完全二叉树判断与前驱后继</a></li><li><a href="/blog/dsa-09-bst/">二叉搜索树 BST：插入、查找与三类节点删除</a></li><li><a href="/blog/dsa-10-balanced-bst/">平衡二叉搜索树 BBST：为什么需要平衡与经典实现</a></li><li><a href="/blog/dsa-11-avl-tree/">AVL 树：平衡因子与四种旋转失衡修复</a></li><li><a href="/blog/dsa-12-b-tree/">B 树：平衡多路搜索树、上溢分裂与下溢合并</a></li><li><a href="/blog/dsa-13-red-black-tree/">红黑树：五条颜色性质、与 4 阶 B 树等价及继承结构</a></li><li><a href="/blog/dsa-14-set/">集合 Set：去重特性与 ListSet、TreeSet、HashSet 实现</a></li><li><a href="/blog/dsa-15-map/">映射 Map：TreeMap、HashMap、LinkedHashMap 实现</a></li><li class="current">哈希表：原理、哈希冲突与哈希值计算（本文）</li><li><a href="/blog/dsa-17-binary-heap/">二叉堆原理及实现、最小堆解决 TOP K 问题</a></li><li><a href="/blog/dsa-18-priority-queue/">二叉堆实现优先级队列</a></li><li><a href="/blog/dsa-19-huffman-tree/">哈夫曼树与哈夫曼编码：最优前缀编码</a></li><li><a href="/blog/dsa-20-trie/">字典树 Trie</a></li><li><a href="/blog/dsa-21-sort-setup/">排序算法前置知识及代码环境</a></li><li><a href="/blog/dsa-22-bubble-selection-heap/">冒泡排序、选择排序、堆排序</a></li><li><a href="/blog/dsa-23-insertion-sort/">插入排序及二分搜索优化</a></li><li><a href="/blog/dsa-24-merge-sort/">归并排序</a></li><li><a href="/blog/dsa-25-quick-sort/">快速排序</a></li><li><a href="/blog/dsa-26-shell-sort/">希尔排序</a></li><li><a href="/blog/dsa-27-counting-sort/">计数排序</a></li><li><a href="/blog/dsa-28-radix-bucket-sleep/">基数排序、桶排序、休眠排序</a></li><li><a href="/blog/dsa-29-union-find/">并查集 Union Find</a></li><li><a href="/blog/dsa-30-graph-basics/">图基础知识介绍</a></li><li><a href="/blog/dsa-31-graph-traverse/">图代码实现、BFS、DFS、拓扑排序</a></li><li><a href="/blog/dsa-32-graph-mst-sp/">最小生成树 Prim/Kruskal、最短路径 Dijkstra/Bellman-Ford/Floyd</a></li><li><a href="/blog/dsa-33-recursion/">递归：函数调用过程、斐波那契、上楼梯、汉诺塔、递归转非递归、尾调用</a></li><li><a href="/blog/dsa-34-backtracking/">回溯、剪枝（八皇后、N 皇后）与 LeetCode 51/52</a></li><li><a href="/blog/dsa-35-greedy-divide/">贪心（最优装载、零钱兑换、0-1 背包）与分治（最大连续子序列和、大数乘法）</a></li><li><a href="/blog/dsa-36-dp/">动态规划（找零钱、最大连续子序列和、LIS、LCS、最长公共子串、0-1 背包）</a></li><li><a href="/blog/dsa-37-bloom-filter/">布隆过滤器（Bloom Filter）原理及实现</a></li><li><a href="/blog/dsa-38-skip-list/">跳表（Skip List）原理及实现</a></li><li><a href="/blog/dsa-39-b-plus-tree/">B+树：B 树变体结构、磁盘 IO 背景与数据库索引优势</a></li><li><a href="/blog/dsa-40-string-match/">串匹配算法（蛮力匹配、KMP、Boyer-Moore、Karp-Rabin、Sunday）</a></li> </ol> </div> <h2 id="一引出哈希表">一、引出哈希表</h2>
+<p>设计一个写字楼通讯录，存放所有公司的通讯信息：</p>
+<ul>
+<li>座机号码作为 key（假设座机号码最长是 8 位），公司详情（名称、地址等）作为 value</li>
+<li>添加、删除、搜索的时间复杂度要求是 O(1)</li>
+</ul>
+<p>我们用这种思路，将座机号码作为索引值、数组索引，公司详情作为数据元素值。由于数组添加、删除、搜索元素的时间复杂度都是 O(1)，可以达到要求。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#D73A49;--shiki-dark:#F97583"> Company</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] companies </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#D73A49;--shiki-dark:#F97583"> Company</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">100000000</span><span style="color:#24292E;--shiki-dark:#E1E4E8">];</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> phone, Company company){</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	companies[phone] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> company;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> remove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> phone){</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	companies[phone] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Company </span><span style="color:#6F42C1;--shiki-dark:#B392F0">get</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> phone){</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> companies[phone];</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>但是这种做法有缺点：</p>
+<ul>
+<li>空间复杂度非常大：要保证必须存储得下元素，必须开辟一个非常大的空间</li>
+<li>空间使用率极其低，非常浪费内存空间：就拿电话号码来说，开辟了 100000000 大小的空间，但是 1~99999999 之间有很多数字索引值是用不到的</li>
+</ul>
+<p><img src="/blog/dsa-16-hash-table/01.png" alt="索引与数据表"></p>
+<p>其实数组 companies 就是一个哈希表，典型的【空间换时间】。</p>
+<h2 id="二哈希表hash-table">二、哈希表（Hash Table）</h2>
+<p>哈希表也叫做散列表（hash 有“剁碎”的意思）。</p>
+<p>哈希表是如何实现高效处理数据的？</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Jack"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#005CC5;--shiki-dark:#79B8FF">666</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Rose"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#005CC5;--shiki-dark:#79B8FF">777</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Kate"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#005CC5;--shiki-dark:#79B8FF">888</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<ol>
+<li>利用哈希函数生成 key 对应的 index【O(1)】</li>
+<li>根据 index 操作定位数组元素【O(1)】</li>
+</ol>
+<p><img src="/blog/dsa-16-hash-table/02.png" alt="哈希函数生成索引"></p>
+<ul>
+<li>哈希表添加、搜索、删除的流程都是类似的</li>
+<li>哈希表是【空间换时间】的典型应用</li>
+<li>哈希函数，也叫做散列函数</li>
+<li>哈希表内部的数组元素，很多地方也叫 Bucket（桶），整个数组叫 Buckets 或者 Bucket Array</li>
+</ul>
+<h2 id="三哈希冲突hash-collision">三、哈希冲突（Hash Collision）</h2>
+<p>哈希冲突也叫做哈希碰撞：2 个不同的 key，经过哈希函数计算出相同的结果，key1 ≠ key2，hash(key1) = hash(key2)。</p>
+<p>如下图，“Rose” 不等于 “Kate”，但是经过哈希函数算出来的索引却是相同的，此时就产生了冲突。</p>
+<p><img src="/blog/dsa-16-hash-table/03.png" alt="哈希冲突示意"></p>
+<p>解决哈希冲突的常见方法：</p>
+<ul>
+<li>开放定址法（Open Addressing）：按照一定规则向其他地址探测，直到遇到空桶</li>
+<li>再哈希法（Re-Hashing）：设计多个哈希函数</li>
+<li>链地址法（Separate Chaining）：比如通过链表将同一 index 的元素串起来</li>
+</ul>
+<h3 id="jdk18-的哈希冲突解决方案">JDK1.8 的哈希冲突解决方案</h3>
+<ul>
+<li>默认使用单向链表将元素串起来</li>
+<li>在添加元素时，可能会由单向链表转为红黑树来存储元素，比如当哈希表容量 ≥ 64 且单向链表的节点数量大于 8 时</li>
+<li>当红黑树节点数量少到一定程度时，又会转为单向链表</li>
+<li>JDK1.8 中的哈希表是使用链表 + 红黑树解决哈希冲突</li>
+</ul>
+<p><img src="/blog/dsa-16-hash-table/04.png" alt="JDK1.8 链表加红黑树"></p>
+<p>思考：这里为什么使用单链表而不是双向链表？</p>
+<ul>
+<li>每次都是从头节点开始遍历</li>
+<li>单向链表比双向链表少一个指针，可以节省内存空间</li>
+</ul>
+<h2 id="四哈希函数">四、哈希函数</h2>
+<p>哈希表中哈希函数的实现步骤大概如下：</p>
+<ol>
+<li>先生成 key 的哈希值（必须是整数）</li>
+<li>再让 key 的哈希值跟数组的大小进行相关运算，生成一个索引值</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> hash</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Object key) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	return</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> hash_code</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(key) </span><span style="color:#D73A49;--shiki-dark:#F97583">%</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> table.length;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>为了提高效率，可以使用 &#x26; 位运算取代 % 运算【前提：将数组的长度设计为 2 的幂（2ⁿ）】：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> hash</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Object key) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	return</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> hash_code</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(key) </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x26;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (table.length </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>将数组的长度设计为 2 的幂（2ⁿ），是因为 2ⁿ - 1 的二进制必然为全 1：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>1		2^1 - 1 = 1</span></span>
+<span class="line"><span>11		2^2 - 1 = 3</span></span>
+<span class="line"><span>111		2^3 - 1 = 7</span></span>
+<span class="line"><span>1111	2^4 - 1 = 15</span></span>
+<span class="line"><span>11111	2^5 - 1 = 31	</span></span></code></pre>
+<p>哈希值的二进制与一个全为 1 的二进制 &#x26;（相与），结果必然小于等于哈希值，如下图。</p>
+<p><img src="/blog/dsa-16-hash-table/05.png" alt="相与求索引"></p>
+<p>一个良好的哈希函数，可以让哈希值更加均匀分布 → 减少哈希冲突次数 → 提升哈希表的性能。</p>
+<h2 id="五如何生成-key-的哈希值">五、如何生成 key 的哈希值</h2>
+<p>key 的常见种类可能有：整数、浮点数、字符串、自定义对象。</p>
+<p>不同种类的 key，哈希值的生成方式不一样，但目标是一致的：</p>
+<ul>
+<li>尽量让每个 key 的哈希值是唯一的</li>
+<li>尽量让 key 的所有信息参与运算</li>
+</ul>
+<p>在 Java 中，HashMap 的 key 必须实现 hashCode、equals 方法，也允许 key 为 null。</p>
+<h3 id="integer-的哈希值计算">Integer 的哈希值计算</h3>
+<ul>
+<li>整数值当做哈希值，比如 10 的哈希值就是 10</li>
+</ul>
+<p>Java 中 Integer.hashCode() 源码：</p>
+<p><img src="/blog/dsa-16-hash-table/06.png" alt="Integer hashCode 源码"></p>
+<p>打印一下：</p>
+<p><img src="/blog/dsa-16-hash-table/07.png" alt="Integer 哈希值打印"></p>
+<h3 id="float-的哈希值计算">Float 的哈希值计算</h3>
+<p>将存储的二进制格式转为整数值：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> hashCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(flaot value){</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	return</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> floatToInBits</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(value);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>Java 中 Float.hashCode() 源码：</p>
+<p><img src="/blog/dsa-16-hash-table/08.png" alt="Float hashCode 源码"></p>
+<p>验证一下，float 型数据的哈希值就是将对应的二进制数转为整数，只是浮点数的二进制跟整数相比，在计算机中的存储方式更复杂，也更难计算。</p>
+<p><img src="/blog/dsa-16-hash-table/09.png" alt="Float 哈希值验证"></p>
+<h3 id="long-的哈希值计算">Long 的哈希值计算</h3>
+<p>Long.hashCode() 的计算有点奇怪，Java 源码如下：</p>
+<p><img src="/blog/dsa-16-hash-table/10.png" alt="Long hashCode 源码"></p>
+<p>那么，^ 和 >>> 的作用是什么呢？</p>
+<ul>
+<li>高 32bit 和低 32bit 混合计算出 32bit 的哈希值</li>
+<li>充分利用所有信息计算出哈希值</li>
+</ul>
+<blockquote>
+<blockquote>
+<blockquote>
+<p>即无符号右移，代码中的 value >>> 32 即将 value 的值无符号右移 32 位。^ 即位运算中的异或，它的作用是：两数异或，不同为 1，相同为 0。</p>
+</blockquote>
+</blockquote>
+</blockquote>
+<p><img src="/blog/dsa-16-hash-table/11.png" alt="Long 高低位混合"></p>
+<p>由这张图可以知道，将 64bit 的二进制数字无符号右移 32bit 后，左边 32 位必然全为 0（第二行），右边则为左 32 位的数字，(value ^ (value >>> 32)) 相当于用自己的右 32 位去异或自己的左 32 位，最后 (int) 强转回 32bit，相当于把左边的 32 位全部去掉。这样可以充分利用自身所有信息来计算哈希值。</p>
+<h3 id="double-的哈希值计算">Double 的哈希值计算</h3>
+<p>惊奇地发现，Double.hashCode() 的计算和 Long 差不多，就不多说了。</p>
+<p><img src="/blog/dsa-16-hash-table/12.png" alt="Double hashCode 源码"></p>
+<p>验证一下，果然是个奇奇怪怪的数字。</p>
+<p><img src="/blog/dsa-16-hash-table/13.png" alt="Double 哈希值验证"></p>
+<h3 id="string-的哈希值计算">String 的哈希值计算</h3>
+<p>思考一下：整数 5489 是如何计算出来的？</p>
+<p>5 × 10³ + 4 × 10² + 8 × 10¹ + 9 × 10⁰</p>
+<p>字符串是由若干个字符组成的，比如字符串 jack，由 j、a、c、k 四个字符组成（字符的本质就是一个整数）。因此，jack 的哈希值可以表示为：</p>
+<p>j × n³ + a × n² + c × n¹ + k × n⁰</p>
+<p>等价于：</p>
+<p>[(j × n + a) × n + c] × n + k</p>
+<p>（这样写效率比上面更高）</p>
+<p>new String().hashCode() 源码如下：</p>
+<p><img src="/blog/dsa-16-hash-table/14.png" alt="String hashCode 源码"></p>
+<p>由上图可知，在 JDK 中，乘数 n 为 31，为什么使用 31？（了解一下）</p>
+<ul>
+<li>JVM 会将 31 * i 优化成 (i &#x3C;&#x3C; 5) - i</li>
+</ul>
+<p>31 × i = (2⁵ - 1) × i = i × 2⁵ - i = (i &#x3C;&#x3C; 5) - i</p>
+<ul>
+<li>31 不仅仅符合 2ⁿ - 1，它是个奇素数（既是奇数，又是素数，也就是质数）</li>
+<li>素数和其他数相乘的结果比其他方式更容易产生唯一性，减少哈希冲突</li>
+<li>最终选择 31 是经过观测分布结果后的选择</li>
+</ul>
+<p>因此在 Java 中，下面两种写法完全等价。</p>
+<p><img src="/blog/dsa-16-hash-table/15.png" alt="String 两种写法等价"></p>
+<h3 id="哈希值计算总结">哈希值计算总结</h3>
+<p>Java 中内置了计算哈希值的函数。</p>
+<p><img src="/blog/dsa-16-hash-table/16.png" alt="哈希值计算总结"></p>
+<h2 id="六自定义对象的哈希值">六、自定义对象的哈希值</h2>
+<p>我们写一个简单的 Person 类。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Person</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	private</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> age;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	private</span><span style="color:#D73A49;--shiki-dark:#F97583"> float</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> height;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String name;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Person</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#E36209;--shiki-dark:#FFAB70"> age</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">float</span><span style="color:#E36209;--shiki-dark:#FFAB70"> height</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, String </span><span style="color:#E36209;--shiki-dark:#FFAB70">name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">		super</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">		this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.age </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> age;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">		this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.height </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> height;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">		this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.name </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> name;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="不重写-hashcode">不重写 hashCode</h3>
+<p>可以看到，不重写 hashCode 也不重写 equals 的情况下，虽然自定义对象的属性值都是相等的，但是计算出来的哈希值不一样。（不重写 hashCode 的情况下，默认的哈希值计算与内存地址有关系，即内存地址相同才有相同的哈希值）</p>
+<p><img src="/blog/dsa-16-hash-table/17.png" alt="不重写 hashCode 的结果"></p>
+<h3 id="重写-hashcode">重写 hashCode</h3>
+<p>在 Person.java 内部重写了 hashCode 方法，使用了 Person 类所有的信息来计算哈希值。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Person</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	private</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> age;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	private</span><span style="color:#D73A49;--shiki-dark:#F97583"> float</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> height;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String name;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Person</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#E36209;--shiki-dark:#FFAB70"> age</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">float</span><span style="color:#E36209;--shiki-dark:#FFAB70"> height</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, String </span><span style="color:#E36209;--shiki-dark:#FFAB70">name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">		super</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">		this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.age </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> age;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">		this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.height </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> height;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">		this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.name </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> name;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> hashCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hashCode </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Integer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hashCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(age);</span><span style="color:#6A737D;--shiki-dark:#6A737D">// *31是因为JVM内部优化</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		hashCode </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hashCode </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 31</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Float.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hashCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(height);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		hashCode </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hashCode </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 31</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (name</span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ?</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> name.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hashCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hashCode;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>可见，重写 hashCode 的情况下，只要自定义对象的属性值都是相等的，计算出来的哈希值也是相等的。</p>
+<p><img src="/blog/dsa-16-hash-table/18.png" alt="重写 hashCode 的结果"></p>
+<h3 id="重写-hashcode-方法和-equals-方法">重写 hashCode 方法和 equals 方法</h3>
+<p>hashCode 方法的作用上面已经说过了，这里主要看一下 equals 方法。</p>
+<p>equals 用以判断 2 个 key 是否为同一个 key。</p>
+<ul>
+<li>自反性：对于任何非 null 的 x，x.equals(x) 必须返回 true</li>
+<li>对称性：对于任何非 null 的 x、y，如果 y.equals(x) 返回 true，x.equals(y) 必须返回 true</li>
+<li>传递性：对于任何非 null 的 x、y、z，如果 x.equals(y)、y.equals(z) 返回 true，那么 x.equals(z) 必须返回 true</li>
+<li>一致性：对于任何非 null 的 x、y，只要 equals 的比较操作在对象中所用的信息没有被修改，x.equals(y) 的结果就不会变</li>
+</ul>
+<p>不同类型的数据有可能计算出相同的哈希值，例如 String 类型的数据与 Double 类型的数据的哈希值可能相同，此时会产生冲突，Java 中解决冲突的方法为单链表与红黑树。当两个 key 不相等，但是哈希值相等时，我们需要用 equals 进一步比较。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Person</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	private</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> age;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	private</span><span style="color:#D73A49;--shiki-dark:#F97583"> float</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> height;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String name;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Person</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#E36209;--shiki-dark:#FFAB70"> age</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">float</span><span style="color:#E36209;--shiki-dark:#FFAB70"> height</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, String </span><span style="color:#E36209;--shiki-dark:#FFAB70">name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">		super</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">		this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.age </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> age;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">		this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.height </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> height;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">		this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.name </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> name;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	 * 比较两个对象是否相等</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	 */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> equals</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Object </span><span style="color:#E36209;--shiki-dark:#FFAB70">obj</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		if</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#D73A49;--shiki-dark:#F97583"> ==</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> obj) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		if</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(obj </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ||</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> obj.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getClass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> getClass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		Person person </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (Person)obj;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> person.age </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> age </span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">				&#x26;&#x26;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> person.height </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> height</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">				&#x26;&#x26;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> person.name</span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ?</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> name</span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#D73A49;--shiki-dark:#F97583"> :</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> person.name.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">equals</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(name);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// 传入name若为空，则当前对象name也必须为空才为 true</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// 传入name若不为空，则调用equals方法比较即可</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> hashCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hashCode </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Integer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hashCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(age);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		hashCode </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hashCode </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 31</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Float.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hashCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(height);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		hashCode </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hashCode </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 31</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (name</span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ?</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> name.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hashCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hashCode;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>验证一下重写了 equals 和 hashCode 的作用：</p>
+<ul>
+<li>由于重写 hashCode，p1、p2 哈希值必然相等，则放入 map 会去比较 key</li>
+<li>由于重写 equals，p1、p2 为同一 key，则 p1 会覆盖 p2</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> main</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] args) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	Person p1 </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Person</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">18</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.75f</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"jerry"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	Person p2 </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Person</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">18</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.75f</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"jerry"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 由于重写 hashCode(),p1、p2哈希值必然相等</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	Map&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">Object</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">Object</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> map </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HashMap&#x3C;>();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	map.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(p1, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"abc"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	map.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"test"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"bcd"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 由于 p1 与 p2 哈希值相等</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 会比较 p1 与 p2 是否为同一key</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 由于重写 equals(), p1、p1为同一key</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	map.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(p2, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"ccc"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 同一 key 则覆盖,map里的元素数量不增加</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(map.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">size</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 2</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>2</span></span></code></pre>
+<ul>
+<li>若只重写 hashCode：由于重写 hashCode，p1、p2 哈希值必然相等，则放入 map 会去比较 key；但是 equals 默认比较地址，p1、p2 地址不同，不为同一 key，因此 map.size() 为 3</li>
+<li>若只重写 equals：由于没有重写 hashCode，p1、p2 哈希值大概率不相等（有极小可能相等）；一般情况下，p1、p2 哈希值不相等，map.size() 值应当为 3；若是真遇到了哈希值相等的情况，由于重写了 equals……</li>
+</ul>
+<p>结论就是，重写 hashCode 与 equals 是最稳妥的做法。</p>
+<h2 id="七易错点总结">七、易错点总结</h2>
+<ul>
+<li>哈希值相等，根据哈希函数求的索引必然相等</li>
+<li>哈希值不相等，根据哈希函数求的索引有可能相等：原因是 hash_code(key) &#x26; (table.length - 1) 取模运算可能会遇到相等的情况，可以理解为 2 % 3 = 2，5 % 3 = 2，2 和 3 不相等，% 3 的结果却相等</li>
+<li>HashMap 的 key 必须实现 hashCode、equals 方法，也允许 key 为 null</li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>哈希表：原理、哈希冲突与哈希值计算</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/dsa-16-hash-table/">https://zhanzhenguan.github.io/blog/dsa-16-hash-table/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2022-05-18T00:00:00.000Z">2022-05-18</time> </div> <a class="title" href="/blog/dsa-05-stack/">栈：LIFO 线性表、接口设计、动态数组组合实现与典型应用</a> <p>栈是只能在一端操作的特殊线性表，遵循后进先出（LIFO）；定义 size/isEmpty/push/pop/top/clear 接口，用组合而非继承的方式基于动态数组实现栈；介绍浏览器前进后退、撤销与重做两个典型应用场景。</p> </li><li> <div class="meta"> <time datetime="2022-05-18T00:00:00.000Z">2022-05-18</time> </div> <a class="title" href="/blog/dsa-09-bst/">二叉搜索树 BST：插入、查找与三类节点删除</a> <p>讲解二叉搜索树（BST，又称二叉查找树/二叉排序树）的性质：左子树均小于根、右子树均大于根；接口设计与比较方案（Comparator / Comparable）；节点插入流程；删除叶子节点、度为 1 的节点、度为 2 的节点三种情况的处理方法；附完整 BST 源码与运行测试示例。</p> </li><li> <div class="meta"> <time datetime="2022-05-18T00:00:00.000Z">2022-05-18</time> </div> <a class="title" href="/blog/dsa-01-complexity/">算法复杂度：大 O 表示法、常见量级与斐波那契数列分析</a> <p>从算法的评判标准引入时间复杂度与空间复杂度；讲解大 O 表示法忽略常数、系数、低阶的规则，对数阶省略底数的细节，O(1) 到 O(n!) 的常见量级排序；以斐波那契数的递归、循环、数组、特征方程四种解法对比执行效率，并给出空间换时间、时间换空间的优化方向。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/dsa-15-map/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">映射 Map：TreeMap、HashMap、LinkedHashMap 实现</div> </a> <a class="next" href="/blog/dsa-17-binary-heap/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">二叉堆原理及实现、最小堆解决 TOP K 问题</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"哈希表：原理、哈希冲突与哈希值计算","description":"讲解哈希表（散列表）的空间换时间原理；哈希函数由 key 生成索引；哈希冲突与开放定址、再哈希、链地址法，JDK1.8 链表+红黑树方案；Integer/Float/Long/Double/String 的哈希值计算；自定义对象 hashCode 与 equals 的约定。","datePublished":"2022-05-18T00:00:00.000Z","dateModified":"2022-05-18T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/dsa-16-hash-table/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>
