@@ -1,0 +1,422 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="从 ffprobe 看流信息开始，把转封装、精确裁剪、拼接、压片、烧字幕这些日常操作讲透；再往上是参数顺序的坑、filter_complex 的写法、CRF 与硬编的取舍，最后接上 Whisper 转写、视觉模型抽帧、rawvideo 管道和 AI 生成视频的后期处理。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="FFmpeg 实战手册：命令结构、滤镜链与 AI 音视频流水线"><meta property="og:description" content="从 ffprobe 看流信息开始，把转封装、精确裁剪、拼接、压片、烧字幕这些日常操作讲透；再往上是参数顺序的坑、filter_complex 的写法、CRF 与硬编的取舍，最后接上 Whisper 转写、视觉模型抽帧、rawvideo 管道和 AI 生成视频的后期处理。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/ffmpeg-guide/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>FFmpeg 实战手册：命令结构、滤镜链与 AI 音视频流水线</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/6729afc5/">音视频</a>  <span class="sep">/</span> <span class="current">FFmpeg 实战手册：命令结构、滤镜链与 AI 音视频流水线</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>FFmpeg 实战手册：命令结构、滤镜链与 AI 音视频流水线</h1> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026年12月10日</time>  <span>· 约 7 分钟</span> <span>· 2214 字</span> <span class="meta-tags"> <a class="tag" href="/tags/ffmpeg/">#FFmpeg</a><a class="tag" href="/tags/6729afc5/">#音视频</a><a class="tag" href="/tags/dbb0d3bb/">#命令行</a> </span> </div> </header>   <p>音视频处理里绝大多数”工具链问题”，最后都会落到一条 ffmpeg 命令上：格式不对、码率太高、音画不同步、字幕烧不进去。把命令结构搞清楚，这些问题大多不用装新软件。</p>
+<h2 id="三个程序各管一件事">三个程序，各管一件事</h2>
+<p>装完 FFmpeg 会有三个可执行文件，分工很清楚：</p>
+<table>
+<thead>
+<tr>
+<th>程序</th>
+<th>作用</th>
+<th>什么时候用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ffmpeg</code></td>
+<td>转码、滤镜、封装</td>
+<td>实际处理</td>
+</tr>
+<tr>
+<td><code>ffprobe</code></td>
+<td>读容器与流的元信息</td>
+<td>动手前先看，排错时必看</td>
+</tr>
+<tr>
+<td><code>ffplay</code></td>
+<td>简易播放器</td>
+<td>验证输出是否正常</td>
+</tr>
+</tbody>
+</table>
+<p><code>ffmpeg</code> 内部是一条流水线：解复用器把文件拆成音视频包，解码器还原成原始帧，滤镜图处理帧，编码器重新压缩，复用器写回容器。官方文档对这条链路的描述就是”数据块从源流向汇，途中被各组件变换”<richmediareference>[“<a href="https://ffmpeg.org/ffmpeg.html?ref=myfreax.com">https://ffmpeg.org/ffmpeg.html?ref=myfreax.com</a>”]</richmediareference>。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart LR</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[输入文件或流] --> B[demuxer 解复用]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C[decoder 解码]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D[filter graph 滤镜]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E[encoder 编码]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> F[muxer 封装]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F --> G[输出文件]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -.字幕/数据流.-> F</span></span></code></pre>
+<p>这条链路解释了三个常见困惑：为什么 <code>-c copy</code> 特别快（跳过了 C/D/E 三步）、为什么加滤镜一定慢（必须解码再编码）、为什么改封装格式不用重压（只动 muxer）。</p>
+<h2 id="动手之前先-ffprobe">动手之前先 ffprobe</h2>
+<p>不看流信息直接写命令，等于闭眼改代码。最常用的两条：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 概要</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffprobe</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -hide_banner</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> input.mp4</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 结构化输出，交给 jq 处理</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffprobe</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -v</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> error</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -show_format</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -show_streams</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -of</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> json</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> input.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  |</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> jq</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '.streams[] | {index, codec_type, codec_name, width, height, r_frame_rate, bit_rate}'</span></span></code></pre>
+<p>需要关注的字段：</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>为什么重要</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>codec_name</code></td>
+<td>决定能不能 <code>-c copy</code>，<code>h264</code>/<code>hevc</code>/<code>av1</code> 处理方式不同</td>
+</tr>
+<tr>
+<td><code>pix_fmt</code></td>
+<td><code>yuv420p</code> 才是浏览器与手机通吃的格式</td>
+</tr>
+<tr>
+<td><code>r_frame_rate</code></td>
+<td>变帧率素材拼接时最容易出问题的地方</td>
+</tr>
+<tr>
+<td><code>bit_rate</code></td>
+<td>判断”这文件到底压没压过”</td>
+</tr>
+<tr>
+<td><code>profile</code> / <code>level</code></td>
+<td>设备兼容性，<code>High@4.1</code> 是安全线</td>
+</tr>
+<tr>
+<td><code>start_time</code></td>
+<td>音画不同步的排查入口</td>
+</tr>
+</tbody>
+</table>
+<p>查关键帧位置，用于判断能否无损切割：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffprobe</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -v</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> error</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -select_streams</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> v:0</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -skip_frame</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> nokey</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -show_entries</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> frame=pts_time</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -of</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> csv=p=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> input.mp4</span><span style="color:#D73A49;--shiki-dark:#F97583"> |</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> head</span></span></code></pre>
+<h2 id="八个高频操作">八个高频操作</h2>
+<h3 id="1-换封装不重压">1. 换封装，不重压</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> input.mkv</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -map</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 0:v:0</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -map</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 0:a:0?</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> copy</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -movflags</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> +faststart</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> output.mp4</span></span></code></pre>
+<p><code>-c copy</code> 只搬运编码后的数据，画质零损失、速度接近拷贝文件；<code>-movflags +faststart</code> 把 <code>moov</code> 原子挪到文件头，浏览器和移动端才能边下边播<richmediareference>[“<a href="https://creekx.io/blog/mkv-vs-mp4%22,%22https://discuss.bluerobotics.com/t/cockpit-standalone-mp4-plays-but-cannot-fast-forward-on-windows/22775">https://creekx.io/blog/mkv-vs-mp4”,“https://discuss.bluerobotics.com/t/cockpit-standalone-mp4-plays-but-cannot-fast-forward-on-windows/22775</a>”]</richmediareference>。<code>-map 0:a:0?</code> 的问号表示”有音轨就带上，没有也别报错”。</p>
+<h3 id="2-精确裁剪">2. 精确裁剪</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 快但落在关键帧上</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -ss</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 00:01:30</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> input.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -t</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 10</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> copy</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> cut.mp4</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 精确到帧，但要从头解码</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> input.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -ss</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 00:01:30</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -t</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 10</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:v</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> libx264</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -crf</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 20</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> cut.mp4</span></span></code></pre>
+<p><code>-ss</code> 放在 <code>-i</code> 前是输入选项，让 demuxer 直接跳到目标位置，快但只能落在关键帧；放在 <code>-i</code> 后是输出选项，逐帧解码丢弃，精确但慢。既要快又要准，就两段式：前面粗跳到目标前 5 秒，后面再精确裁。</p>
+<h3 id="3-拼接">3. 拼接</h3>
+<p>同编码同参数的片段，用 concat 分离器，不重压：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">printf</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "file '%s'\n"</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> part1.mp4</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> part2.mp4</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> part3.mp4</span><span style="color:#D73A49;--shiki-dark:#F97583"> ></span><span style="color:#032F62;--shiki-dark:#9ECBFF"> list.txt</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -f</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> concat</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -safe</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> list.txt</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> copy</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> merged.mp4</span></span></code></pre>
+<p>参数不一致就必须走滤镜（见下节 <code>concat</code>），否则会出现花屏、音画错位。</p>
+<h3 id="4-抽音轨">4. 抽音轨</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> input.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -vn</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:a</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> copy</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> audio.m4a</span><span style="color:#6A737D;--shiki-dark:#6A737D">          # 原样抽取</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> input.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -vn</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -ac</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -ar</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 16000</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:a</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> pcm_s16le</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> audio.wav</span><span style="color:#6A737D;--shiki-dark:#6A737D">   # 给语音模型用</span></span></code></pre>
+<h3 id="5-压片">5. 压片</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> input.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:v</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> libx264</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -crf</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 23</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -preset</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> medium</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -pix_fmt</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> yuv420p</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:a</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> aac</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -b:a</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 128k</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> output.mp4</span></span></code></pre>
+<h3 id="6-改尺寸与补边">6. 改尺寸与补边</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 等比缩到宽 1280</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> input.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -vf</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "scale=1280:-2"</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> out.mp4</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 竖屏 9:16，不足补黑边</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> input.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -vf</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:black"</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> out.mp4</span></span></code></pre>
+<p><code>-2</code> 而不是 <code>-1</code>，是因为 H.264 要求宽高为偶数<richmediareference>[“<a href="https://trac.ffmpeg.org/wiki/Encode/H.264">https://trac.ffmpeg.org/wiki/Encode/H.264</a>”]</richmediareference>。</p>
+<h3 id="7-烧字幕">7. 烧字幕</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> input.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -vf</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "subtitles=sub.srt:force_style='FontSize=22,Outline=1'"</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -c:v</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> libx264</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -crf</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 20</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:a</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> copy</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> out.mp4</span></span></code></pre>
+<h3 id="8-抽帧与雪碧图">8. 抽帧与雪碧图</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> input.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -vf</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "fps=1,scale=320:-2"</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> frames/%04d.jpg</span><span style="color:#6A737D;--shiki-dark:#6A737D">     # 每秒一帧</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> input.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -vf</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "fps=1/10,scale=160:-2,tile=5x4"</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> sprite.jpg</span><span style="color:#6A737D;--shiki-dark:#6A737D">   # 10 秒一帧拼图</span></span></code></pre>
+<h2 id="参数顺序决定成败">参数顺序决定成败</h2>
+<p>ffmpeg 的选项按位置生效，写错位置不报错，但结果完全不同。</p>
+<table>
+<thead>
+<tr>
+<th>写法</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ffmpeg -ss 10 -i in.mp4</code></td>
+<td>输入选项：定位到第 10 秒再开始读</td>
+</tr>
+<tr>
+<td><code>ffmpeg -i in.mp4 -ss 10</code></td>
+<td>输出选项：读完再丢弃前 10 秒</td>
+</tr>
+<tr>
+<td><code>ffmpeg -i in.mp4 -t 10 out.mp4</code></td>
+<td>输出前 10 秒</td>
+</tr>
+<tr>
+<td><code>-map 0:v:0 -map 0:a:1</code></td>
+<td>指定第 1 路视频、第 2 路音频</td>
+</tr>
+<tr>
+<td><code>-y</code> / <code>-n</code></td>
+<td>覆盖 / 不覆盖已存在文件</td>
+</tr>
+<tr>
+<td><code>-nostdin</code></td>
+<td>禁止读标准输入，脚本里必加</td>
+</tr>
+<tr>
+<td><code>-hide_banner -loglevel error</code></td>
+<td>日志收敛，只看错误</td>
+</tr>
+</tbody>
+</table>
+<p>两个容易忽略的点：</p>
+<ul>
+<li><strong><code>-c copy</code> 与滤镜不能同时出现</strong>。滤镜要处理原始帧，必须重新编码，同时写会直接报错。</li>
+<li><strong>多输出要显式 <code>-map</code></strong>。一个输入想同时出 mp4 和 gif，不给 <code>-map</code> 会导致某些流被重复编码或漏掉。</li>
+</ul>
+<h2 id="滤镜单路用--vf多路用-filter_complex">滤镜：单路用 -vf，多路用 filter_complex</h2>
+<p>只处理一路视频，<code>-vf</code> 就够，链式用逗号连接：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> in.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -vf</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "scale=1280:-2,crop=1280:720,eq=contrast=1.05"</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> out.mp4</span></span></code></pre>
+<p>需要多输入、多输出、或者音视频交叉处理时，用 <code>-filter_complex</code> 建图，每个输出用 <code>-map</code> 指定：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart LR</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    V1[视频输入 0] --> S1[scale 1080p]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    V2[片头 1] --> S2[scale 1080p]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    S1 --> C[concat n=2]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    S2 --> C</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A1[音频 0] --> AM[amix]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    AM --> C2[输出 mp4]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> C2</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 两段视频横向拼接</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> left.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> right.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -filter_complex</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">  "[0:v]scale=640:360[l];[1:v]scale=640:360[r];[l][r]hstack=inputs=2[v]"</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -map</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "[v]"</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> out.mp4</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 画中画</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> main.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> logo.png</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -filter_complex</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">  "[0:v][1:v]overlay=W-w-24:24"</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:a</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> copy</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> out.mp4</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 两段拼接（编码参数不同也能拼）</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> a.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> b.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -filter_complex</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">  "[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]"</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -map</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "[v]"</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -map</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "[a]"</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> merged.mp4</span></span></code></pre>
+<p>音频侧的常用三个：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 响度标准化（平台上传前的常规操作）</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> in.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -af</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "loudnorm=I=-16:TP=-1.5:LRA=11"</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:v</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> copy</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> out.mp4</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 混音：原声 + BGM</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> in.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> bgm.mp3</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -filter_complex</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">  "[0:a]volume=1.0[a0];[1:a]volume=0.25[a1];[a0][a1]amix=inputs=2:duration=first[a]"</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -map</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 0:v</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -map</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "[a]"</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:v</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> copy</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> out.mp4</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 变速不变调</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> in.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -filter_complex</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "[0:v]setpts=0.8*PTS[v];[0:a]atempo=1.25[a]"</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -map</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "[v]"</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -map</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "[a]"</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> out.mp4</span></span></code></pre>
+<p>滤镜图的性能要留个心眼：4K 素材叠三层滤镜，内存和 CPU 都会飙升，长任务建议先降分辨率或分段处理。</p>
+<h2 id="编码质量crfpreset-与硬件编码">编码质量：CRF、preset 与硬件编码</h2>
+<h3 id="crf-是首选参数">CRF 是首选参数</h3>
+<p>CRF 范围 0–51，23 是默认值，17–28 是合理区间；数值每加 6，码率约减半，反之约翻倍<richmediareference>[“<a href="https://trac.ffmpeg.org/wiki/Encode/H.264">https://trac.ffmpeg.org/wiki/Encode/H.264</a>”]</richmediareference>。</p>
+<table>
+<thead>
+<tr>
+<th>CRF</th>
+<th>质量</th>
+<th>典型用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>18</td>
+<td>视觉无损</td>
+<td>归档、二次剪辑的中间文件</td>
+</tr>
+<tr>
+<td>20–21</td>
+<td>很好</td>
+<td>上传 YouTube/B 站，平台会再压一次</td>
+</tr>
+<tr>
+<td>23</td>
+<td>默认</td>
+<td>通用网页视频</td>
+</tr>
+<tr>
+<td>26–28</td>
+<td>可接受</td>
+<td>社交平台、移动端分发</td>
+</tr>
+<tr>
+<td>32+</td>
+<td>明显损失</td>
+<td>预览、占位文件</td>
+</tr>
+</tbody>
+</table>
+<p>H.265 想达到同等画质，CRF 要比 H.264 高 4–6 点<richmediareference>[“<a href="https://www.mux.com/articles/how-to-compress-video-files-while-maintaining-quality-with-ffmpeg">https://www.mux.com/articles/how-to-compress-video-files-while-maintaining-quality-with-ffmpeg</a>”]</richmediareference>。</p>
+<h3 id="preset-是速度与压缩率的交换">preset 是速度与压缩率的交换</h3>
+<p><code>-preset ultrafast … veryslow</code>，越慢压缩率越高、同画质文件越小。批量任务用 <code>medium</code>，一次性交付用 <code>slow</code>，实时录制用 <code>veryfast</code> 或硬件编码。</p>
+<h3 id="硬件编码快但别指望画质">硬件编码：快，但别指望画质</h3>
+<p><code>h264_nvenc</code>、<code>hevc_videotoolbox</code>、<code>h264_qsv</code> 走显卡编码，速度快一个数量级，代价是同码率画质不如 x264，适合批量转码、预览和录屏<richmediareference>[“<a href="https://trac.ffmpeg.org/wiki/HWAccelIntro?version=94%22,%22http://www.shturl.cc/51f871fc90887ad56122decb1404dee2">https://trac.ffmpeg.org/wiki/HWAccelIntro?version=94”,“http://www.shturl.cc/51f871fc90887ad56122decb1404dee2</a>”]</richmediareference>。上手前先确认支持：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -hide_banner</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -encoders</span><span style="color:#D73A49;--shiki-dark:#F97583"> |</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> grep</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -E</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "nvenc|videotoolbox|qsv"</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -hide_banner</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -hwaccels</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># NVIDIA 全流程硬解硬编</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -hwaccel</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> cuda</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> in.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:v</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> h264_nvenc</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -preset</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> p5</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -cq</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 23</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:a</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> copy</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> out.mp4</span></span></code></pre>
+<p>Apple 芯片上对应 <code>-c:v hevc_videotoolbox -q:v 60</code>（1–100，越大越好）。</p>
+<h3 id="双-pass-什么时候值得">双 pass 什么时候值得</h3>
+<p>固定码率交付（比如平台强制 5 Mbps）时，双 pass 能在同码率下把质量分配得更均匀，代价是编码时间翻倍。用 CRF 就不用双 pass——它已经按复杂度动态分配了码率。</p>
+<h2 id="批量处理的工程细节">批量处理的工程细节</h2>
+<p>单条命令跑通只是开始，真正费时间的是批量和重跑。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 幂等：已存在就跳过</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> f </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> *.mov</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; </span><span style="color:#D73A49;--shiki-dark:#F97583">do</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  out</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">f</span><span style="color:#D73A49;--shiki-dark:#F97583">%</span><span style="color:#032F62;--shiki-dark:#9ECBFF">.</span><span style="color:#24292E;--shiki-dark:#E1E4E8">mov</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}.mp4"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  [ </span><span style="color:#D73A49;--shiki-dark:#F97583">-f</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "</span><span style="color:#24292E;--shiki-dark:#E1E4E8">$out</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ] &#x26;&#x26; </span><span style="color:#D73A49;--shiki-dark:#F97583">continue</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -nostdin</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -n</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "</span><span style="color:#24292E;--shiki-dark:#E1E4E8">$f</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:v</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> libx264</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -crf</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 23</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -preset</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> medium</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    -pix_fmt</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> yuv420p</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:a</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> aac</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -b:a</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 128k</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "</span><span style="color:#24292E;--shiki-dark:#E1E4E8">$out</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"</span><span style="color:#D73A49;--shiki-dark:#F97583"> ||</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> echo</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "失败: </span><span style="color:#24292E;--shiki-dark:#E1E4E8">$f</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"</span><span style="color:#D73A49;--shiki-dark:#F97583"> >></span><span style="color:#032F62;--shiki-dark:#9ECBFF"> failed.txt</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">done</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 并发 4 路（注意磁盘 IO 和内存，别按 CPU 核数直接开满）</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ls</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> *</span><span style="color:#032F62;--shiki-dark:#9ECBFF">.mov</span><span style="color:#D73A49;--shiki-dark:#F97583"> |</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> xargs</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -P</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -I</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{} sh -c 'ffmpeg -nostdin -n -i "{}" -c:v libx264 -crf 23 "${1%.mov}.mp4"' _ {}</span></span></code></pre>
+<p>三个实践建议：</p>
+<ul>
+<li><strong>进度解析用 <code>-progress</code></strong>，别去正则匹配 stderr：<code>ffmpeg -progress pipe:1 -nostats …</code>，输出是 <code>out_time_ms=…</code> 这样的键值对，接进任务队列很稳。</li>
+<li><strong>中间文件用 ProRes 或 NUT</strong>。反复”解压—改—压”会让画质一层层掉，中间格式选帧内编码，最后再压一次。</li>
+<li><strong>失败要能定位</strong>。把 stderr 写进日志文件，命名带上时间戳，出问题直接看是哪一步。</li>
+</ul>
+<h2 id="和-ai-模型配合的四种接法">和 AI 模型配合的四种接法</h2>
+<p>FFmpeg 在这里不参与推理，它负责把素材变成模型能吃的形状，再把模型的产物拼回去。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sequenceDiagram</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant F as FFmpeg</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant A as 转写/视觉模型</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant S as 存储</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant P as 合成</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F->>F: 抽 16k 单声道 WAV</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F->>A: 音频文件</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A-->>S: srt / json 时间轴</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    S->>P: 字幕文件</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F->>P: 原视频</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    P->>F: 烧字幕 / 封装</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F-->>S: 成片</span></span></code></pre>
+<h3 id="1-语音转写与字幕">1. 语音转写与字幕</h3>
+<p>Whisper 系模型统一吃 16 kHz 单声道，喂 48 kHz 立体声是最常见的失败原因<richmediareference>[“<a href="https://dev.to/kelvaro/auto-captioning-short-clips-locally-with-whisper-and-ffmpeg-a-practical-guide-3kgb%22,%22https://linuxtools.app/articles/whisper-linux-speech-to-text">https://dev.to/kelvaro/auto-captioning-short-clips-locally-with-whisper-and-ffmpeg-a-practical-guide-3kgb”,“https://linuxtools.app/articles/whisper-linux-speech-to-text</a>”]</richmediareference>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -y</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> input.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -vn</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -ac</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -ar</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 16000</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:a</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> pcm_s16le</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> audio.wav</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">whisper</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> audio.wav</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> --model</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> medium</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> --language</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> zh</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> --output_format</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> srt</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 再把字幕烧回画面</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> input.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -vf</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "subtitles=audio.srt"</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:v</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> libx264</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -crf</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 20</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:a</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> copy</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> out.mp4</span></span></code></pre>
+<p>只出外挂字幕就别烧，<code>-c copy</code> 封装进 mp4 更省时间：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> input.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> audio.srt</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> copy</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:s</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> mov_text</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -metadata:s:s:0</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> language=chi</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> out.mp4</span></span></code></pre>
+<p>FFmpeg 社区也有把 Whisper 直接做成音频滤镜的补丁讨论，能在滤镜链里完成转写<richmediareference>[“<a href="https://ffmpeg.org/pipermail/ffmpeg-devel/2025-July/346414.html">https://ffmpeg.org/pipermail/ffmpeg-devel/2025-July/346414.html</a>”]</richmediareference>，但生产环境还是建议”抽音轨 → 独立进程转写”，好重试、好换模型。</p>
+<h3 id="2-抽帧给视觉模型">2. 抽帧给视觉模型</h3>
+<p>按固定帧率抽帧最省事，但视频一长 token 就爆炸；按场景切换抽帧更省：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 每 60 秒一帧，宽压到 1024</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> video.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -vf</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "fps=1/60,scale=1024:-1"</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> frames/f_%03d.jpg</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 只在画面切换时抽帧</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> video.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -vf</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "select='gt(scene,0.3)',metadata=print:file=frames.txt"</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -fps_mode</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> vfr</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -q:v</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 3</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> frames/frame_%04d.jpg</span></span></code></pre>
+<p>场景检测的阈值 0.3 是个起点，访谈类内容要调低，快剪视频要调高。抽出来的帧配合时间戳清单，才能让模型说出”第 3 分 20 秒发生了什么”<richmediareference>[“<a href="https://www.ffmpeg-micro.com/blog/1-fps-burns-tokens-extract-frames-for-llm-by-scene-change%22,%22https://bestin-it.com/frame-sampling-vlm-local-ai-understands-video-frame-by-frame/">https://www.ffmpeg-micro.com/blog/1-fps-burns-tokens-extract-frames-for-llm-by-scene-change”,“https://bestin-it.com/frame-sampling-vlm-local-ai-understands-video-frame-by-frame/</a>”]</richmediareference>。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[原始视频] --> B{内容类型}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -- 讲课/访谈 --> C[fps 固定采样]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -- 剪辑/转场多 --> D[scene 阈值采样]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> E[统一缩放到模型输入尺寸]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> F[带时间戳的帧序列]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F --> G[视觉模型逐帧描述]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G --> H[按时间轴合并成摘要]</span></span></code></pre>
+<h3 id="3-rawvideo-管道直接喂给-python">3. rawvideo 管道直接喂给 Python</h3>
+<p>不想落盘几万张图，就把帧从管道直接读进 numpy：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="python"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> subprocess </span><span style="color:#D73A49;--shiki-dark:#F97583">as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> sp</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> numpy </span><span style="color:#D73A49;--shiki-dark:#F97583">as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> np</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">W, H </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 640</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">360</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">cmd </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "ffmpeg"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"-i"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"input.mp4"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "-f"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"rawvideo"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"-pix_fmt"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"rgb24"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">    "-vf"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">f</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"scale=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">{</span><span style="color:#24292E;--shiki-dark:#E1E4E8">W</span><span style="color:#005CC5;--shiki-dark:#79B8FF">}</span><span style="color:#032F62;--shiki-dark:#9ECBFF">:</span><span style="color:#005CC5;--shiki-dark:#79B8FF">{</span><span style="color:#24292E;--shiki-dark:#E1E4E8">H</span><span style="color:#005CC5;--shiki-dark:#79B8FF">}</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"-"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">pipe </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> sp.Popen(cmd, </span><span style="color:#E36209;--shiki-dark:#FFAB70">stdout</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">sp.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">PIPE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">stderr</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">sp.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">DEVNULL</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">bufsize</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">W </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> H </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 3</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">while</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> True</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    raw </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pipe.stdout.read(W </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> H </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> len</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(raw) </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> W </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> H </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        break</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    frame </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> np.frombuffer(raw, np.uint8).reshape(H, W, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    # frame 直接送进模型或 OpenCV</span></span></code></pre>
+<p>两个坑：<code>bufsize</code> 必须大于一帧的字节数，否则读不满；每读完一帧要保证字节数整除，否则整段会错位<richmediareference>[“<a href="http://zulko.github.io/blog/2013/09/27/read-and-write-video-frames-in-python-using-ffmpeg/%22,%22https://cloud.tencent.com/developer/ask/sof/108818167/answer/117704293">http://zulko.github.io/blog/2013/09/27/read-and-write-video-frames-in-python-using-ffmpeg/”,“https://cloud.tencent.com/developer/ask/sof/108818167/answer/117704293</a>”]</richmediareference>。反方向同理，把处理后的帧写进 <code>stdin</code>，输出端接编码器就是实时合成。</p>
+<h3 id="4-ai-生成视频的后期">4. AI 生成视频的后期</h3>
+<p>文生视频、超分、补帧这些工具的输入输出都要求特定格式，FFmpeg 干的是”对齐”的活：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 生成片段统一成同参数，方便拼接</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> f </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> clips/*.mp4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; </span><span style="color:#D73A49;--shiki-dark:#F97583">do</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -nostdin</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "</span><span style="color:#24292E;--shiki-dark:#E1E4E8">$f</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -vf</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2"</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    -r</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 30</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:v</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> libx264</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -crf</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 18</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -pix_fmt</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> yuv420p</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "norm/$(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">basename</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "</span><span style="color:#24292E;--shiki-dark:#E1E4E8">$f</span><span style="color:#032F62;--shiki-dark:#9ECBFF">")"</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">done</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 超分/补帧工具通常吃图片序列或无损帧</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> clip.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -vsync</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> frames/%06d.png</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># ... 模型处理 ...</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -framerate</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 30</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> frames/%06d.png</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:v</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> libx264</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -crf</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 18</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -pix_fmt</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> yuv420p</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> out.mp4</span></span></code></pre>
+<p>一句实在话：AI 侧的时间基本都花在推理上，FFmpeg 只占几分钟。真正容易翻车的是帧率、色彩空间、有无音轨这些细节，先统一再喂模型。</p>
+<h2 id="排错清单">排错清单</h2>
+<table>
+<thead>
+<tr>
+<th>报错或现象</th>
+<th>原因</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>moov atom not found</code></td>
+<td>录制中断，MP4 索引没写完</td>
+<td><code>untrunc</code> 修复，或改用分段录制</td>
+</tr>
+<tr>
+<td><code>Invalid data found when processing input</code></td>
+<td>扩展名和真实格式不符</td>
+<td><code>ffprobe</code> 看真实容器，必要时 <code>-f</code> 指定</td>
+</tr>
+<tr>
+<td>有画面没声音</td>
+<td><code>-map</code> 漏了音轨</td>
+<td>显式 <code>-map 0:a:0?</code></td>
+</tr>
+<tr>
+<td>音画不同步</td>
+<td>时间基或起始偏移</td>
+<td><code>-async 1</code>、<code>-itsoffset</code>、<code>-copyts</code> 逐个试</td>
+</tr>
+<tr>
+<td>输出花屏</td>
+<td>concat 了参数不同的片段</td>
+<td>改用 <code>filter_complex concat</code> 重编码</td>
+</tr>
+<tr>
+<td>网页无法拖动进度条</td>
+<td><code>moov</code> 在文件尾</td>
+<td><code>-movflags +faststart</code></td>
+</tr>
+<tr>
+<td>命令卡住不动</td>
+<td>在脚本里读了标准输入</td>
+<td>加 <code>-nostdin</code></td>
+</tr>
+<tr>
+<td>内存爆掉</td>
+<td>4K 素材叠多层滤镜</td>
+<td>先降分辨率或分段处理</td>
+</tr>
+</tbody>
+</table>
+<h2 id="速查">速查</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffprobe</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -show_streams</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -of</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> json</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> in.mp4</span><span style="color:#6A737D;--shiki-dark:#6A737D">                       # 看流</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> in.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> copy</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -movflags</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> +faststart</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> out.mp4</span><span style="color:#6A737D;--shiki-dark:#6A737D">        # 换封装</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -ss</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 90</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> in.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -t</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 10</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> copy</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> cut.mp4</span><span style="color:#6A737D;--shiki-dark:#6A737D">                # 快切</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> in.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -ss</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 90</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -t</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 10</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:v</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> libx264</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -crf</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 20</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> cut.mp4</span><span style="color:#6A737D;--shiki-dark:#6A737D">   # 精切</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> in.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -vn</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -ac</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -ar</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 16000</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:a</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> pcm_s16le</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> a.wav</span><span style="color:#6A737D;--shiki-dark:#6A737D">    # 抽音频</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> in.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:v</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> libx264</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -crf</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 23</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -preset</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> medium</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> o.mp4</span><span style="color:#6A737D;--shiki-dark:#6A737D">   # 压片</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> in.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -vf</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "fps=1/10,scale=320:-2"</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> f/%03d.jpg</span><span style="color:#6A737D;--shiki-dark:#6A737D">      # 抽帧</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ffmpeg</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -i</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> in.mp4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -vf</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "subtitles=s.srt"</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -c:a</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> copy</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> out.mp4</span><span style="color:#6A737D;--shiki-dark:#6A737D">     # 烧字幕</span></span></code></pre>
+<p>命令写得对不对，<code>ffprobe</code> 一看就知道；参数顺序有没有坑，跑一遍输出就露馅。真正常用的是那十来条，剩下的靠 <code>ffmpeg -h</code>、<code>ffmpeg -h filter=xxx</code> 现场查——官方帮助比任何教程都准。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>FFmpeg 实战手册：命令结构、滤镜链与 AI 音视频流水线</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/ffmpeg-guide/">https://zhanzhenguan.github.io/blog/ffmpeg-guide/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <nav class="post-nav"> <a href="/blog/shiro-02-session-sso/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">Shiro 3 分布式会话与单点登录：SessionDAO、授权缓存与 CAS</div> </a> <a class="next" href="/blog/seata-01-at-mode-internals/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">AT 模式靠什么保证隔离：全局锁、前后镜像与两阶段</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"FFmpeg 实战手册：命令结构、滤镜链与 AI 音视频流水线","description":"从 ffprobe 看流信息开始，把转封装、精确裁剪、拼接、压片、烧字幕这些日常操作讲透；再往上是参数顺序的坑、filter_complex 的写法、CRF 与硬编的取舍，最后接上 Whisper 转写、视觉模型抽帧、rawvideo 管道和 AI 生成视频的后期处理。","datePublished":"2026-12-10T00:00:00.000Z","dateModified":"2026-12-10T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/ffmpeg-guide/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

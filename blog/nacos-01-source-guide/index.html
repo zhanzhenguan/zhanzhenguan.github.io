@@ -1,0 +1,162 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="注册中心是少数能把内存数据结构、长连接、分布式一致性塞进一个工程的项目。这篇先解决三件事：Nacos 到底提供了什么能力、模块怎么分层、源码怎么在本地跑起来并挂上断点。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="Nacos 源码从哪里读起：模块拆解与本地启动"><meta property="og:description" content="注册中心是少数能把内存数据结构、长连接、分布式一致性塞进一个工程的项目。这篇先解决三件事：Nacos 到底提供了什么能力、模块怎么分层、源码怎么在本地跑起来并挂上断点。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/nacos-01-source-guide/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>Nacos 源码从哪里读起：模块拆解与本地启动</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/nacos/">Nacos源码分析</a>  <span class="sep">/</span> <span class="current">Nacos 源码从哪里读起：模块拆解与本地启动</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>Nacos 源码从哪里读起：模块拆解与本地启动</h1> <div class="meta"> <time datetime="2024-11-10T00:00:00.000Z">2024年11月10日</time>  <span>· 约 4 分钟</span> <span>· 1283 字</span> <span class="meta-tags"> <a class="tag" href="/tags/nacos/">#Nacos</a><a class="tag" href="/tags/8ce750bd/">#源码分析</a><a class="tag" href="/tags/79c28721/">#微服务</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Nacos 源码分析 </div> <ol> <li class="current">Nacos 源码从哪里读起：模块拆解与本地启动（本文）</li><li><a href="/blog/nacos-02-client-register/">Nacos 客户端注册：从 Instance 到 NamingGrpcClientProxy</a></li><li><a href="/blog/nacos-03-spring-boot-register/">Spring Cloud Alibaba 是怎么把服务注册进 Nacos 的</a></li> </ol> </div> <p>Nacos 值得读，不是因为它”大厂开源”，而是因为它把三件不好凑在一起的事塞进了一个工程：内存里的注册表、成千上万条长连接、以及集群间的数据同步。读懂一条注册链路，基本就摸到了注册中心的骨架。</p>
+<h2 id="读源码能拿到什么">读源码能拿到什么</h2>
+<p>说”提升技术功底”太虚，落到实处是四件事：</p>
+<ul>
+<li><strong>看懂设计取舍</strong>。同一个功能，为什么这里用双层 Map、那里用 CopyOnWrite，为什么客户端要缓存一份注册表——这些判断在文档里不会写。</li>
+<li><strong>定位线上问题</strong>。服务注册不上、实例被误剔除、配置推送延迟，日志里那几行看不出因果，得知道代码在哪一步做的判断。</li>
+<li><strong>评估升级风险</strong>。1.x 到 2.x 从 HTTP 短连接换成 gRPC 长连接，改的不只是协议，还有心跳、重连、推送的整套机制。不读源码，升级只能靠试。</li>
+<li><strong>参与社区</strong>。看得懂 issue 里的堆栈，才有可能提一个能合进去的 patch。</li>
+</ul>
+<h2 id="读的方法">读的方法</h2>
+<p>漫无目的地从 <code>main</code> 往下点，通常读三屏就迷失了。有效的路径是”带着问题顺链条”：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[先把服务跑起来] --> B[提一个具体问题]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C[找到入口方法]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D[顺调用链往下, 每层只记输入输出]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E[打断点验证假设]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> F{结论能解释现象?}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F -- 否 --> C</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F -- 是 --> G[画一张调用图]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G --> H[回到主流程复盘一次]</span></span></code></pre>
+<p>三个习惯比读得快更重要：</p>
+<ol>
+<li><strong>每层只记输入输出</strong>。<code>registerService(serviceName, groupName, instance)</code> 进去，出来是什么状态变化，中间那些校验、日志、判空先跳过。</li>
+<li><strong>假设先行</strong>。先猜”这里应该是把实例塞进 Map”，再去验证。猜错了收获更大，因为你会知道真实设计为什么不一样。</li>
+<li><strong>一定画图</strong>。图画不出来，说明还没读懂；图画出来了，半年后回看还能捡回来。</li>
+</ol>
+<h2 id="nacos-提供了什么">Nacos 提供了什么</h2>
+<p>抛开配置中心那一半，注册发现这部分只有五件事：</p>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>谁发起</th>
+<th>关键细节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>服务注册</td>
+<td>客户端</td>
+<td>通过 REST/gRPC 上报 IP、端口、权重等元数据，服务端存进双层内存 Map</td>
+</tr>
+<tr>
+<td>服务心跳</td>
+<td>客户端</td>
+<td>默认 5 秒一次，告诉服务端”我还活着”</td>
+</tr>
+<tr>
+<td>健康检查</td>
+<td>服务端</td>
+<td>15 秒没收到心跳标记为不健康，30 秒没收到直接剔除</td>
+</tr>
+<tr>
+<td>服务发现</td>
+<td>客户端</td>
+<td>拉取服务列表并缓存在本地，同时定时对比服务端版本</td>
+</tr>
+<tr>
+<td>集群同步</td>
+<td>服务端</td>
+<td>节点之间互相同步实例数据，保证各节点看到的注册表一致</td>
+</tr>
+</tbody>
+</table>
+<p>这几个时间阈值（5s / 15s / 30s）不是随手定的：心跳间隔要远小于超时，超时又要远小于剔除，否则网络抖一下就会误删实例。它们最终都落在 <code>Instance</code> 的元数据里，客户端注册时会一起报上去，第二节会看到具体的 key。</p>
+<h2 id="模块怎么分层">模块怎么分层</h2>
+<p>Nacos 是多模块 Maven 工程，读之前先认清依赖方向，能省掉大量跳转：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    console[nacos-console 控制台与启动入口] --> naming[nacos-naming 服务发现]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    console --> config[nacos-config 配置中心]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    naming --> consistency[nacos-consistency 一致性协议]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    naming --> core[nacos-core 通用能力]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    config --> core</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    consistency --> core</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    core --> api[nacos-api 模型与接口]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    client[nacos-client 客户端SDK] --> api</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    client --> common[nacos-common 工具与常量]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    core --> common</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    auth[nacos-auth 鉴权] --> core</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    plugin[nacos-plugin 扩展点] --> api</span></span></code></pre>
+<p>各模块的职责，读的时候心里有个数：</p>
+<table>
+<thead>
+<tr>
+<th>模块</th>
+<th>干什么</th>
+<th>什么时候进去看</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nacos-console</code></td>
+<td>控制台 + 启动类 <code>com.alibaba.nacos.Nacos</code></td>
+<td>只在启动和调试入口时用</td>
+</tr>
+<tr>
+<td><code>nacos-naming</code></td>
+<td>注册、发现、健康检查、推送</td>
+<td>主线，绝大部分时间在这</td>
+</tr>
+<tr>
+<td><code>nacos-config</code></td>
+<td>配置发布、监听、长轮询</td>
+<td>排查配置推送问题</td>
+</tr>
+<tr>
+<td><code>nacos-consistency</code></td>
+<td>Raft / Distro 两套一致性协议</td>
+<td>看集群同步、脑裂处理</td>
+</tr>
+<tr>
+<td><code>nacos-core</code></td>
+<td>通用集群管理、事件、任务</td>
+<td>看 <code>NotifyCenter</code> 事件机制</td>
+</tr>
+<tr>
+<td><code>nacos-client</code></td>
+<td>客户端 SDK</td>
+<td>注册、订阅的另一半在这</td>
+</tr>
+<tr>
+<td><code>nacos-api</code></td>
+<td><code>Instance</code>、<code>Service</code> 等模型</td>
+<td>查字段含义</td>
+</tr>
+</tbody>
+</table>
+<p>早期版本里还有一个 <code>nacos-cmdb</code> 模块，负责元数据管理，后来被拆进 naming 和 config，老图里看到它不必困惑。</p>
+<h2 id="把源码跑起来">把源码跑起来</h2>
+<p>用 IDEA 克隆仓库后，工程结构长这样——<code>nacos-console</code> 是唯一带 <code>main</code> 的模块，启动类在 <code>com.alibaba.nacos.Nacos</code>：</p>
+<p><img src="/blog/nacos-01-source-guide/1.png" alt="IDEA 里的 Nacos 工程结构：nacos-console 模块下 com.alibaba.nacos.Nacos 是启动类，上方可见 address、auth、client、config、consistency 等模块"></p>
+<p>关键在启动参数。控制台默认按集群模式启动，本地没有集群会直接失败，所以要显式指定单机模式和 home 目录：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">-Dnacos.standalone</span><span style="color:#032F62;--shiki-dark:#9ECBFF">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -Dnacos.home=D:\workspace\nacos\distribution</span></span></code></pre>
+<p><img src="/blog/nacos-01-source-guide/2.png" alt="IDEA 运行配置：Main class 为 com.alibaba.nacos.Nacos，VM options 填入单机模式与 nacos.home 路径"></p>
+<p><code>nacos.home</code> 指向 <code>distribution</code> 目录，那里放着 <code>conf/</code>（<code>application.properties</code>、日志配置）和 <code>plugins/</code>。不指定的话，启动时会找不到配置文件，报的错看起来跟配置无关，容易绕远。</p>
+<p>启动成功后访问 <code>http://localhost:8848/nacos</code>，能看到控制台登录页（默认 nacos/nacos），说明服务端起来了。接下来写一个客户端 demo 注册一个实例，控制台里能看到它，才说明整条链路通了——下一篇从这条链路开始。</p>
+<h2 id="断点该打在哪">断点该打在哪</h2>
+<p>新手常犯的错是在 <code>NacosNamingService</code> 里到处打断点，一进去就是几十层。有效的三个位置：</p>
+<ul>
+<li><strong>入口层</strong>：<code>NacosNamingService#registerInstance</code>，看客户端到底传了什么。</li>
+<li><strong>代理层</strong>：<code>NamingClientProxyDelegate#registerService</code>，看这次走 gRPC 还是 HTTP。</li>
+<li><strong>服务端</strong>：<code>InstanceController#register</code>（或 2.x 的 gRPC handler），看服务端怎么落库。</li>
+</ul>
+<p>配合两个 Debug 技巧：条件断点（<code>instance.getIp().equals("1.1.1.1")</code>）过滤掉无关请求；<code>Evaluate Expression</code> 里直接调 <code>instance.toString()</code> 看当前对象全貌，比一层层展开快得多。</p>
+<h2 id="起点的位置">起点的位置</h2>
+<p>读完这一篇只需要记住一件事：<strong>入口在 <code>nacos-console</code>，主线在 <code>nacos-naming</code>，客户端在 <code>nacos-client</code></strong>。后面两篇分别从两条路切进去——一条是从 <code>NamingService</code> 起步的 SDK 调用链，一条是从 <code>spring.factories</code> 起步的自动装配链路，两条路最后会汇到同一个 <code>registerInstance</code>。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>Nacos 源码从哪里读起：模块拆解与本地启动</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/nacos-01-source-guide/">https://zhanzhenguan.github.io/blog/nacos-01-source-guide/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2024-11-10T00:00:00.000Z">2024-11-10</time> </div> <a class="title" href="/blog/nacos-02-client-register/">Nacos 客户端注册：从 Instance 到 NamingGrpcClientProxy</a> <p>一次 registerInstance 到底传了什么、走了哪条路。从 Instance 的字段与默认心跳参数，到 NamingService 门面、反射工厂、代理委派，再到 gRPC 代理里的 redo 缓存。</p> </li><li> <div class="meta"> <time datetime="2024-11-10T00:00:00.000Z">2024-11-10</time> </div> <a class="title" href="/blog/nacos-03-spring-boot-register/">Spring Cloud Alibaba 是怎么把服务注册进 Nacos 的</a> <p>只加一个 starter 依赖，服务启动就自动注册了。这条链路藏在 spring.factories 里：三个 Bean、一个 WebServerInitializedEvent、一次接口委派，最后落到 /nacos/v1/ns/instance。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/seata-01-at-mode-internals/">AT 模式靠什么保证隔离：全局锁、前后镜像与两阶段</a> <p>AT 一阶段就把本地事务提交了，脏写和脏读靠什么挡住？答案落在全局锁、undo_log 里的前后镜像，以及 TC 在二阶段才下发的提交或回滚。读源码之前，先把这套机制在数据库里留下了哪些痕迹看清楚。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/spider-11-feapder-project/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">feapder 框架：完整项目搭建与任务调度</div> </a> <a class="next" href="/blog/nacos-02-client-register/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">Nacos 客户端注册：从 Instance 到 NamingGrpcClientProxy</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Nacos 源码从哪里读起：模块拆解与本地启动","description":"注册中心是少数能把内存数据结构、长连接、分布式一致性塞进一个工程的项目。这篇先解决三件事：Nacos 到底提供了什么能力、模块怎么分层、源码怎么在本地跑起来并挂上断点。","datePublished":"2024-11-10T00:00:00.000Z","dateModified":"2024-11-10T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/nacos-01-source-guide/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

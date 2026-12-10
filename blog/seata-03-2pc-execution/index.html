@@ -1,0 +1,357 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="TransactionalTemplate 是 Seata 里被忽略得最彻底的一个类，事务传播、超时、回滚规则、异常分派全在里面。跟完 handleGlobalTransaction → beginTransaction → DefaultTransactionManager → Netty 这条链，才算真正知道 XID 是怎么来的。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="一次全局调用的执行链：从拦截器到 TC 分配 XID"><meta property="og:description" content="TransactionalTemplate 是 Seata 里被忽略得最彻底的一个类，事务传播、超时、回滚规则、异常分派全在里面。跟完 handleGlobalTransaction → beginTransaction → DefaultTransactionManager → Netty 这条链，才算真正知道 XID 是怎么来的。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/seata-03-2pc-execution/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>一次全局调用的执行链：从拦截器到 TC 分配 XID</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/seata/">Seata源码分析</a>  <span class="sep">/</span> <span class="current">一次全局调用的执行链：从拦截器到 TC 分配 XID</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>一次全局调用的执行链：从拦截器到 TC 分配 XID</h1> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026年12月10日</time>  <span>· 约 3 分钟</span> <span>· 948 字</span> <span class="meta-tags"> <a class="tag" href="/tags/seata/">#Seata</a><a class="tag" href="/tags/8ce750bd/">#源码分析</a><a class="tag" href="/tags/a19fed56/">#分布式事务</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Seata 源码分析 </div> <ol> <li><a href="/blog/seata-01-at-mode-internals/">AT 模式靠什么保证隔离：全局锁、前后镜像与两阶段</a></li><li><a href="/blog/seata-02-source-entry/">客户端启动链：自动配置、GlobalTransactionScanner 与 AOP 织入</a></li><li class="current">一次全局调用的执行链：从拦截器到 TC 分配 XID（本文）</li><li><a href="/blog/seata-04-datasource-proxy/">数据源代理：一条 UPDATE 如何变成镜像与 undo_log</a></li><li><a href="/blog/seata-05-tc-server/">TC 服务端：会话生命周期、存储模式与 global_table 落库</a></li> </ol> </div> <p>拦截器就位之后，业务方法的每一次调用都会经过 <code>GlobalTransactionalInterceptor.invoke()</code>：读注解、判断是否需要开事务，需要就交给 <code>handleGlobalTransaction</code>。这个方法把”注解”翻译成”事务配置”，再交给模板执行。</p>
+<h2 id="把注解翻译成-transactioninfo">把注解翻译成 TransactionInfo</h2>
+<p><code>handleGlobalTransaction</code> 的主体是一个匿名 <code>TransactionalExecutor</code>，它把三件事交给模板：业务方法本体、事务名、事务信息。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">Object </span><span style="color:#6F42C1;--shiki-dark:#B392F0">handleGlobalTransaction</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> MethodInvocation methodInvocation,</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                               final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> GlobalTransactional globalTrxAnno) throws Throwable {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    boolean</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> succeed </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> transactionalTemplate.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">execute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> TransactionalExecutor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Object </span><span style="color:#6F42C1;--shiki-dark:#B392F0">execute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">throws</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Throwable {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> methodInvocation.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">proceed</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 真正的业务方法</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 事务名：注解没写就用“类名.方法名”</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                String name </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> globalTrxAnno.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#24292E;--shiki-dark:#E1E4E8">StringUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isNullOrEmpty</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(name)) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> name;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                return</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> formatMethod</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(methodInvocation.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getMethod</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> TransactionInfo </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getTransactionInfo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">                // 超时兜底：注解里写 0 或未改动的默认值，都回落到全局配置</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> timeout </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> globalTrxAnno.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">timeoutMills</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (timeout </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583"> ||</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> timeout </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> DEFAULT_GLOBAL_TRANSACTION_TIMEOUT) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    timeout </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> defaultGlobalTransactionTimeout;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                TransactionInfo transactionInfo </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> TransactionInfo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                transactionInfo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setTimeOut</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(timeout);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                transactionInfo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                transactionInfo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setPropagation</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(globalTrxAnno.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">propagation</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                transactionInfo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setLockRetryInternal</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(globalTrxAnno.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">lockRetryInternal</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 抢锁重试间隔</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                transactionInfo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setLockRetryTimes</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(globalTrxAnno.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">lockRetryTimes</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());        </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 抢锁重试次数</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">                // 回滚规则：rollbackFor 与 noRollbackFor 都收进来，按顺序判定</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                Set&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">RollbackRule</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> rollbackRules </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> LinkedHashSet&#x3C;>();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (Class&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> rbRule </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> globalTrxAnno.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">rollbackFor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    rollbackRules.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> RollbackRule</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(rbRule));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (String rbRule </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> globalTrxAnno.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">rollbackForClassName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    rollbackRules.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> RollbackRule</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(rbRule));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (Class&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> rbRule </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> globalTrxAnno.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">noRollbackFor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    rollbackRules.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> NoRollbackRule</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(rbRule));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (String rbRule </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> globalTrxAnno.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">noRollbackForClassName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    rollbackRules.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> NoRollbackRule</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(rbRule));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                transactionInfo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setRollbackRules</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(rollbackRules);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> transactionInfo;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        });</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (TransactionalExecutor.ExecutionException </span><span style="color:#E36209;--shiki-dark:#FFAB70">e</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        TransactionalExecutor.Code code </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> e.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        switch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (code) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            case</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> RollbackDone</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                throw</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> e.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getOriginalException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();          </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 已回滚，抛出原始异常</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            case</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> BeginFailure</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                succeed </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                failureHandler.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">onBeginFailure</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(e.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getTransaction</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), e.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getCause</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                throw</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> e.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getCause</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            case</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> CommitFailure</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                succeed </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                failureHandler.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">onCommitFailure</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(e.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getTransaction</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), e.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getCause</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                throw</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> e.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getCause</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            case</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> RollbackFailure</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                failureHandler.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">onRollbackFailure</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(e.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getTransaction</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), e.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getOriginalException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                throw</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> e.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getOriginalException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            case</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> RollbackRetrying</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                failureHandler.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">onRollbackRetrying</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(e.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getTransaction</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), e.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getOriginalException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                throw</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> e.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getOriginalException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            default:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ShouldNeverHappenException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Unknown Code: "</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> code);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">finally</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (degradeCheck) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 把本次成功与否交给降级检测，熔断判断的数据来源</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            EVENT_BUS.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">post</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DegradeCheckEvent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(succeed));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>两点容易被忽略：</p>
+<p><strong><code>timeoutMills</code> 是全局事务的超时，不是分支的。</strong> 超时之后由 TC 判定整个全局事务回滚，不会去打断某个正在执行的分支 SQL。所以一个跑得比 timeout 长的分支，会先被 TC 判死，等它自己回来提交时才发现 XID 已经作废。</p>
+<p><strong><code>rollbackRules</code> 用 <code>LinkedHashSet</code> 保序。</strong> 先加 <code>rollbackFor</code> 再加 <code>noRollbackFor</code>，匹配时按顺序取第一个命中项，这就是”更具体的异常类优先”的实现方式，和 Spring 本地事务的规则集是同一套语义。</p>
+<h2 id="异常分派五种结局对应五个-code">异常分派：五种结局对应五个 Code</h2>
+<p><code>ExecutionException</code> 里的 <code>Code</code> 决定了向上抛什么、以及要不要通知失败处理器：</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>触发点</th>
+<th>处理动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>BeginFailure</code></td>
+<td>向 TC 申请 XID 失败</td>
+<td>调 <code>onBeginFailure</code>，抛原因</td>
+</tr>
+<tr>
+<td><code>CommitFailure</code></td>
+<td>二阶段提交请求失败</td>
+<td>调 <code>onCommitFailure</code>，抛原因</td>
+</tr>
+<tr>
+<td><code>RollbackFailure</code></td>
+<td>回滚本身失败</td>
+<td>调 <code>onRollbackFailure</code>，抛原始业务异常</td>
+</tr>
+<tr>
+<td><code>RollbackRetrying</code></td>
+<td>回滚进入重试态</td>
+<td>调 <code>onRollbackRetrying</code>，抛原始业务异常</td>
+</tr>
+<tr>
+<td><code>RollbackDone</code></td>
+<td>回滚成功</td>
+<td>只抛原始业务异常</td>
+</tr>
+</tbody>
+</table>
+<p>这张表解释了一个运维现象：业务日志里看到的是业务异常，但 TC 侧可能还在不停重试某个分支回滚。因为回滚失败时抛给业务的是原始异常，回滚的失败只进了 failureHandler 和服务端状态。</p>
+<h2 id="transactionaltemplateexecute五步骨架">TransactionalTemplate.execute：五步骨架</h2>
+<p>整个 AT 的执行链就压在 <code>TransactionalTemplate.execute()</code> 上，结构非常清晰：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Object </span><span style="color:#6F42C1;--shiki-dark:#B392F0">execute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(TransactionalExecutor business) throws Throwable {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 1. 取事务信息</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    TransactionInfo txInfo </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> business.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getTransactionInfo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (txInfo </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ShouldNeverHappenException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"transactionInfo does not exist"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 1.1 当前线程是否已在一个全局事务里（决定是发起者还是参与者）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    GlobalTransaction tx </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> GlobalTransactionContext.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getCurrent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 1.2 按传播行为处理</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Propagation propagation </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> txInfo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPropagation</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    SuspendedResourcesHolder suspendedResourcesHolder </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        switch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (propagation) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            case</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> NOT_SUPPORTED</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#6F42C1;--shiki-dark:#B392F0">existingTransaction</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(tx)) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    suspendedResourcesHolder </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> tx.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">suspend</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> business.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">execute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            case</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> REQUIRES_NEW</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#6F42C1;--shiki-dark:#B392F0">existingTransaction</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(tx)) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    suspendedResourcesHolder </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> tx.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">suspend</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    tx </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> GlobalTransactionContext.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">createNew</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                break</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            case</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> SUPPORTS</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#6F42C1;--shiki-dark:#B392F0">notExistingTransaction</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(tx)) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> business.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">execute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                break</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            case</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> REQUIRED</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                break</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 有就加入，没有就新建</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            case</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> NEVER</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#6F42C1;--shiki-dark:#B392F0">existingTransaction</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(tx)) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                    throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> TransactionException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Existing transaction found ... 'never', xid = "</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> tx.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getXid</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> business.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">execute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            case</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> MANDATORY</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#6F42C1;--shiki-dark:#B392F0">notExistingTransaction</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(tx)) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                    throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> TransactionException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"No existing transaction found ... 'mandatory'"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                break</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            default:</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> TransactionException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Not Supported Propagation:"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> propagation);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 1.3 需要新建时，角色是 Launcher</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (tx </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            tx </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> GlobalTransactionContext.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">createNew</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 全局锁配置替换，保存旧值用于恢复</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        GlobalLockConfig previousConfig </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> replaceGlobalLockConfig</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(txInfo);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 2. Launcher 才向 TC 发起 begin，参与者什么都不做</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            beginTransaction</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(txInfo, tx);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            Object rs;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">                // 3. 执行业务：注册分支、SQL 与镜像、undo_log 都在这段里发生</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                rs </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> business.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">execute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (Throwable </span><span style="color:#E36209;--shiki-dark:#FFAB70">ex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">                // 4. 异常走回滚</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                completeTransactionAfterThrowing</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(txInfo, tx, ex);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                throw</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ex;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 4'. 正常走提交</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            commitTransaction</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(tx);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rs;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">finally</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 5. 清理：恢复锁配置、触发完成回调、清理上下文</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            resumeGlobalLockConfig</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(previousConfig);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            triggerAfterCompletion</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            cleanUp</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">finally</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (suspendedResourcesHolder </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            tx.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">resume</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(suspendedResourcesHolder);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>六种传播行为与本地事务的语义完全对齐，差别只在”事务”指的是全局事务：</p>
+<table>
+<thead>
+<tr>
+<th>传播行为</th>
+<th>当前已有全局事务</th>
+<th>当前没有</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>REQUIRED</code>（默认）</td>
+<td>加入</td>
+<td>新建</td>
+</tr>
+<tr>
+<td><code>REQUIRES_NEW</code></td>
+<td>挂起旧的，新建</td>
+<td>新建</td>
+</tr>
+<tr>
+<td><code>SUPPORTS</code></td>
+<td>加入</td>
+<td>不开事务直接跑</td>
+</tr>
+<tr>
+<td><code>NOT_SUPPORTED</code></td>
+<td>挂起，不开事务直接跑</td>
+<td>不开事务直接跑</td>
+</tr>
+<tr>
+<td><code>MANDATORY</code></td>
+<td>加入</td>
+<td>抛异常</td>
+</tr>
+<tr>
+<td><code>NEVER</code></td>
+<td>抛异常</td>
+<td>不开事务直接跑</td>
+</tr>
+</tbody>
+</table>
+<p><code>REQUIRES_NEW</code> 是分布式场景里最危险的一个选项：它挂起旧事务后新建全局事务，如果内层提交成功、外层回滚，内层的修改不会跟着回滚——这正是它和本地事务行为一致的地方，也正因如此在生产上要慎用。</p>
+<h2 id="begintransaction只有-launcher-才真的发请求">beginTransaction：只有 Launcher 才真的发请求</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> beginTransaction</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(TransactionInfo txInfo, GlobalTransaction tx)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        throws TransactionalExecutor.ExecutionException {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        triggerBeforeBegin</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        tx.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">begin</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(txInfo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getTimeOut</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), txInfo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 模板方法，实现在 DefaultGlobalTransaction</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        triggerAfterBegin</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (TransactionException </span><span style="color:#E36209;--shiki-dark:#FFAB70">txe</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> TransactionalExecutor.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">ExecutionException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(tx, txe,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                TransactionalExecutor.Code.BeginFailure);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>DefaultGlobalTransaction.begin()</code> 里有三道校验，任何一道不通过都不会产生新的 XID：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> begin</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> timeout, String name) throws TransactionException {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 不是发起者（已经作为参与者加入别人的全局事务），直接返回</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (role </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> GlobalTransactionRole.Launcher) {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        assertXIDNotNull</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    assertXIDNull</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    String currentXid </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> RootContext.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getXID</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (currentXid </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 当前线程已经绑定了 XID，不允许再开一个新的全局事务</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> IllegalStateException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Global transaction already exists, currentXid = "</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> currentXid);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 真正向 TC 申请 XID</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    xid </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> transactionManager.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">begin</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, name, timeout);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    status </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> GlobalStatus.Begin;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    RootContext.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">bind</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(xid);      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 绑定到 ThreadLocal，后续 SQL 才能拿到</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    LOGGER.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">info</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Begin new global transaction [{}]"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, xid);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>RootContext.bind(xid)</code> 这一行是整个 AT 的枢纽。后面数据源代理判断”这条 SQL 要不要记录镜像”、注册分支时用哪个 XID，全靠这个 ThreadLocal。它同时带来两个必须注意的副作用：</p>
+<ul>
+<li><strong>异步线程会丢 XID。</strong> 业务里用 <code>@Async</code> 或自建线程池跑 SQL，子线程的 <code>RootContext</code> 是空的，SQL 会退化成普通本地执行，undo_log 也不会记。需要手动把 XID 传过去并重新 <code>bind</code>。</li>
+<li><strong>线程池必须清理。</strong> 复用线程里残留的 XID 会让下一次请求误以为自己还在上一个全局事务里，所以模板 finally 里的 <code>cleanUp()</code> 不能省。</li>
+</ul>
+<h2 id="最后一跳netty-同步调用">最后一跳：Netty 同步调用</h2>
+<p><code>DefaultTransactionManager.begin()</code> 做的事很薄：把参数装进 <code>GlobalBeginRequest</code>，发出去，读回 XID。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">begin</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String applicationId, String transactionServiceGroup, String name, </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> timeout)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        throws TransactionException {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    GlobalBeginRequest request </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> GlobalBeginRequest</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setTransactionName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(name);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setTimeout</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(timeout);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    GlobalBeginResponse response </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (GlobalBeginResponse) </span><span style="color:#6F42C1;--shiki-dark:#B392F0">syncCall</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(request);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (response.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getResultCode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ResultCode.Failed) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> TmTransactionException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(TransactionExceptionCode.BeginFailed, response.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getMsg</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> response.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getXid</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> AbstractTransactionResponse </span><span style="color:#6F42C1;--shiki-dark:#B392F0">syncCall</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(AbstractTransactionRequest request)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        throws TransactionException {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 走 Netty 的同步请求，等 TC 回应</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (AbstractTransactionResponse) TmNettyRemotingClient.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getInstance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                .</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sendSyncRequest</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(request);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (TimeoutException </span><span style="color:#E36209;--shiki-dark:#FFAB70">toe</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> TmTransactionException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(TransactionExceptionCode.IO, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"RPC timeout"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, toe);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sequenceDiagram</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    autonumber</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant Biz as 业务方法</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant Interceptor as GlobalTransactionalInterceptor</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant Template as TransactionalTemplate</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant TM as DefaultTransactionManager</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant Netty as TmNettyRemotingClient</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant TC as Seata Server</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Biz->>Interceptor: 调用带 @GlobalTransactional 的方法</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Interceptor->>Template: handleGlobalTransaction(executor)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Template->>Template: getTransactionInfo() 组装超时/传播/回滚规则</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Template->>TM: beginTransaction → DefaultGlobalTransaction.begin</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    TM->>Netty: GlobalBeginRequest</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Netty->>TC: 同步 RPC</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    TC-->>Netty: GlobalBeginResponse(xid)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Netty-->>TM: xid</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    TM-->>Template: RootContext.bind(xid)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Template->>Biz: business.execute() 进入业务逻辑</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Biz->>Biz: SQL 被 DataSourceProxy 接管，注册分支 + 写 undo_log</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    alt 无异常</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Template->>TC: commitTransaction 全局提交</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    else 抛异常</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Template->>TC: completeTransactionAfterThrowing → 全局回滚</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    end</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Template->>Template: cleanUp() 清理 ThreadLocal</span></span></code></pre>
+<p>同步调用意味着 begin 这一步是串行阻塞的：TC 抖动会直接体现在业务 RT 上。<code>BeginFailure</code> 与 <code>CommitFailure</code> 都归到这一类——RPC 超时、TC 不可达、分组找不到集群。</p>
+<p>到这里 TM 侧的链路就走完了，业务方法真正执行时，SQL 已经被数据源代理接管。下一篇钻进 <code>DataSourceProxy</code>，看一条 UPDATE 怎么变成”镜像 + undo_log + 注册分支 + 提交”这四个动作。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>一次全局调用的执行链：从拦截器到 TC 分配 XID</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/seata-03-2pc-execution/">https://zhanzhenguan.github.io/blog/seata-03-2pc-execution/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/seata-01-at-mode-internals/">AT 模式靠什么保证隔离：全局锁、前后镜像与两阶段</a> <p>AT 一阶段就把本地事务提交了，脏写和脏读靠什么挡住？答案落在全局锁、undo_log 里的前后镜像，以及 TC 在二阶段才下发的提交或回滚。读源码之前，先把这套机制在数据库里留下了哪些痕迹看清楚。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/seata-05-tc-server/">TC 服务端：会话生命周期、存储模式与 global_table 落库</a> <p>客户端把 XID 要到手之后，服务端要把它变成一条能活到二阶段结束的会话。从 Server 入口、SessionHolder 的 SPI 装配，到 GlobalSession.begin 触发监听器、DataBaseSessionManager 拼 SQL 写入 global_table，这条链路是 TC 的全部基本功。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/seata-02-source-entry/">客户端启动链：自动配置、GlobalTransactionScanner 与 AOP 织入</a> <p>一个 Spring Boot 应用加上 seata-spring-boot-starter 之后，自动配置注入了什么、txServiceGroup 为什么带 fescar 字样、GlobalTransactionScanner 又凭什么把 @GlobalTransactional 变成拦截器，看完这段启动链就都清楚了。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/seata-02-source-entry/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">客户端启动链：自动配置、GlobalTransactionScanner 与 AOP 织入</div> </a> <a class="next" href="/blog/seata-04-datasource-proxy/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">数据源代理：一条 UPDATE 如何变成镜像与 undo_log</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"一次全局调用的执行链：从拦截器到 TC 分配 XID","description":"TransactionalTemplate 是 Seata 里被忽略得最彻底的一个类，事务传播、超时、回滚规则、异常分派全在里面。跟完 handleGlobalTransaction → beginTransaction → DefaultTransactionManager → Netty 这条链，才算真正知道 XID 是怎么来的。","datePublished":"2026-12-10T00:00:00.000Z","dateModified":"2026-12-10T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/seata-03-2pc-execution/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

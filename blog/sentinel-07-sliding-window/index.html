@@ -1,0 +1,216 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="固定窗口边界会放过突发流量，纯滑动窗口又要重复统计。Sentinel 用“环形数组 + 采样桶”折中：查一个桶、复用旧桶、过期就重置。这篇从算法讲到 LeapArray 的 CAS 细节。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="滑动时间窗口：Sentinel 统计的底层实现"><meta property="og:description" content="固定窗口边界会放过突发流量，纯滑动窗口又要重复统计。Sentinel 用“环形数组 + 采样桶”折中：查一个桶、复用旧桶、过期就重置。这篇从算法讲到 LeapArray 的 CAS 细节。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/sentinel-07-sliding-window/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>滑动时间窗口：Sentinel 统计的底层实现</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/sentinel/">Sentinel源码分析</a>  <span class="sep">/</span> <span class="current">滑动时间窗口：Sentinel 统计的底层实现</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>滑动时间窗口：Sentinel 统计的底层实现</h1> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026年12月10日</time>  <span>· 约 4 分钟</span> <span>· 1205 字</span> <span class="meta-tags"> <a class="tag" href="/tags/sentinel/">#Sentinel</a><a class="tag" href="/tags/8ce750bd/">#源码分析</a><a class="tag" href="/tags/f1c7332c/">#限流算法</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Sentinel 源码分析 </div> <ol> <li><a href="/blog/sentinel-01-slot-chain-overview/">Sentinel 源码骨架：一条责任链和四个概念</a></li><li><a href="/blog/sentinel-02-entry-ctsp/">从 @SentinelResource 到 CtSph：一次调用是怎么被接管的</a></li><li><a href="/blog/sentinel-03-context-build/">Context 与 SlotChain：一条链是怎么被组装出来的</a></li><li><a href="/blog/sentinel-04-node-tree/">Node 体系：Sentinel 的统计维度是怎么分的</a></li><li><a href="/blog/sentinel-05-statistic-flow-slot/">统计与限流：StatisticSlot 和 FlowSlot 怎么配合</a></li><li><a href="/blog/sentinel-06-degrade-slot/">熔断降级：DegradeSlot 与三态熔断器</a></li><li class="current">滑动时间窗口：Sentinel 统计的底层实现（本文）</li> </ol> </div> <p>前面六篇都在说”取统计值比阈值”，但统计值怎么来的没讲。所有规则的可信度，都压在这一层：窗口算得准，限流才准。</p>
+<h2 id="固定窗口的漏洞">固定窗口的漏洞</h2>
+<p>固定窗口最直观：把时间切成等长的格子，每格计数，超过阈值就拒。</p>
+<p><img src="/blog/sentinel-07-sliding-window/1.png" alt="固定窗口计数：每 10t 一个窗口，阈值 100；30t~40t 的请求超了 20 个被拒"></p>
+<p>问题出在边界。假设 16t<del>26t 这 10t 里进了 110 个请求——它横跨两个窗口，每个窗口都没超 100，但任意 10t 的区间里确实超了。系统在 16t</del>26t 这段被打了 110 的流量，限流器毫无反应。</p>
+<p>对注册中心、网关这类服务，这种”边界穿透”就是雪崩的起点。</p>
+<h2 id="纯滑动窗口的代价">纯滑动窗口的代价</h2>
+<p>滑动窗口的思路是：以每个请求到达的时刻为终点，往前推一个窗口长度，统计这段区间内的请求数。</p>
+<p><img src="/blog/sentinel-07-sliding-window/2.png" alt="滑动窗口：以当前请求时刻为终点，向前取 10t 长度作为统计区间，判断是否超阈值"></p>
+<p>精确，但每次移动都要重新统计重叠区间。10t 的窗口，请求密集时每秒要扫成千上万个时间点，CPU 全花在数数上。</p>
+<h2 id="采样桶把重叠区间缓存起来">采样桶：把重叠区间缓存起来</h2>
+<p>折中方案是把窗口切成若干等长的”样本桶”，每个桶自己计数，判断时把有效桶的值加起来。</p>
+<p><img src="/blog/sentinel-07-sliding-window/3.png" alt="采样窗口：滑动窗口由 4 个样本桶组成，历史桶 30+20+40 加当前桶 10，合计 100，触达阈值被限流"></p>
+<p>规则只有三条：</p>
+<ul>
+<li>桶长必须小于窗口长，等于就退化成固定窗口了。</li>
+<li>窗口长最好是桶长的整数倍，方便按桶数覆盖。</li>
+<li>桶过期的判断标准是”桶起点距当前时间超过窗口长”。</li>
+</ul>
+<p>上图的算法就是 <code>10 + (30 + 20 + 40) = 100</code>，正好等于阈值，被限流。精度取决于桶长：桶越细越接近真实滑动，代价是桶数变多、遍历变慢。Sentinel 秒级窗口取 2 个 500ms 的桶，分钟级取 60 个 1s 的桶——前者要精度，后者要平滑。</p>
+<h2 id="从-addpass-到环形数组">从 addPass 到环形数组</h2>
+<p><img src="/blog/sentinel-07-sliding-window/4.png" alt="滑动窗口写入流程：StatisticSlot 调 addPassRequest，经 DefaultNode、StatisticNode 到 ArrayMetric.addPass，再由 LeapArray.currentWindow 定位样本桶"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// StatisticSlot 里</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">node.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPassRequest</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(count);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// DefaultNode：自己记一份，ClusterNode 也要记一份</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> addPassRequest</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> count) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    super</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPassRequest</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(count);</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.clusterNode.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPassRequest</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(count);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// StatisticNode：秒级、分钟级两个窗口都记</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> addPassRequest</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> count) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    rollingCounterInSecond.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(count);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    rollingCounterInMinute.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(count);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// ArrayMetric：定位桶，加数</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> addPass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> count) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    WindowWrap&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">MetricBucket</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> wrap </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> data.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">currentWindow</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    wrap.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">value</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(count);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>data</code> 就是 <code>LeapArray</code> 的子类（<code>BucketLeapArray</code>），一个定长环形数组：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> abstract</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> LeapArray</span><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">T</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    protected</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> windowLengthInMs;      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 单个桶的长度</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    protected</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> sampleCount;           </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 桶数量</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    protected</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> intervalInMs;          </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 整个窗口长度</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    protected</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> AtomicReferenceArray&#x3C;WindowWrap&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">T</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>> array;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 桶数组</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><img src="/blog/sentinel-07-sliding-window/5.png" alt="LeapArray 结构：定长数组，每个槽放一个 WindowWrap，内含桶起点时间戳与 MetricBucket 计数器"></p>
+<p>数组长度固定，时间往前走，桶被循环复用——这就是”环形”的含义，也是它不需要清理线程的原因：新数据直接覆盖旧桶。</p>
+<h2 id="定位桶两个取模">定位桶：两个取模</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> calculateTimeIdx</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> timeMillis) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> timeId </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> timeMillis </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> windowLengthInMs;      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 第几个桶（绝对编号）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) (timeId </span><span style="color:#D73A49;--shiki-dark:#F97583">%</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> array.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">length</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());          </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 映射到数组下标</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">protected</span><span style="color:#D73A49;--shiki-dark:#F97583"> long</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> calculateWindowStart</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> timeMillis) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> timeMillis </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> timeMillis </span><span style="color:#D73A49;--shiki-dark:#F97583">%</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> windowLengthInMs;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 向下取整到桶边界</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>举例：桶长 500ms，<code>intervalInMs = 1000</code>，所以 <code>array.length = 2</code>。</p>
+<table>
+<thead>
+<tr>
+<th>当前时间</th>
+<th><code>timeId</code></th>
+<th>下标</th>
+<th>桶起点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1200ms</td>
+<td>2</td>
+<td>0</td>
+<td>1000</td>
+</tr>
+<tr>
+<td>1600ms</td>
+<td>3</td>
+<td>1</td>
+<td>1500</td>
+</tr>
+<tr>
+<td>2200ms</td>
+<td>4</td>
+<td>0</td>
+<td>2000</td>
+</tr>
+</tbody>
+</table>
+<p>2200ms 和 1200ms 落在同一个下标 0 上——环形复用的地方就在这。它们的桶起点不同（2000 vs 1000），靠起点时间戳区分新旧。</p>
+<h2 id="currentwindow-的三个分支">currentWindow 的三个分支</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">while</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    WindowWrap&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">T</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> old </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> array.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">get</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(idx);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (old </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 分支一：该位置还没建过桶，CAS 抢着建</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        WindowWrap&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">T</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> window </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> WindowWrap&#x3C;>(windowLengthInMs, windowStart, </span><span style="color:#6F42C1;--shiki-dark:#B392F0">newEmptyBucket</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(timeMillis));</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (array.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">compareAndSet</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(idx, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, window)) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Thread.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">yield</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();                       </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 抢失败，让出时间片</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#D73A49;--shiki-dark:#F97583"> if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (windowStart </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> old.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">windowStart</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 分支二：同一个桶，直接用</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> old;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#D73A49;--shiki-dark:#F97583"> if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (windowStart </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> old.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">windowStart</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 分支三：桶过期了，加锁重置</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (updateLock.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">tryLock</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                return</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> resetWindowTo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(old, windowStart);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">finally</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                updateLock.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">unlock</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Thread.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">yield</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 时间倒退（改了系统时钟），直接造个临时桶，不写数组</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> WindowWrap&#x3C;>(windowLengthInMs, windowStart, </span><span style="color:#6F42C1;--shiki-dark:#B392F0">newEmptyBucket</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(timeMillis));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><img src="/blog/sentinel-07-sliding-window/6.png" alt="currentWindow 的三条分支：空位 CAS 新建、起点相同直接复用、起点落后则加锁重置，最后一条防御时钟回拨"></p>
+<p>三个并发细节：</p>
+<ul>
+<li><strong>新建用 CAS，重置用锁</strong>。新建桶是”从 null 到有”，CAS 足够；重置是在已有对象上改字段，只能靠锁。</li>
+<li><strong><code>Thread.yield()</code> 而不是自旋等待</strong>。高并发下让出 CPU 比空转更划算，代价是极端情况下的延迟抖动。</li>
+<li><strong>时间倒退单独处理</strong>。系统时钟被 NTP 往回拨时，如果按分支三处理会把未来的桶清掉，所以只返回临时桶，不污染数组。这一条在容器化环境里不是理论问题。</li>
+</ul>
+<p>重置的动作很轻：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">protected</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> WindowWrap</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">MetricBucket</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#6F42C1;--shiki-dark:#B392F0"> resetWindowTo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(WindowWrap</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">MetricBucket</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> w, </span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> startTime) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    w.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">resetTo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(startTime);        </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 改桶起点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    w.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">value</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">reset</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();           </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 所有维度计数清零</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> w;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> MetricBucket </span><span style="color:#6F42C1;--shiki-dark:#B392F0">reset</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (MetricEvent event </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> MetricEvent.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">values</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        counters[event.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">ordinal</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()].</span><span style="color:#6F42C1;--shiki-dark:#B392F0">reset</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    initMinRt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>MetricEvent</code> 是所有统计维度的枚举：<code>PASS</code>、<code>BLOCK</code>、<code>EXCEPTION</code>、<code>SUCCESS</code>、<code>RT</code>、<code>OCCUPIED_PASS</code> 等。每个桶里是一个按枚举下标寻址的计数器数组——比 <code>Map&#x3C;String, Long></code> 省内存，也省一次哈希。</p>
+<h2 id="读的时候怎么求和">读的时候怎么求和</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// StatisticNode</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> double</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> passQps</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rollingCounterInSecond.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">pass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rollingCounterInSecond.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getWindowIntervalInSec</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// ArrayMetric</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> long</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> pass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    data.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">currentWindow</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();             </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 先把当前桶对齐到最新时间</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pass </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (MetricBucket bucket </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> data.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">values</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {     </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 只取未过期的桶</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        pass </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> bucket.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">pass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pass;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// LeapArray.values()</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; i </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> array.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">length</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(); i</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    WindowWrap&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">T</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> windowWrap </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> array.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">get</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(i);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (windowWrap </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ||</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isWindowDeprecated</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(timeMillis, windowWrap)) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        continue</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    result.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(windowWrap.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">value</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>passQps()</code> 是先求和再除以窗口秒数。所以 <code>intervalInMs=1000</code> 时，<code>passQps()</code> 的值是”最近 1 秒的通过数”；如果窗口是 1 秒、桶是 2 个，求和时自然会把两个 500ms 桶都算上——这比”取整秒计数”平滑得多。</p>
+<p><code>data.currentWindow()</code> 那一行不能省：数组里可能有过期桶，先做一次对齐，后面的 <code>values()</code> 才会把刚写入的数据算进去。</p>
+<h2 id="这套设计的取舍">这套设计的取舍</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>大</th>
+<th>小</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>桶长</td>
+<td>精度差，边界效应明显</td>
+<td>数组变长，遍历求和变慢</td>
+</tr>
+<tr>
+<td>窗口长</td>
+<td>平滑，反应迟钝</td>
+<td>灵敏，但容易被瞬时抖动触发</td>
+</tr>
+<tr>
+<td>桶数</td>
+<td>覆盖窗口更细</td>
+<td>每次读要遍历更多槽</td>
+</tr>
+</tbody>
+</table>
+<p>调参的经验：QPS 限流用 1 秒窗口足够；RT 统计和熔断的慢调用判断要用更长窗口（10s 级），否则偶发慢请求就被放大成熔断。Sentinel 的 <code>DegradeSlot</code> 之所以不用 Node 上的窗口、自己另起一套 <code>BucketLeapArray</code>，就是这个原因——粒度需求不一样。</p>
+<h2 id="这条线走完了">这条线走完了</h2>
+<p>从 <code>@SentinelResource</code> 的切面，到 Context 与责任链，到 Node 的分维度统计，再到这里的环形数组——<code>sentinel-core</code> 的主干就是这一条。剩下的大多是在这条主干上挂东西：热点参数是 <code>ParamFlowSlot</code> 自己的算法，集群流控是 <code>token server</code> 的配额分配，控制台是 HTTP 接口加推送。</p>
+<p>读源码最值钱的收获往往不是记住某个类，而是看到这种取舍：<strong>统计精度与 CPU 的取舍、保护强度与可用性的取舍、扩展性与复杂度的取舍</strong>。这些判断换到自研组件里，一样用得上。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>滑动时间窗口：Sentinel 统计的底层实现</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/sentinel-07-sliding-window/">https://zhanzhenguan.github.io/blog/sentinel-07-sliding-window/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/sentinel-01-slot-chain-overview/">Sentinel 源码骨架：一条责任链和四个概念</a> <p>限流、熔断、系统保护在 Sentinel 里不是三段独立代码，而是一条责任链上的不同节点。先把 Slot Chain 的结构、七个默认插槽、Context/Entry/Node 三个概念理清，后面的源码才有地方挂。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/sentinel-02-entry-ctsp/">从 @SentinelResource 到 CtSph：一次调用是怎么被接管的</a> <p>加了注解就自动限流，靠的是 AOP 环绕通知。跟着 SentinelResourceAspect 往下走，看资源名怎么来、Context 什么时候创建、Entry 在哪里被塞进责任链，以及三处容易被忽略的短路分支。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/sentinel-03-context-build/">Context 与 SlotChain：一条链是怎么被组装出来的</a> <p>Context 的创建用上了双重检测锁和 copy-on-write 的 Map；SlotChain 靠资源缓存 + SPI 加载组装。这两处是 Sentinel 里最像“框架代码”的地方，也是自定义插槽的入口。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/sentinel-06-degrade-slot/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">熔断降级：DegradeSlot 与三态熔断器</div> </a> <a class="next" href="/blog/travel-ride-dispatch-order-matching/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">网约车派单与抢单：订单撮合、司机接单确认与取消改派</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"滑动时间窗口：Sentinel 统计的底层实现","description":"固定窗口边界会放过突发流量，纯滑动窗口又要重复统计。Sentinel 用“环形数组 + 采样桶”折中：查一个桶、复用旧桶、过期就重置。这篇从算法讲到 LeapArray 的 CAS 细节。","datePublished":"2026-12-10T00:00:00.000Z","dateModified":"2026-12-10T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/sentinel-07-sliding-window/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

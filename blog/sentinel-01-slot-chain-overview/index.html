@@ -1,0 +1,159 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="限流、熔断、系统保护在 Sentinel 里不是三段独立代码，而是一条责任链上的不同节点。先把 Slot Chain 的结构、七个默认插槽、Context/Entry/Node 三个概念理清，后面的源码才有地方挂。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="Sentinel 源码骨架：一条责任链和四个概念"><meta property="og:description" content="限流、熔断、系统保护在 Sentinel 里不是三段独立代码，而是一条责任链上的不同节点。先把 Slot Chain 的结构、七个默认插槽、Context/Entry/Node 三个概念理清，后面的源码才有地方挂。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/sentinel-01-slot-chain-overview/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>Sentinel 源码骨架：一条责任链和四个概念</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/sentinel/">Sentinel源码分析</a>  <span class="sep">/</span> <span class="current">Sentinel 源码骨架：一条责任链和四个概念</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>Sentinel 源码骨架：一条责任链和四个概念</h1> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026年12月10日</time>  <span>· 约 3 分钟</span> <span>· 1094 字</span> <span class="meta-tags"> <a class="tag" href="/tags/sentinel/">#Sentinel</a><a class="tag" href="/tags/8ce750bd/">#源码分析</a><a class="tag" href="/tags/5c371147/">#限流</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Sentinel 源码分析 </div> <ol> <li class="current">Sentinel 源码骨架：一条责任链和四个概念（本文）</li><li><a href="/blog/sentinel-02-entry-ctsp/">从 @SentinelResource 到 CtSph：一次调用是怎么被接管的</a></li><li><a href="/blog/sentinel-03-context-build/">Context 与 SlotChain：一条链是怎么被组装出来的</a></li><li><a href="/blog/sentinel-04-node-tree/">Node 体系：Sentinel 的统计维度是怎么分的</a></li><li><a href="/blog/sentinel-05-statistic-flow-slot/">统计与限流：StatisticSlot 和 FlowSlot 怎么配合</a></li><li><a href="/blog/sentinel-06-degrade-slot/">熔断降级：DegradeSlot 与三态熔断器</a></li><li><a href="/blog/sentinel-07-sliding-window/">滑动时间窗口：Sentinel 统计的底层实现</a></li> </ol> </div> <p>Sentinel 的代码量不大，但第一次翻开容易懵：限流、熔断、热点参数、系统保护，各自散在不同包里，调用关系还是链式的。抓住一条主线就不乱了——<strong>所有能力都挂在一条责任链上，链上的每个节点只做一件事</strong>。</p>
+<h2 id="一条链就是全部">一条链就是全部</h2>
+<p>官方给的结构图把这条链画得很清楚：资源进来先建 Entry，Entry 里挂着一条 Slot Chain，链上依次经过统计、限流、熔断等节点，任何一个节点抛出 <code>BlockException</code>，这次调用就被拦下。</p>
+<p><img src="/blog/sentinel-01-slot-chain-overview/1.png" alt="Sentinel 的 ProcessorSlotChain 结构：请求经 Entry 进入责任链，链上依次是统计与规则校验两类节点，任一节点抛出 BlockException 即中断"></p>
+<p>这条链按职责可以切成两段：</p>
+<ul>
+<li><strong>统计数据构建</strong>（statistic）：记录线程数、通过数、异常数、RT，为后面的判断提供依据。</li>
+<li><strong>规则判断</strong>（rule checking）：拿统计值和配置的阈值比，决定放行还是拦截。</li>
+</ul>
+<p>分开的好处很直接：统计只有一份，规则可以有很多套；新增一种规则不用碰统计代码。</p>
+<h2 id="七个实际八个默认插槽">七个（实际八个）默认插槽</h2>
+<p>默认的 Slot 是写死在 SPI 配置文件里的，按顺序执行：</p>
+<table>
+<thead>
+<tr>
+<th>Slot</th>
+<th>职责</th>
+<th>对应规则</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NodeSelectorSlot</code></td>
+<td>按 Context 名建 DefaultNode，维护调用树</td>
+<td>无（链路限流的基础）</td>
+</tr>
+<tr>
+<td><code>ClusterBuilderSlot</code></td>
+<td>建 ClusterNode，记录资源级统计与调用来源</td>
+<td>无（多维度判断的基础）</td>
+</tr>
+<tr>
+<td><code>LogSlot</code></td>
+<td>记录被拦截时的日志</td>
+<td>无</td>
+</tr>
+<tr>
+<td><code>StatisticSlot</code></td>
+<td>统计线程数、通过数、异常数、RT</td>
+<td>无（所有判断的数据源）</td>
+</tr>
+<tr>
+<td><code>AuthoritySlot</code></td>
+<td>黑白名单校验</td>
+<td>授权规则</td>
+</tr>
+<tr>
+<td><code>SystemSlot</code></td>
+<td>按 load、RT、线程数做整机保护</td>
+<td>系统规则</td>
+</tr>
+<tr>
+<td><code>FlowSlot</code></td>
+<td>流控校验</td>
+<td>流控规则</td>
+</tr>
+<tr>
+<td><code>DegradeSlot</code></td>
+<td>熔断降级校验</td>
+<td>熔断规则</td>
+</tr>
+</tbody>
+</table>
+<p>文档里常说”七个插槽”，数出来是八个，因为 <code>LogSlot</code> 通常不算在内——它只写日志，不做判断。另外 <code>ParamFlowSlot</code>（热点参数）在引入对应模块时才进链，位置在链尾。</p>
+<h2 id="四个概念一句话一个">四个概念，一句话一个</h2>
+<table>
+<thead>
+<tr>
+<th>概念</th>
+<th>是什么</th>
+<th>生命周期</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Resource</code></td>
+<td>被保护的逻辑，用名字标识，如 <code>getUserById</code></td>
+<td>全局唯一，与规则绑定</td>
+</tr>
+<tr>
+<td><code>Context</code></td>
+<td>一次调用链的上下文，含 name 与 origin（调用来源）</td>
+<td>从 <code>ContextUtil.enter</code> 到 <code>exit</code>，未指定时用默认 <code>sentinel_default_context</code></td>
+</tr>
+<tr>
+<td><code>Entry</code></td>
+<td>一次资源操作，保存当前节点与异常信息</td>
+<td><code>SphU.entry</code> 创建，<code>exit</code> 结束</td>
+</tr>
+<tr>
+<td><code>Node</code></td>
+<td>统计节点，承载滑动窗口里的计数</td>
+<td>随 Context / Resource 长期存在</td>
+</tr>
+</tbody>
+</table>
+<p>三者的关系容易记混，用一句话串：<strong>Context 是容器，Entry 是这次操作，Node 是记在账本上的那条记录</strong>。一个 Context 里可以有多个 Entry，每个 Entry 对应一个 DefaultNode，而同一个资源的所有 DefaultNode 共享一个 ClusterNode。</p>
+<h2 id="两种埋点方式">两种埋点方式</h2>
+<p>Sentinel 不绑定框架，最原始的用法是两个入口：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 方式一：SphU，异常驱动</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">Entry entry </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    entry </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> SphU.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">entry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"queryOrder"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> orderService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">query</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(orderId);      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 业务逻辑</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">} </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (BlockException </span><span style="color:#E36209;--shiki-dark:#FFAB70">e</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "系统繁忙，请稍后再试"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;            </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 被限流/熔断时走这里</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">} </span><span style="color:#D73A49;--shiki-dark:#F97583">finally</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (entry </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        entry.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">exit</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();                        </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 必须成对出现</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 方式二：SphO，布尔驱动</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (SphO.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">entry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"queryOrder"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> orderService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">query</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(orderId);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">finally</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        SphO.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">exit</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "系统繁忙，请稍后再试"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>选哪个看错误处理习惯：<code>SphU</code> 把”被拦截”表达成异常，适合有统一异常处理的工程；<code>SphO</code> 返回 false，适合 if-else 风格。<strong>两种方式都必须保证 exit 被调用</strong>，否则线程数和 RT 会一直涨，统计失真之后所有规则都不准。</p>
+<p>框架适配层（Spring MVC、Dubbo、WebFlux）做的事也是这两句，只是把资源名换成了接口路径或方法签名。加注解 <code>@SentinelResource</code> 则更省事，下一篇从它切进去。</p>
+<h2 id="slot-是可扩展的">Slot 是可扩展的</h2>
+<p><code>ProcessorSlot</code> 本身是个 SPI 接口，官方明确说可以自己加插槽、自己编排顺序：</p>
+<p><img src="/blog/sentinel-01-slot-chain-overview/2.png" alt="Sentinel 的 Slot SPI 扩展：SlotChainBuilder 负责组装，ProcessorSlot 通过 SPI 加载，可自定义插槽插入链中"></p>
+<p>扩展方式是在 <code>META-INF/services/</code> 下按接口全限定名建文件，写上实现类，<code>SpiLoader</code> 负责加载与排序。这个机制在第三篇会看到具体代码，先记住结论：<strong>链的内容是可替换的，<code>DefaultSlotChainBuilder</code> 只是默认实现</strong>。</p>
+<h2 id="读之前准备什么">读之前准备什么</h2>
+<p>三件事：</p>
+<ul>
+<li><strong>代码版本</strong>。<code>release-1.8</code> 分支是长期被引用的稳定线，社区示例大多是这一版；<code>1.7.2</code> 之前 <code>SlotChainBuilder</code> 还是 SPI 扩展点，之后的扩展点换成了 <code>ProcessorSlot</code>，混着看会对不上。</li>
+<li><strong>一个能跑的例子</strong>。官方 demo 模块里的 <code>sentinel-demo-basic</code> 够用，不用一上来就接 Dashboard。</li>
+<li><strong>能打断点的工程</strong>。看链式调用，光读源码很容易在第 5 层丢掉上下文，断点走下去才跟得上。</li>
+</ul>
+<h2 id="后面的顺序">后面的顺序</h2>
+<p>这组文章按一条真实调用链推进：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart LR</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[注解或 SphU 入口] --> B[CtSph 创建 Entry]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C[Context 与 SlotChain]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D[Node 与调用树]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E[统计与限流]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> F[熔断降级]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F --> G[滑动窗口底层]</span></span></code></pre>
+<p>先把入口和 Context 走通（第 2、3 篇），再看 Node 怎么组织统计维度（第 4 篇），然后是两个最常用的规则节点（第 5、6 篇），最后落到所有统计共用的滑动窗口（第 7 篇）。读完这七篇，<code>sentinel-core</code> 里八成代码都能对号入座。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>Sentinel 源码骨架：一条责任链和四个概念</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/sentinel-01-slot-chain-overview/">https://zhanzhenguan.github.io/blog/sentinel-01-slot-chain-overview/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/sentinel-05-statistic-flow-slot/">统计与限流：StatisticSlot 和 FlowSlot 怎么配合</a> <p>StatisticSlot 站在链中间，却把后面所有判断节点的结果都记了下来；FlowSlot 拿着这些账去比阈值。一篇讲清包裹式统计的写法，以及一次限流判定的完整路径。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/sentinel-02-entry-ctsp/">从 @SentinelResource 到 CtSph：一次调用是怎么被接管的</a> <p>加了注解就自动限流，靠的是 AOP 环绕通知。跟着 SentinelResourceAspect 往下走，看资源名怎么来、Context 什么时候创建、Entry 在哪里被塞进责任链，以及三处容易被忽略的短路分支。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/sentinel-03-context-build/">Context 与 SlotChain：一条链是怎么被组装出来的</a> <p>Context 的创建用上了双重检测锁和 copy-on-write 的 Map；SlotChain 靠资源缓存 + SPI 加载组装。这两处是 Sentinel 里最像“框架代码”的地方，也是自定义插槽的入口。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/seata-05-tc-server/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">TC 服务端：会话生命周期、存储模式与 global_table 落库</div> </a> <a class="next" href="/blog/sentinel-02-entry-ctsp/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">从 @SentinelResource 到 CtSph：一次调用是怎么被接管的</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Sentinel 源码骨架：一条责任链和四个概念","description":"限流、熔断、系统保护在 Sentinel 里不是三段独立代码，而是一条责任链上的不同节点。先把 Slot Chain 的结构、七个默认插槽、Context/Entry/Node 三个概念理清，后面的源码才有地方挂。","datePublished":"2026-12-10T00:00:00.000Z","dateModified":"2026-12-10T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/sentinel-01-slot-chain-overview/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

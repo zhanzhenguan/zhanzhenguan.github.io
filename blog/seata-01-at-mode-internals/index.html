@@ -1,0 +1,153 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="AT 一阶段就把本地事务提交了，脏写和脏读靠什么挡住？答案落在全局锁、undo_log 里的前后镜像，以及 TC 在二阶段才下发的提交或回滚。读源码之前，先把这套机制在数据库里留下了哪些痕迹看清楚。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="AT 模式靠什么保证隔离：全局锁、前后镜像与两阶段"><meta property="og:description" content="AT 一阶段就把本地事务提交了，脏写和脏读靠什么挡住？答案落在全局锁、undo_log 里的前后镜像，以及 TC 在二阶段才下发的提交或回滚。读源码之前，先把这套机制在数据库里留下了哪些痕迹看清楚。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/seata-01-at-mode-internals/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>AT 模式靠什么保证隔离：全局锁、前后镜像与两阶段</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/seata/">Seata源码分析</a>  <span class="sep">/</span> <span class="current">AT 模式靠什么保证隔离：全局锁、前后镜像与两阶段</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>AT 模式靠什么保证隔离：全局锁、前后镜像与两阶段</h1> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026年12月10日</time>  <span>· 约 5 分钟</span> <span>· 1523 字</span> <span class="meta-tags"> <a class="tag" href="/tags/seata/">#Seata</a><a class="tag" href="/tags/8ce750bd/">#源码分析</a><a class="tag" href="/tags/a19fed56/">#分布式事务</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Seata 源码分析 </div> <ol> <li class="current">AT 模式靠什么保证隔离：全局锁、前后镜像与两阶段（本文）</li><li><a href="/blog/seata-02-source-entry/">客户端启动链：自动配置、GlobalTransactionScanner 与 AOP 织入</a></li><li><a href="/blog/seata-03-2pc-execution/">一次全局调用的执行链：从拦截器到 TC 分配 XID</a></li><li><a href="/blog/seata-04-datasource-proxy/">数据源代理：一条 UPDATE 如何变成镜像与 undo_log</a></li><li><a href="/blog/seata-05-tc-server/">TC 服务端：会话生命周期、存储模式与 global_table 落库</a></li> </ol> </div> <p>AT 模式最容易被追问的一点是：一阶段本地事务已经提交，数据对外可见了，凭什么说它不会脏写、也不会读到别人半成品的数据。答案不在业务代码里，而在三样东西上——全局锁、undo_log 里的前后镜像、以及 TC（Seata Server）在二阶段才真正给出的提交或回滚决定。</p>
+<p>先把 AT 在数据库里留下的痕迹摊开：</p>
+<table>
+<thead>
+<tr>
+<th>位置</th>
+<th>表</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>每个参与事务的业务库</td>
+<td><code>undo_log</code></td>
+<td>分支的回滚依据，存前后镜像</td>
+</tr>
+<tr>
+<td>TC 端的一个库</td>
+<td><code>global_table</code></td>
+<td>全局事务的会话状态</td>
+</tr>
+<tr>
+<td>TC 端的一个库</td>
+<td><code>branch_table</code></td>
+<td>每个分支事务的归属关系</td>
+</tr>
+<tr>
+<td>TC 端的一个库</td>
+<td><code>lock_table</code></td>
+<td>全局锁，按资源 + 表 + 主键值记录</td>
+</tr>
+</tbody>
+</table>
+<p><code>undo_log</code> 是客户端写的，另外三张属于服务端。一阶段的”提交”只是业务库本地提交，全局层面的结论还悬在 TC 手里，所以账本必须拆成两处。</p>
+<h2 id="代码从哪一版开始读">代码从哪一版开始读</h2>
+<p>1.4.2 这个版本的模块划分比较干净，读起来不用在一堆新特性里绕路。用 IDEA 打开之后，工程长这样：</p>
+<p><img src="/blog/seata-01-at-mode-internals/4.png" alt="IDEA 打开 seata-1.4.2 源码，左侧是 Maven 多模块结构，右侧是工程 README"></p>
+<p>模块名字基本就是职责清单：</p>
+<table>
+<thead>
+<tr>
+<th>模块</th>
+<th>职责</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>seata-server</code></td>
+<td>TC 服务端，全局事务的协调者</td>
+</tr>
+<tr>
+<td><code>seata-tm</code></td>
+<td>事务管理器客户端，负责开启、提交、回滚全局事务</td>
+</tr>
+<tr>
+<td><code>seata-rm</code> / <code>seata-rm-datasource</code></td>
+<td>资源管理器，AT 的数据源代理就在后者</td>
+</tr>
+<tr>
+<td><code>seata-core</code></td>
+<td>协议、RPC、会话与全局锁的公共实现</td>
+</tr>
+<tr>
+<td><code>seata-sqlparser</code></td>
+<td>SQL 解析，产出增删改查的语义结构</td>
+</tr>
+<tr>
+<td><code>seata-spring</code> / <code>seata-spring-boot-starter</code></td>
+<td>Spring 集成，自动配置与 AOP 织入</td>
+</tr>
+<tr>
+<td><code>seata-tcc</code> / <code>seata-saga</code></td>
+<td>另外两种事务模式</td>
+</tr>
+</tbody>
+</table>
+<p>读 AT 主线只需要盯住五处：<code>GlobalTransactionAutoConfiguration</code>（自动装配）→ <code>GlobalTransactionScanner</code>（代理织入）→ <code>TransactionalTemplate</code>（TM 侧执行链）→ <code>DataSourceProxy</code>（RM 侧 SQL 接管）→ <code>DefaultCoordinator</code>（TC 侧协调）。这五篇的顺序也是这么排的。</p>
+<h2 id="写隔离全局锁挡在本地提交之前">写隔离：全局锁挡在本地提交之前</h2>
+<p>规则只有三条，但每一条都对应一段代码：</p>
+<ol>
+<li>一阶段本地事务提交前，必须先拿到全局锁。</li>
+<li>拿不到全局锁，本地事务不能提交。</li>
+<li>抢锁的尝试有次数上限，超限就放弃并回滚本地事务，把本地锁释放出去。</li>
+</ol>
+<p><img src="/blog/seata-01-at-mode-internals/1.png" alt="两个事务争抢同一条记录的全局锁：tx1 持有全局锁后进入提交或回滚分支，tx2 一直重试等待，直到 tx1 释放全局锁才能继续"></p>
+<p>图里 tx2 的 <code>retry</code> 就是第 3 条规则：它并没有阻塞在数据库行锁上干等，而是在一个有限重试的循环里反复申请全局锁，把”锁等待”变成了”可控的失败”。这个重试策略在后面的代码里是 <code>LockRetryPolicy</code>。</p>
+<p>真正棘手的是 tx1 需要回滚的情况。tx1 的二阶段回滚要重新拿到这条记录的本地锁，去做反向补偿更新；可此时 tx2 正持有本地锁、卡在等全局锁的重试里。于是 tx1 的分支回滚失败并一直重试，直到 tx2 等锁超时、放弃全局锁、回滚本地事务释放本地锁，tx1 的补偿才落地：</p>
+<p><img src="/blog/seata-01-at-mode-internals/2.png" alt="tx1 持全局锁期间 tx2 的 SELECT FOR UPDATE 被阻塞；tx1 走全局回滚时释放全局锁，tx2 放弃本地锁重试直到拿到全局锁"></p>
+<p>注意整个过程中全局锁始终被 tx1 持有，直到 tx1 结束才释放。tx2 拿不到全局锁就提交不了本地事务，脏写这条路径被堵死了。代价也清楚：同一条热点记录的并发写会被串行化，所以全局锁的粒度与争用情况直接决定了 AT 的吞吐上限。</p>
+<h2 id="读隔离默认读未提交需要读已提交得显式要求">读隔离：默认读未提交，需要读已提交得显式要求</h2>
+<p>本地库是读已提交或更高，但 AT 的默认全局隔离级别是读未提交——tx2 能读到 tx1 还没提交全局的 <code>age = 30</code>。</p>
+<p>要读已提交，Seata 的做法是代理 <code>SELECT ... FOR UPDATE</code>：这条语句会申请全局锁，锁被别人占着就释放本地锁并重试，直到拿到全局锁再返回，此时读到的必然是已提交的数据。</p>
+<p><img src="/blog/seata-01-at-mode-internals/3.png" alt="tx2 用 SELECT FOR UPDATE 查询同一条记录：全局锁在 tx1 手里时释放本地锁重试，拿到全局锁后读到 age=30"></p>
+<p>代价是很直白的性能账，所以 Seata 只代理了 <code>FOR UPDATE</code> 的 SELECT，普通查询不走这条路。这也解释了一个常见困惑：把普通 <code>SELECT</code> 换成 <code>SELECT ... FOR UPDATE</code> 之后，并发突然掉了——不是框架退化了，而是隔离级别从读未提交升到了读已提交。</p>
+<h2 id="一阶段八个动作">一阶段八个动作</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[解析业务 SQL] --> B[按条件查出前镜像]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C[执行业务 SQL]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D[按主键查出后镜像]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E[前后镜像 + SQL 信息组装 undo_log 记录]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> F[插入 UNDO_LOG 表]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F --> G[向 TC 注册分支，申请全局锁]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G --> H[本地事务提交，业务数据与 undo_log 一起落盘]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    H --> I[把本地提交结果上报 TC]</span></span></code></pre>
+<p>有两个细节值得先记住，后面读 <code>DataSourceProxy</code> 时会一一对上号：</p>
+<ul>
+<li>前镜像按业务 SQL 的 where 条件查，后镜像按主键查。所以没有主键的表做 UPDATE/DELETE，代价会失控。</li>
+<li>第 6 步和第 7 步的顺序不能换：注册分支拿全局锁必须在本地提交之前，否则锁就失去了”拦在提交前”的意义。</li>
+</ul>
+<h2 id="二阶段的两种结局">二阶段的两种结局</h2>
+<p>回滚时，TC 下发分支回滚请求，RM 开一个本地事务，用 XID + Branch ID 查出 undo_log，按前镜像和原始 SQL 生成反向 SQL 执行，提交本地事务后把结果上报 TC。</p>
+<p>提交时，RM 不会立刻去删 undo_log，而是把请求丢进一个异步队列就立即响应 TC，由异步任务批量删除对应的 undo_log 记录。这也是 AT 相对 2PC 性能更好的关键：二阶段提交对业务无感，还能合并成批量删除。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sequenceDiagram</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant TM</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant TC</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant RM</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    TM->>TC: 开启全局事务，拿到 XID</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    TM->>RM: 业务调用携带 XID</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    RM->>RM: 一阶段：镜像 + undo_log + 本地提交</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    RM->>TC: 注册分支，申请全局锁</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    alt 全部成功</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        TC->>RM: 分支提交</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        RM-->>TC: 立即返回，undo_log 异步批量删除</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    else 有分支失败</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        TC->>RM: 分支回滚</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        RM->>RM: 查 undo_log，按前镜像反向补偿</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        RM-->>TC: 上报回滚结果</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    end</span></span></code></pre>
+<h2 id="这套机制真正的边界">这套机制真正的边界</h2>
+<p>把机制看清楚之后，AT 的适用范围也就明确了：</p>
+<ul>
+<li>业务表必须有主键，否则镜像定位退化为全表扫描，undo_log 会膨胀到不可接受。</li>
+<li>热点行会被全局锁串行化，秒杀类场景更适合走别的模式。</li>
+<li>二阶段提交是异步的，中间存在一个”业务已提交、全局未定”的窗口，需要读已提交的地方得显式用 <code>FOR UPDATE</code>。</li>
+<li>全局锁由 TC 统一管理，TC 一旦不可用，所有等锁的分支都会被卡住，所以服务端的高可用不是可选项。</li>
+</ul>
+<p>接下来的四篇按源码顺序往下走：先看客户端怎么被 Spring 装配起来，再看一次 <code>@GlobalTransactional</code> 调用如何走完 TM 的整条链路，然后钻进数据源代理看 SQL 是怎么被接管、undo_log 是怎么写进去的，最后翻到服务端，看 TC 如何接住这个 XID 并落库。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>AT 模式靠什么保证隔离：全局锁、前后镜像与两阶段</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/seata-01-at-mode-internals/">https://zhanzhenguan.github.io/blog/seata-01-at-mode-internals/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/seata-03-2pc-execution/">一次全局调用的执行链：从拦截器到 TC 分配 XID</a> <p>TransactionalTemplate 是 Seata 里被忽略得最彻底的一个类，事务传播、超时、回滚规则、异常分派全在里面。跟完 handleGlobalTransaction → beginTransaction → DefaultTransactionManager → Netty 这条链，才算真正知道 XID 是怎么来的。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/seata-05-tc-server/">TC 服务端：会话生命周期、存储模式与 global_table 落库</a> <p>客户端把 XID 要到手之后，服务端要把它变成一条能活到二阶段结束的会话。从 Server 入口、SessionHolder 的 SPI 装配，到 GlobalSession.begin 触发监听器、DataBaseSessionManager 拼 SQL 写入 global_table，这条链路是 TC 的全部基本功。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/seata-02-source-entry/">客户端启动链：自动配置、GlobalTransactionScanner 与 AOP 织入</a> <p>一个 Spring Boot 应用加上 seata-spring-boot-starter 之后，自动配置注入了什么、txServiceGroup 为什么带 fescar 字样、GlobalTransactionScanner 又凭什么把 @GlobalTransactional 变成拦截器，看完这段启动链就都清楚了。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/ffmpeg-guide/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">FFmpeg 实战手册：命令结构、滤镜链与 AI 音视频流水线</div> </a> <a class="next" href="/blog/seata-02-source-entry/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">客户端启动链：自动配置、GlobalTransactionScanner 与 AOP 织入</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"AT 模式靠什么保证隔离：全局锁、前后镜像与两阶段","description":"AT 一阶段就把本地事务提交了，脏写和脏读靠什么挡住？答案落在全局锁、undo_log 里的前后镜像，以及 TC 在二阶段才下发的提交或回滚。读源码之前，先把这套机制在数据库里留下了哪些痕迹看清楚。","datePublished":"2026-12-10T00:00:00.000Z","dateModified":"2026-12-10T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/seata-01-at-mode-internals/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

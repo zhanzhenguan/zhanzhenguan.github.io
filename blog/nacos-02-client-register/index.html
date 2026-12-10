@@ -1,0 +1,272 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="一次 registerInstance 到底传了什么、走了哪条路。从 Instance 的字段与默认心跳参数，到 NamingService 门面、反射工厂、代理委派，再到 gRPC 代理里的 redo 缓存。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="Nacos 客户端注册：从 Instance 到 NamingGrpcClientProxy"><meta property="og:description" content="一次 registerInstance 到底传了什么、走了哪条路。从 Instance 的字段与默认心跳参数，到 NamingService 门面、反射工厂、代理委派，再到 gRPC 代理里的 redo 缓存。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/nacos-02-client-register/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>Nacos 客户端注册：从 Instance 到 NamingGrpcClientProxy</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/nacos/">Nacos源码分析</a>  <span class="sep">/</span> <span class="current">Nacos 客户端注册：从 Instance 到 NamingGrpcClientProxy</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>Nacos 客户端注册：从 Instance 到 NamingGrpcClientProxy</h1> <div class="meta"> <time datetime="2024-11-10T00:00:00.000Z">2024年11月10日</time>  <span>· 约 4 分钟</span> <span>· 1291 字</span> <span class="meta-tags"> <a class="tag" href="/tags/nacos/">#Nacos</a><a class="tag" href="/tags/8ce750bd/">#源码分析</a><a class="tag" href="/tags/grpc/">#gRPC</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Nacos 源码分析 </div> <ol> <li><a href="/blog/nacos-01-source-guide/">Nacos 源码从哪里读起：模块拆解与本地启动</a></li><li class="current">Nacos 客户端注册：从 Instance 到 NamingGrpcClientProxy（本文）</li><li><a href="/blog/nacos-03-spring-boot-register/">Spring Cloud Alibaba 是怎么把服务注册进 Nacos 的</a></li> </ol> </div> <p>注册中心的所有问题，最后都能归到一句话：客户端到底告诉了服务端什么，走的是哪条链路。这两件事在 <code>registerInstance</code> 一个方法里就能看全。</p>
+<h2 id="一次注册带过去的信息">一次注册带过去的信息</h2>
+<p>先写最小可运行的客户端（比直接抄官方的测试类更清楚，注释标了每段在干什么）：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> RegisterDemo</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> main</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] </span><span style="color:#E36209;--shiki-dark:#FFAB70">args</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">throws</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Exception {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 1. 连接信息：服务端地址 + 账号</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Properties props </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Properties</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        props.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(PropertyKeyConst.SERVER_ADDR, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"127.0.0.1:8848"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        props.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(PropertyKeyConst.USERNAME, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"nacos"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        props.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(PropertyKeyConst.PASSWORD, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"nacos"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 2. 实例信息：网络位置 + 权重 + 自定义元数据</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Instance ins </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Instance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        ins.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setIp</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"192.168.1.20"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        ins.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setPort</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">8080</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        ins.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setWeight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        ins.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setMetadata</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Map.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">of</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"netType"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"external"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"version"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"2.0"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 3. 注册</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        NamingService naming </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> NacosFactory.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">createNamingService</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(props);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        naming.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">registerInstance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"order-service"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"DEFAULT_GROUP"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, ins);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>拆开看只有两块：<strong>连接信息</strong>（<code>serverAddr</code>、<code>username</code>、<code>password</code>，后两个默认都是 <code>nacos</code>）和<strong>实例信息</strong>（<code>Instance</code>）。</p>
+<p><code>Instance</code> 的字段分两层。基础信息是网络位置和状态：</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>含义</th>
+<th>默认值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>instanceId</code></td>
+<td>实例唯一 ID</td>
+<td>由生成器产出</td>
+</tr>
+<tr>
+<td><code>ip</code> / <code>port</code></td>
+<td>消费者访问用的地址端口</td>
+<td>无，必填</td>
+</tr>
+<tr>
+<td><code>weight</code></td>
+<td>权重，越大分到流量越多</td>
+<td><code>1.0</code></td>
+</tr>
+<tr>
+<td><code>healthy</code></td>
+<td>是否健康</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>enabled</code></td>
+<td>是否接收请求</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>ephemeral</code></td>
+<td>是否为临时实例</td>
+<td><code>true</code></td>
+</tr>
+<tr>
+<td><code>clusterName</code></td>
+<td>所属集群</td>
+<td><code>DEFAULT</code></td>
+</tr>
+<tr>
+<td><code>serviceName</code></td>
+<td>服务名</td>
+<td>注册时传入</td>
+</tr>
+</tbody>
+</table>
+<p>另一层是 <code>metadata</code>（<code>HashMap</code>），Demo 里放了 <code>netType</code>、<code>version</code>，看着像业务自定义，其实 Nacos 自己也往这里塞东西。</p>
+<h2 id="藏在-metadata-里的四个默认值">藏在 metadata 里的四个默认值</h2>
+<p><code>Instance</code> 有几个 <code>get</code> 方法，取的不是字段，而是 metadata 里带默认值的 key：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> long</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> getInstanceHeartBeatInterval</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> getMetaDataByKeyWithDefault</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(PreservedMetadataKeys.HEART_BEAT_INTERVAL,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            Constants.DEFAULT_HEART_BEAT_INTERVAL);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> long</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> getInstanceHeartBeatTimeOut</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> getMetaDataByKeyWithDefault</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(PreservedMetadataKeys.HEART_BEAT_TIMEOUT,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            Constants.DEFAULT_HEART_BEAT_TIMEOUT);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<table>
+<thead>
+<tr>
+<th>key</th>
+<th>默认值</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>preserved.heart.beat.interval</code></td>
+<td>5s</td>
+<td>客户端心跳间隔</td>
+</tr>
+<tr>
+<td><code>preserved.heart.beat.timeout</code></td>
+<td>15s</td>
+<td>超过这个时间没心跳，标记不健康</td>
+</tr>
+<tr>
+<td><code>preserved.ip.delete.timeout</code></td>
+<td>30s</td>
+<td>超过这个时间没心跳，直接剔除</td>
+</tr>
+<tr>
+<td><code>preserved.instance.id.generator</code></td>
+<td><code>simple</code></td>
+<td>实例 ID 生成策略</td>
+</tr>
+</tbody>
+</table>
+<p><strong>把心跳参数放进 metadata 是个关键设计</strong>：服务端按实例粒度接受不同的心跳配置，客户端注册时顺便声明”我多久发一次、你多久判我死”。这样同一个注册中心里可以混跑心跳策略不同的服务，不用改服务端配置。</p>
+<p>代价是这几个值随实例走，服务端要信任客户端的声明。2.x 客户端换成 gRPC 长连接后，临时实例的存活判断转由连接保活承担，这套 metadata 心跳主要服务于还走 HTTP 的老客户端。</p>
+<h2 id="namingservice只做门面">NamingService：只做门面</h2>
+<p><code>NamingService</code> 是客户端对外唯一的接口，方法全是注册发现相关的动词：</p>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>registerInstance</code> / <code>deregisterInstance</code></td>
+<td>注册 / 注销实例</td>
+</tr>
+<tr>
+<td><code>getAllInstances</code></td>
+<td>拉取某服务全部实例</td>
+</tr>
+<tr>
+<td><code>selectInstances</code></td>
+<td>只取健康（或可用）实例，支持按集群过滤</td>
+</tr>
+<tr>
+<td><code>selectOneHealthyInstance</code></td>
+<td>按权重负载均衡选一个</td>
+</tr>
+<tr>
+<td><code>subscribe</code> / <code>unsubscribe</code></td>
+<td>订阅 / 取消订阅服务变更</td>
+</tr>
+<tr>
+<td><code>getServicesOfServer</code></td>
+<td>分页列出服务名</td>
+</tr>
+<tr>
+<td><code>getSubscribeServices</code></td>
+<td>当前已订阅的服务</td>
+</tr>
+<tr>
+<td><code>getServerStatus</code> / <code>shutDown</code></td>
+<td>服务端状态 / 主动关闭</td>
+</tr>
+</tbody>
+</table>
+<p>同一个动作往往有多个重载，区别只在要不要传 group、cluster、订阅者。选方法时看参数就够了，不用记名字。</p>
+<h2 id="实现类是反射出来的">实现类是反射出来的</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> NamingService </span><span style="color:#6F42C1;--shiki-dark:#B392F0">createNamingService</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Properties properties) throws NacosException {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Class&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> driverImplClass </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Class.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">forName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"com.alibaba.nacos.client.naming.NacosNamingService"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Constructor&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> constructor </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> driverImplClass.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getConstructor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Properties.class);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (NamingService) constructor.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">newInstance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(properties);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (Throwable </span><span style="color:#E36209;--shiki-dark:#FFAB70">e</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> NacosException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(NacosException.CLIENT_INVALID_PARAM, e);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>一个工厂方法里硬编码了实现类全名，看着别扭，但意图明确：对外只暴露 <code>NamingService</code> 接口，实现类的构造签名统一成”吃一个 <code>Properties</code>”。换成自己写的实现，改这一行就行，调用方无感。</p>
+<h2 id="init-里那几行才是重点">init 里那几行才是重点</h2>
+<p><code>NacosNamingService</code> 的构造函数只调了 <code>init</code>，初始化干的事比注册本身更值得看：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> init</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Properties properties) throws NacosException {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    ValidatorUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">checkInitParam</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(properties);</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.namespace </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> InitUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">initNamespaceForNaming</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(properties);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    InitUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">initSerialization</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    InitUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">initWebRootContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(properties);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    initLogName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(properties);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.changeNotifier </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> InstancesChangeNotifier</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    NotifyCenter.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">registerToPublisher</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(InstancesChangeEvent.class, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">16384</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    NotifyCenter.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">registerSubscriber</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(changeNotifier);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.serviceInfoHolder </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ServiceInfoHolder</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(namespace, properties);</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.clientProxy </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> NamingClientProxyDelegate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">            this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.namespace, serviceInfoHolder, properties, changeNotifier);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>四件事：</p>
+<ul>
+<li><strong>namespace 与序列化</strong>先就位，后面所有请求都要带。</li>
+<li><strong><code>NotifyCenter</code> 注册事件</strong>：<code>InstancesChangeEvent</code> 是”实例列表变了”这个事件，控制台日志里那行 <code>[REGISTER-SERVICE]</code> 之外，订阅推送也走这条发布订阅。容量 <code>16384</code> 是队列长度，超过会丢事件，这是客户端侧一个不显眼的坑。</li>
+<li><strong><code>ServiceInfoHolder</code></strong> 是本地注册表缓存，服务发现读的就是它，而不是每次都发请求。</li>
+<li><strong><code>clientProxy</code></strong> 是 <code>NamingClientProxyDelegate</code>——注意这里用 <code>this.clientProxy</code> 存的是代理，不是具体实现。后面所有注册请求都从这个字段出去。</li>
+</ul>
+<h2 id="两个代理一次选择">两个代理，一次选择</h2>
+<p><code>registerInstance</code> 有两层重载，第一层只补默认分组：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> registerInstance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String serviceName, Instance instance) throws NacosException {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    registerInstance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(serviceName, Constants.DEFAULT_GROUP, instance);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> registerInstance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String serviceName, String groupName, Instance instance) throws NacosException {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    NamingUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">checkInstanceIsLegal</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(instance);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 校验心跳参数合法性</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    clientProxy.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">registerService</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(serviceName, groupName, instance);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>NamingUtils.checkInstanceIsLegal</code> 校验的是心跳间隔与超时的组合是否合理——比如心跳间隔比超时还长，服务端永远判不健康，与其注册上去后被剔除，不如在客户端就拦住。</p>
+<p>代理层的分叉只有一个判断：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[NamingClientProxyDelegate.registerService] --> B{instance.isEphemeral()}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -- true 临时实例 --> C[NamingGrpcClientProxy]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -- false 持久实例 --> D[NamingHttpClientProxy]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> E[gRPC 长连接 请求 InstanceRequest]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> F[HTTP POST /nacos/v1/ns/instance]</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> NamingClientProxy </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getExecuteClientProxy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Instance instance) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> instance.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isEphemeral</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> grpcClientProxy </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> httpClientProxy;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>Instance</code> 默认 <code>ephemeral=true</code>，所以 2.x 里绝大多数注册走的是 gRPC。持久实例走 HTTP，注册信息落库，服务端不会因为心跳丢失把它删掉——这是”临时实例”和”持久实例”最本质的差别，也是选型时最容易忽略的一点。</p>
+<h2 id="grpc-代理里的两件事">gRPC 代理里的两件事</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> registerService</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String serviceName, String groupName, Instance instance) throws NacosException {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    NAMING_LOGGER.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">info</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"[REGISTER-SERVICE] {} registering service {} with instance {}"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            namespaceId, serviceName, instance);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    redoService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">cacheInstanceForRedo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(serviceName, groupName, instance);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    doRegisterService</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(serviceName, groupName, instance);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>第一行是日志，线上排查注册问题时，客户端侧第一眼就该看这行有没有打出来。没打出来，说明根本没走到代理，问题在更上层。</p>
+<p><code>cacheInstanceForRedo</code> 是重做缓存：把这次注册的实例按 <code>serviceName@@groupName</code> 存进一个 <code>ConcurrentMap</code>。客户端与服务端断连、重连之后，靠这份缓存把注册重新提交一遍，否则长连接恢复了但服务端没有这个实例，消费者永远发现不了它。</p>
+<p><code>doRegisterService</code> 才是真正发请求：拼 <code>InstanceRequest</code>，走 <code>RpcClient</code> 的长连接。到这里客户端的活就干完了，剩下是协议层和服务端的事。</p>
+<h2 id="整条链">整条链</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sequenceDiagram</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant App as 业务代码</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant NS as NacosNamingService</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant D as NamingClientProxyDelegate</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant G as NamingGrpcClientProxy</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant R as RedoService</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant S as Nacos Server</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    App->>NS: registerInstance(service, instance)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    NS->>NS: 补默认组 DEFAULT_GROUP</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    NS->>NS: checkInstanceIsLegal 校验心跳参数</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    NS->>D: registerService(service, group, instance)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D->>D: 按 ephemeral 选代理</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D->>G: registerService(...)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G->>R: cacheInstanceForRedo</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G->>S: doRegisterService 发 gRPC 请求</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    S-->>G: 注册结果</span></span></code></pre>
+<p>几个能自己回答的问题，答得上来这篇就算读完了：为什么 <code>clientProxy</code> 声明成接口、实际存的是 Delegate；<code>ephemeral</code> 为 true 和 false 会走到哪两个实现；断线重连后注册是怎么补回来的。下一篇换个入口，从 <code>spring.factories</code> 看这套东西是怎么被 Spring Boot 自动拽起来的。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>Nacos 客户端注册：从 Instance 到 NamingGrpcClientProxy</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/nacos-02-client-register/">https://zhanzhenguan.github.io/blog/nacos-02-client-register/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2024-11-10T00:00:00.000Z">2024-11-10</time> </div> <a class="title" href="/blog/nacos-01-source-guide/">Nacos 源码从哪里读起：模块拆解与本地启动</a> <p>注册中心是少数能把内存数据结构、长连接、分布式一致性塞进一个工程的项目。这篇先解决三件事：Nacos 到底提供了什么能力、模块怎么分层、源码怎么在本地跑起来并挂上断点。</p> </li><li> <div class="meta"> <time datetime="2024-11-10T00:00:00.000Z">2024-11-10</time> </div> <a class="title" href="/blog/nacos-03-spring-boot-register/">Spring Cloud Alibaba 是怎么把服务注册进 Nacos 的</a> <p>只加一个 starter 依赖，服务启动就自动注册了。这条链路藏在 spring.factories 里：三个 Bean、一个 WebServerInitializedEvent、一次接口委派，最后落到 /nacos/v1/ns/instance。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/seata-01-at-mode-internals/">AT 模式靠什么保证隔离：全局锁、前后镜像与两阶段</a> <p>AT 一阶段就把本地事务提交了，脏写和脏读靠什么挡住？答案落在全局锁、undo_log 里的前后镜像，以及 TC 在二阶段才下发的提交或回滚。读源码之前，先把这套机制在数据库里留下了哪些痕迹看清楚。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/nacos-01-source-guide/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">Nacos 源码从哪里读起：模块拆解与本地启动</div> </a> <a class="next" href="/blog/nacos-03-spring-boot-register/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">Spring Cloud Alibaba 是怎么把服务注册进 Nacos 的</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Nacos 客户端注册：从 Instance 到 NamingGrpcClientProxy","description":"一次 registerInstance 到底传了什么、走了哪条路。从 Instance 的字段与默认心跳参数，到 NamingService 门面、反射工厂、代理委派，再到 gRPC 代理里的 redo 缓存。","datePublished":"2024-11-10T00:00:00.000Z","dateModified":"2024-11-10T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/nacos-02-client-register/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

@@ -1,0 +1,584 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="以 Shiro 3.0.2 为准，把认证、授权两条主流程、四种 Realm、三种授权方式和记住我讲清楚，并对齐 2.x/3.x 的版本差异：Java 17、原生 jakarta、默认拒绝访问、严格授权配置。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="Shiro 3 认证与授权：从 Realm 到过滤器链"><meta property="og:description" content="以 Shiro 3.0.2 为准，把认证、授权两条主流程、四种 Realm、三种授权方式和记住我讲清楚，并对齐 2.x/3.x 的版本差异：Java 17、原生 jakarta、默认拒绝访问、严格授权配置。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/shiro-01-authentication-authorization/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>Shiro 3 认证与授权：从 Realm 到过滤器链</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/0c0df6b3/">认证和授权</a>  <span class="sep">/</span> <span class="current">Shiro 3 认证与授权：从 Realm 到过滤器链</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>Shiro 3 认证与授权：从 Realm 到过滤器链</h1> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026年12月10日</time>  <span>· 约 9 分钟</span> <span>· 2919 字</span> <span class="meta-tags"> <a class="tag" href="/tags/shiro/">#Shiro</a><a class="tag" href="/tags/f8dcb92b/">#认证授权</a><a class="tag" href="/tags/spring-boot/">#Spring Boot</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：认证和授权 </div> <ol> <li class="current">Shiro 3 认证与授权：从 Realm 到过滤器链（本文）</li><li><a href="/blog/shiro-02-session-sso/">Shiro 3 分布式会话与单点登录：SessionDAO、授权缓存与 CAS</a></li> </ol> </div> <p>写登录接口时候，问题通常不是”怎么校验密码”，而是这四类：</p>
+<ul>
+<li><strong>认证重复</strong>：每个项目都要重写一遍”查用户、比密码、写会话”，逻辑几乎相同。</li>
+<li><strong>授权粒度</strong>：粗到按角色拦一拦还行，一旦要求”谁能删、谁能改某个模块”，<code>if (role.equals(...))</code> 会铺满 Controller。</li>
+<li><strong>分布式会话</strong>：单机靠 Web 容器 Session，上了集群就得自己接 Redis。</li>
+<li><strong>单点登录</strong>：一处登录、多系统互信，手写一套成本很高。</li>
+</ul>
+<p>Shiro 把前三件收进框架，第四件交给扩展点。代码按 <strong>3.0.2</strong> 写，2.x 的差异在每一节末尾单独标出。</p>
+<h2 id="四个核心对象">四个核心对象</h2>
+<p>Shiro 的整体结构长这样：左边是各种客户端（Web MVC、Swing、命令行），中间是 <code>SecurityManager</code>，下面挂可插拔的 Realm 与数据源，右侧还带着会话与加密两块独立能力。</p>
+<p><img src="/blog/shiro-01-authentication-authorization/1.png" alt="Shiro 整体架构：Subject 从各类客户端进入 SecurityManager，其下是 Authenticator、Authorizer、SessionManager、CacheManager 与可插拔 Realm，左侧连接 RDBS/LDAP 等数据源，右侧是 Cryptography 加密组件"></p>
+<p>一句话概括这条链：<strong>Subject → SecurityManager → Realm</strong>。</p>
+<table>
+<thead>
+<tr>
+<th>对象</th>
+<th>角色</th>
+<th>一句话理解</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Subject</code></td>
+<td>当前操作用户的门面</td>
+<td>业务代码只跟它打交道</td>
+</tr>
+<tr>
+<td><code>SecurityManager</code></td>
+<td>调度中心</td>
+<td>把认证、授权、会话、缓存分派给下面的组件</td>
+</tr>
+<tr>
+<td><code>Realm</code></td>
+<td>数据来源</td>
+<td>唯一必须自己实现的部分：用户从哪查、角色权限从哪查</td>
+</tr>
+<tr>
+<td><code>Authenticator</code> / <code>Authorizer</code></td>
+<td>执行者</td>
+<td>默认实现够用，很少改</td>
+</tr>
+<tr>
+<td><code>SessionManager</code></td>
+<td>会话管理</td>
+<td>决定登录状态存在哪，集群改造的入口</td>
+</tr>
+<tr>
+<td><code>SessionDAO</code></td>
+<td>会话存储</td>
+<td>会话写到内存、Redis 还是数据库</td>
+</tr>
+<tr>
+<td><code>CacheManager</code></td>
+<td>授权缓存</td>
+<td>避免每次鉴权都查库</td>
+</tr>
+</tbody>
+</table>
+<p>2.0 起 <code>SecurityManager</code> 必须有 <code>CacheManager</code>，不能再留空。Boot starter 会自动塞一个默认实现，纯手写配置时记得补上，否则启动期就报错。</p>
+<p><code>Subject</code> 不是”用户对象”，而是一次操作的上下文，靠 <code>ThreadLocal</code> 与线程绑定，所以过滤器、Controller、Service 里任何位置都能 <code>SecurityUtils.getSubject()</code>。</p>
+<h2 id="认证流程">认证流程</h2>
+<p>调用方发起认证后，<code>SecurityManager</code> 把它交给 <code>Authenticator</code>，再由 Realm 去数据源取用户，最后由凭证匹配器决定成败：</p>
+<p><img src="/blog/shiro-01-authentication-authorization/2.png" alt="认证流程：认证发起者把请求交给 SecurityManager 的 Authenticator 组件，Authenticator 基于 Realm 判断认证是否成功，Realm 再查存储着用户信息的数据源"></p>
+<p>具体到对象级调用是这样一条链：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sequenceDiagram</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    autonumber</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant C as 调用方</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant S as Subject</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant SM as SecurityManager</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant A as Authenticator</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant R as Realm</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant M as CredentialsMatcher</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C->>S: login(UsernamePasswordToken)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    S->>SM: login(subject, token)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    SM->>A: authenticate(token)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A->>R: doGetAuthenticationInfo(token)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    R-->>A: AuthenticationInfo（principal + 凭证 + 盐）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A->>M: doCredentialsMatch(token, info)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    M-->>A: true / false</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A-->>SM: AuthenticationInfo</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    SM->>SM: 写入 Session，包装成 Subject</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    SM-->>S: 认证成功</span></span></code></pre>
+<p>分工很明确：<strong>Realm 只负责”把用户和正确的密码取出来”，密码比对由 <code>CredentialsMatcher</code> 完成</strong>。所以自定义 Realm 里不该出现 <code>if (password.equals(...))</code>。</p>
+<p>失败异常是固定的，业务按类型给提示：</p>
+<table>
+<thead>
+<tr>
+<th>异常</th>
+<th>触发条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>UnknownAccountException</code></td>
+<td>Realm 返回 <code>null</code>，用户不存在</td>
+</tr>
+<tr>
+<td><code>IncorrectCredentialsException</code></td>
+<td>用户存在但凭证比对失败</td>
+</tr>
+<tr>
+<td><code>LockedAccountException</code> / <code>DisabledAccountException</code></td>
+<td>认证信息上标记了锁定或禁用</td>
+</tr>
+<tr>
+<td><code>ExcessiveAttemptsException</code></td>
+<td>接入了重试次数限制器</td>
+</tr>
+</tbody>
+</table>
+<h2 id="四种-realm按用户存在哪选">四种 Realm，按”用户存在哪”选</h2>
+<h3 id="内存版simpleaccountrealm">内存版：SimpleAccountRealm</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 1. 内存里塞一个账号，后面跟的是角色</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">SimpleAccountRealm realm </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SimpleAccountRealm</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">realm.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addAccount</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"admin"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"admin"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"超级管理员"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"商家"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 2. 组装 SecurityManager 并接上 Realm</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">DefaultSecurityManager securityManager </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DefaultSecurityManager</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">securityManager.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setRealm</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(realm);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">SecurityUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setSecurityManager</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(securityManager);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 3. 发起认证</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">Subject subject </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> SecurityUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getSubject</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">subject.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">login</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UsernamePasswordToken</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"admin"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"admin"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(subject.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isAuthenticated</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 4. 授权必须在认证之后；它只支持角色，不支持权限串</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(subject.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hasRole</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"超级管理员"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">subject.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">checkRole</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"商家"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 不满足抛 UnauthorizedException</span></span></code></pre>
+<p><code>hasRole</code> 返回布尔值，适合业务分支；<code>checkRole</code> 不满足直接抛 <code>UnauthorizedException</code>，适合”拦不住就终止”的位置。两者背后是同一套 <code>Authorizer</code> 逻辑，只是错误处理方式不同。</p>
+<h3 id="配置文件版inirealm">配置文件版：IniRealm</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="ini"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">[users]</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 用户名=密码,角色1,角色2</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">admin</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=admin,超级管理员,运营</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">[roles]</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 角色=权限串1,权限串2</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">超级管理员=user:add,user:update,user:delete</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">运营=user:select</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">IniRealm realm </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> IniRealm</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"classpath:shiro.ini"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">DefaultSecurityManager securityManager </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DefaultSecurityManager</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">securityManager.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setRealm</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(realm);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">SecurityUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setSecurityManager</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(securityManager);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">Subject subject </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> SecurityUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getSubject</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">subject.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">login</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UsernamePasswordToken</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"admin"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"admin"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(subject.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hasRole</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"运营"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(subject.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isPermitted</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"user:update"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">subject.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">checkPermission</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"user:delete"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p><code>资源:操作</code> 的写法背后是 <code>WildcardPermission</code>：<code>user:*</code> 能匹配 <code>user:add</code>，<code>user:update:1</code> 还能细化到实例。这套表达式是过滤器链、注解、标签三种授权方式的共同底座。</p>
+<h3 id="数据库版jdbcrealm">数据库版：JdbcRealm</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">JdbcRealm realm </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> JdbcRealm</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">DruidDataSource dataSource </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DruidDataSource</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">dataSource.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setDriverClassName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"com.mysql.cj.jdbc.Driver"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">dataSource.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setUrl</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"jdbc:mysql://127.0.0.1:3306/shiro?serverTimezone=Asia/Shanghai"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">dataSource.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setUsername</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"root"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">dataSource.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setPassword</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"root"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">realm.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setDataSource</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(dataSource);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 默认只查角色，权限查询要显式打开</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">realm.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setPermissionsLookupEnabled</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p>它约定的字段是硬编码的：<code>users(username, password)</code>、<code>user_roles(username, role_name)</code>、<code>roles_permissions(role_name, permission)</code>。表名可配，字段名不行。</p>
+<p>正经业务更常见的是五张表：用户、角色、权限，加两张关联表。多出来的规范化代价是授权查询要 join，所以必须配缓存。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">erDiagram</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    USER ||--o{ USER_ROLE : "uid"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    ROLE ||--o{ USER_ROLE : "rid"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    ROLE ||--o{ ROLE_PERM : "rid"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    PERM ||--o{ ROLE_PERM : "pid"</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    USER {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        int id PK</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        string username</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        string password</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    ROLE {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        int id PK</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        string role</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    PERM {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        int id PK</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        string perm</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    USER_ROLE {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        int uid</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        int rid</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    ROLE_PERM {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        int rid</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        int pid</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span></code></pre>
+<p>两张关联表的方向要分清：<code>user_role</code> 是”谁有什么角色”，<code>role_perm</code> 是”角色能做什么”，权限从角色继承，不给用户直接挂权限——否则一改权限就要遍历用户，缓存也清不干净。</p>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>表结构</th>
+<th>适用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>JdbcRealm</code> 默认</td>
+<td>3 张</td>
+<td>验证、内部小工具</td>
+</tr>
+<tr>
+<td>五张表 + 自定义 Realm</td>
+<td>用户 / 角色 / 权限 / 两张关联</td>
+<td>业务系统</td>
+</tr>
+</tbody>
+</table>
+<h3 id="业务版自定义-realm">业务版：自定义 Realm</h3>
+<p>继承 <code>AuthorizingRealm</code>，实现两个方法。认证只做查询，密码交给匹配器：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UserRealm</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AuthorizingRealm</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UserRealm</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 3.x 推荐直接给 BCrypt/Argon2 服务，让框架管盐与迭代次数</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        PasswordMatcher matcher </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> PasswordMatcher</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        matcher.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setPasswordService</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BCryptPasswordService</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        setCredentialsMatcher</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(matcher);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    protected</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> AuthenticationInfo </span><span style="color:#6F42C1;--shiki-dark:#B392F0">doGetAuthenticationInfo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(AuthenticationToken </span><span style="color:#E36209;--shiki-dark:#FFAB70">token</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            throws</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> AuthenticationException {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        String username </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (String) token.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPrincipal</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (StringUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isEmpty</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(username)) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 上层翻译成 UnknownAccountException</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        User user </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userMapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">findByUsername</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(username);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (user </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // BCrypt 的盐就在密文里，不需要单独传 salt</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SimpleAuthenticationInfo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(user, user.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPassword</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    protected</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> AuthorizationInfo </span><span style="color:#6F42C1;--shiki-dark:#B392F0">doGetAuthorizationInfo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(PrincipalCollection </span><span style="color:#E36209;--shiki-dark:#FFAB70">principals</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        User user </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (User) principals.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPrimaryPrincipal</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        SimpleAuthorizationInfo info </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SimpleAuthorizationInfo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        info.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setRoles</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(roleMapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">findRoleNames</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(user.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        info.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setStringPermissions</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(permMapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">findPermissions</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(user.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()));</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> info;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>老系统还在用 <code>MD5(密码 + 盐)</code> 的话，换成 <code>HashedCredentialsMatcher</code> 并把盐放在 <code>AuthenticationInfo</code> 上：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">HashedCredentialsMatcher matcher </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> HashedCredentialsMatcher</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"SHA-256"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">matcher.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setHashIterations</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1024</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 认证方法里，盐随 info 一起返回，别自己拼进密码</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SimpleAuthenticationInfo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(user, user.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPassword</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(),</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        ByteSource.Util.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">bytes</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(user.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getSalt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()), </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span></code></pre>
+<p>三处容易写错：</p>
+<ul>
+<li><strong>盐要放在 <code>AuthenticationInfo</code> 上</strong>。放对之后 Shiro 会用同样的算法和盐重算 token 里的明文，比对由框架完成。</li>
+<li><strong>库里存的必须是”加盐哈希后的结果”</strong>，不是明文。上线之后改算法等于全量重置密码。</li>
+<li><strong>算法选择跟着版本走</strong>。2.0 起官方把 Argon2 与 BCrypt 作为默认推荐；MD5 只用于兼容老数据，别在新项目里用。</li>
+</ul>
+<p><code>getName()</code> 是 Realm 名，用来给 principal 打来源标识。多 Realm 场景（密码登录 + 短信验证码各一个）时，<code>PrincipalCollection</code> 按 Realm 名分组，取不到主 principal 可以用 <code>principals.fromRealm("userRealm")</code>。</p>
+<h2 id="web-集成boot-starter-只要求两个-bean">Web 集成：Boot starter 只要求两个 Bean</h2>
+<p>Web 环境下的入口是一个 Servlet Filter，不是拦截器——它必须在请求进入 Spring MVC 之前完成”未登录跳登录页”这类动作，拦截器时机太晚。整个请求路径是这样的：</p>
+<p><img src="/blog/shiro-01-authentication-authorization/3.png" alt="Shiro 在 Web 容器中的流程：浏览器请求先进 Filter，Filter 交给 Spring 容器里的 Shiro 核心对象，按路径匹配过滤器链（anon/authc/roles/perms），通过则放行到 Controller，不通过则抛异常或打回登录页"></p>
+<p>3.x 的 <code>shiro-spring-boot-web-starter</code> 已经装配好了 <code>SecurityManager</code>、<code>ShiroFilter</code>、注解代理、会话与缓存，业务侧只需要提供两样东西：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Configuration</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ShiroConfig</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 1. 数据来源</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Bean</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Realm </span><span style="color:#6F42C1;--shiki-dark:#B392F0">realm</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(UserRealm </span><span style="color:#E36209;--shiki-dark:#FFAB70">userRealm</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userRealm;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 2. 过滤器链：路径 → 过滤器，按插入顺序匹配</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Bean</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ShiroFilterChainDefinition </span><span style="color:#6F42C1;--shiki-dark:#B392F0">shiroFilterChainDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        DefaultShiroFilterChainDefinition chain </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DefaultShiroFilterChainDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        chain.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPathDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/login"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"anon"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        chain.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPathDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/static/**"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"anon"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        chain.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPathDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/admin/**"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"authc, roles[admin]"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        chain.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPathDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/docs/**"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"authc, perms[document:read]"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        chain.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPathDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/**"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"authc"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> chain;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>两个细节：</p>
+<ul>
+<li><strong>一个路径可以挂多个过滤器</strong>，用逗号分隔、按顺序执行，官方示例的 <code>authc, roles[admin]</code> 就是这个写法。这意味着”先认证再鉴权”不需要两条规则。</li>
+<li><strong>3.x 默认拒绝</strong>。没被任何规则命中的 URL 直接 403，而不是放行。所以纯注解项目也要给出 <code>chain.addPathDefinition("/**", "anon")</code>，否则注解还没来得及判，请求就被拦在链上了。</li>
+</ul>
+<p>登录接口本身很短：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">PostMapping</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/login"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">login</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String username, String password) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Subject subject </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> SecurityUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getSubject</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        subject.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">login</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UsernamePasswordToken</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(username, password));</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "success"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (UnknownAccountException </span><span style="color:#E36209;--shiki-dark:#FFAB70">e</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "user not found"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (IncorrectCredentialsException </span><span style="color:#E36209;--shiki-dark:#FFAB70">e</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "bad credentials"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>需要自定义登录页、未授权页、或者挂自定义过滤器时，再补一个 <code>ShiroFilterFactoryBean</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Bean</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ShiroFilterFactoryBean </span><span style="color:#6F42C1;--shiki-dark:#B392F0">shiroFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(SecurityManager securityManager,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                                          ShiroFilterChainDefinition chainDefinition) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    ShiroFilterFactoryBean factory </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ShiroFilterFactoryBean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    factory.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setSecurityManager</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(securityManager);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    factory.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setLoginUrl</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/login"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    factory.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setSuccessUrl</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/index"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    factory.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setUnauthorizedUrl</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/403"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    factory.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setFilterChainDefinitionMap</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(chainDefinition.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getFilterChainMap</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 自定义过滤器必须自己 new，交给 Spring 管理会拿不到当前 Subject</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    factory.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getFilters</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"rolesOr"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> RolesOrAuthorizationFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> factory;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>内置过滤器是这套配置的词汇表。打开 <code>DefaultFilter</code> 枚举，能配的名字就是这些：</p>
+<p><img src="/blog/shiro-01-authentication-authorization/4.png" alt="IDEA 中 DefaultFilter 枚举的完整取值：anon、authc、authcBasic、authcBearer、logout、noSessionCreation、perms、port、rest、roles、ssl、user，每一项都带简短说明"></p>
+<table>
+<thead>
+<tr>
+<th>过滤器</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>anon</code></td>
+<td>匿名可访问</td>
+</tr>
+<tr>
+<td><code>authc</code></td>
+<td>必须<strong>本次登录</strong>认证通过</td>
+</tr>
+<tr>
+<td><code>user</code></td>
+<td>登录过即可（含记住我状态）</td>
+</tr>
+<tr>
+<td><code>authcBasic</code> / <code>authcBearer</code></td>
+<td>HTTP Basic / Bearer Token，支持 <code>[permissive]</code> 只解析不强制</td>
+</tr>
+<tr>
+<td><code>perms[...]</code></td>
+<td>必须持有指定权限，默认全部满足</td>
+</tr>
+<tr>
+<td><code>roles[...]</code></td>
+<td>必须持有指定角色，默认全部满足</td>
+</tr>
+<tr>
+<td><code>logout</code></td>
+<td>退出登录</td>
+</tr>
+<tr>
+<td><code>port</code> / <code>ssl</code></td>
+<td>端口与协议约束</td>
+</tr>
+<tr>
+<td><code>noSessionCreation</code></td>
+<td>该链不创建会话，无状态接口用</td>
+</tr>
+</tbody>
+</table>
+<p><code>authc</code> 与 <code>user</code> 的差别就是”记住我”的边界：记住我状态满足 <code>user</code>，不满足 <code>authc</code>，<code>isAuthenticated()</code> 返回 <code>false</code>。把它当”已登录”用，等于把权限判断建立在客户端 cookie 上。</p>
+<p>还有两个 3.x 的路径匹配行为要留意：默认大小写不敏感（<code>/Admin</code> 与 <code>/admin</code> 等价），以及尾斜杠重试（<code>/admin</code> 的规则也管 <code>/admin/</code>）。Spring Boot 4.2 移除 Ant 匹配策略后，starter 会切到 Spring 的 <code>PathPattern</code> 语法，老的 Ant 表达式不保证互通，非法模式会在启动期直接失败。</p>
+<h3 id="不用-boot-的老项目delegatingfilterproxy">不用 Boot 的老项目：DelegatingFilterProxy</h3>
+<p>SSM 那套 XML 工程接 Shiro，没有 starter 帮你装配，得自己在 <code>web.xml</code> 里挂一个委托过滤器，把它指向 Spring 容器里的 <code>shiroFilter</code> 实例：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="xml"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">filter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    &#x3C;!-- filter-name 与 Spring 里 bean 的 id 必须一致，容器靠这个名字找实例 --></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">filter-name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>shiroFilter&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">filter-name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">filter-class</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>org.springframework.web.filter.DelegatingFilterProxy&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">filter-class</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">filter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">filter-mapping</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">filter-name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>shiroFilter&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">filter-name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">url-pattern</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>/*&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">url-pattern</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">filter-mapping</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span></code></pre>
+<p>Spring 侧照旧用 <code>ShiroFilterFactoryBean</code> 组装 <code>realm</code>、<code>securityManager</code> 与过滤器链。名字对不上是最常见的启动故障：<code>filter-name</code> 写 <code>shiroFilter</code>、bean id 写成 <code>shiroFilterFactoryBean</code>，请求会直接穿透所有鉴权——因为真正执行的是 <code>DelegatingFilterProxy</code>，它找不到目标 bean 时并不报错。</p>
+<h2 id="三种授权方式">三种授权方式</h2>
+<h3 id="过滤器链按-url-拦">过滤器链：按 URL 拦</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">chain.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPathDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/item/select"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"roles[超级管理员,运营]"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 两个角色都要有</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">chain.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPathDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/item/delete"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"perms[item:delete]"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 需要该权限</span></span></code></pre>
+<p>内置的 <code>roles</code> 是”全部满足”，业务上更常要”任一满足”。这时仿照 <code>AuthorizationFilter</code> 写一个：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> RolesOrAuthorizationFilter</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AuthorizationFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    protected</span><span style="color:#D73A49;--shiki-dark:#F97583"> boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isAccessAllowed</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ServletRequest </span><span style="color:#E36209;--shiki-dark:#FFAB70">request</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, ServletResponse </span><span style="color:#E36209;--shiki-dark:#FFAB70">response</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                                      Object </span><span style="color:#E36209;--shiki-dark:#FFAB70">mappedValue</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Subject subject </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> getSubject</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(request, response);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] roles </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[]) mappedValue;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (roles </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ||</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> roles.length </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 3.1+ 的严格模式会把空参数配置挡在启动期，这里的兜底只为兼容旧配置</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (String role </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> roles) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (subject.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hasRole</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(role)) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>两点说明：</p>
+<ul>
+<li><strong>空参数应当拒绝而不是放行</strong>。旧写法”没配参数就 return true”在 3.1+ 会被启动期校验拦下，因为空配置实际上等于不校验。</li>
+<li><strong>自定义过滤器必须手动 <code>new</code></strong>。<code>getSubject(request, response)</code> 依赖 <code>ShiroFilter</code> 建好的线程上下文；交给 Spring 容器管理生命周期时，调用时机和实例都不在过滤器链里，<code>Subject</code> 会是空的，结果所有请求 403。</li>
+</ul>
+<h3 id="注解按方法拦">注解：按方法拦</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">GetMapping</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/update"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">RequiresRoles</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"超级管理员"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">update</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "item update"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">GetMapping</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/insert"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">RequiresRoles</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">value</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"超级管理员"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"运营"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">}, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">logical</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Logical.OR)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">insert</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "item insert"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">GetMapping</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/list"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">RequiresPermissions</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"item:select"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">list</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "item list"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>两个 starter 都会自动启用注解，靠的是 AOP 自动代理 + <code>AuthorizationAttributeSourceAdvisor</code>。可以用 <code>shiro.annotations.enabled=false</code> 关掉。</p>
+<p>注解路径和过滤器链是两条独立通路，这带来一个现实差异：<strong><code>unauthorizedUrl</code> 只对过滤器链生效，注解不满足时抛 <code>AuthorizationException</code>，默认会变成 500</strong>。要让它也返回友好响应，自己接一手：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">RestControllerAdvice</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AuthzExceptionHandler</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">ExceptionHandler</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(AuthorizationException.class)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ResponseEntity&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#6F42C1;--shiki-dark:#B392F0">onAuthz</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(AuthorizationException </span><span style="color:#E36209;--shiki-dark:#FFAB70">e</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ResponseEntity.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">status</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(HttpStatus.FORBIDDEN).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">body</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"无权访问："</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> e.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getMessage</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="标签页面级显隐">标签：页面级显隐</h3>
+<p>JSP / Thymeleaf / Freemarker 都有标签库，作用是”没权限的按钮不渲染”。它只解决展示，不解决安全——接口仍然要拦，否则改前端就能打穿。</p>
+<h2 id="记住我省事但最容易出事">记住我：省事但最容易出事</h2>
+<p>登录页加个复选框，token 上标记一下：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">UsernamePasswordToken token </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UsernamePasswordToken</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(username, password);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">token.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setRememberMe</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"on"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">equals</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(rememberMe));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">subject.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">login</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(token);</span></span></code></pre>
+<p>然后给低安全级别的页面配 <code>user</code>，敏感操作继续配 <code>authc</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">chain.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPathDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/item/rememberMe"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"user"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">chain.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPathDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/item/authentication"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"authc"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p>Boot 侧的默认值需要知道：<code>shiro.rememberMeManager.cookie.secure</code> 默认为 <code>true</code>（本地 HTTP 调试会因此拿不到 cookie），<code>maxAge</code> 默认一年。测试环境常要显式改成 <code>false</code>，但生产别改。</p>
+<p>两个必踩的问题：</p>
+<p><strong>principal 必须可序列化。</strong> 记住我把 principal 序列化后写进 cookie，放进 <code>SimpleAuthenticationInfo</code> 的 <code>User</code> 要 <code>implements Serializable</code>，否则登录后立刻报序列化异常。</p>
+<p><strong>记住我状态下授权方法照样会被调用。</strong> cookie 有效期内，攻击者不需要密码就能触发 <code>doGetAuthorizationInfo</code>。如果授权逻辑只看 principal 不看认证状态，等于把角色权限发给了未认证会话：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">protected</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> AuthorizationInfo </span><span style="color:#6F42C1;--shiki-dark:#B392F0">doGetAuthorizationInfo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(PrincipalCollection principals) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Subject subject </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> SecurityUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getSubject</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 记住我回来的会话 isAuthenticated() 为 false，不给任何角色权限</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (subject </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> ||</span><span style="color:#D73A49;--shiki-dark:#F97583"> !</span><span style="color:#24292E;--shiki-dark:#E1E4E8">subject.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isAuthenticated</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    ...</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>还有一层历史包袱：默认的 <code>CookieRememberMeManager</code> 用固定 AES 密钥做序列化/反序列化，1.2.4 之前的硬编码密钥导致过著名的反序列化 RCE（Shiro-550）。即便在 3.x，只要开了 cookie 记住我，就仍要主动收紧：</p>
+<ol>
+<li><strong>最优解是不用 cookie 记住我</strong>：服务端存 token（Redis），cookie 只放不透明随机串。</li>
+<li>必须用的话，显式设置随机 <code>cipherKey</code>，并把序列化器换成不做反序列化的实现（<code>Base64Serializer</code> 一类）。</li>
+<li>顺手缩短 <code>shiro.rememberMeManager.cookie.maxAge</code>，别默认一年。</li>
+</ol>
+<h2 id="这一层的边界">这一层的边界</h2>
+<ul>
+<li>Shiro 只管”这个请求能不能进”，不管”这条数据是不是这个用户的”。数据级隔离（越权访问别人的订单）仍要在 Service 层做。</li>
+<li>过滤器链是 URL 级的，接口一多就变成一张难维护的表；方法级注解更贴近代码。混用时定一条规则：网关统一 <code>authc</code>，业务细粒度全走注解。</li>
+<li>认证失败原因（用户不存在 / 密码错）区分开提示方便用户，也方便攻击者枚举账号。对外统一文案、日志里记真实原因，更稳。</li>
+</ul>
+<p>下一篇处理剩下两件事：集群下会话怎么共享，多系统之间怎么只登录一次——前者靠 native SessionManager 与 <code>SessionDAO</code>，后者靠 CAS 与 pac4j。</p>
+<h2 id="附录版本对齐与升级差异">附录：版本对齐与升级差异</h2>
+<p>回头补一次版本问题，因为它决定依赖坐标和 import 包名，装错了后面的代码一行都跑不起来。三代的分界线很明确：</p>
+<table>
+<thead>
+<tr>
+<th>版本</th>
+<th>JDK</th>
+<th>命名空间</th>
+<th>Spring Boot</th>
+<th>状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1.13 及以前</td>
+<td>8+</td>
+<td><code>javax.*</code></td>
+<td>2.x</td>
+<td>2024-02 起停止演进</td>
+</tr>
+<tr>
+<td>2.0 ~ 2.0.6</td>
+<td>11+</td>
+<td><code>javax.*</code>，另发 <code>jakarta</code> classifier 变体</td>
+<td>2.x / 3.x</td>
+<td>2026-06 起由 3.x 接替</td>
+</tr>
+<tr>
+<td>3.0.2 / 3.1</td>
+<td>17+</td>
+<td>原生 <code>jakarta.*</code>，无需 classifier</td>
+<td>4.x</td>
+<td>当前主线</td>
+</tr>
+</tbody>
+</table>
+<p>Web 项目的依赖只有一行差异：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="xml"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">&#x3C;!-- Shiro 3.x + Spring Boot 4.x：原生 jakarta，直接引 --></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">dependency</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">groupId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>org.apache.shiro&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">groupId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">artifactId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>shiro-spring-boot-web-starter&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">artifactId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">version</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>3.0.2&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">version</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">dependency</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">&#x3C;!-- Shiro 2.x + Spring Boot 3.x：必须引 jakarta 变体，并统一 BOM --></span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">&#x3C;!--</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">&#x3C;dependency></span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    &#x3C;groupId>org.apache.shiro&#x3C;/groupId></span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    &#x3C;artifactId>shiro-spring-boot-web-starter&#x3C;/artifactId></span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    &#x3C;version>2.0.6&#x3C;/version></span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    &#x3C;classifier>jakarta&#x3C;/classifier></span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">&#x3C;/dependency></span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">--></span></span></code></pre>
+<p>2.x 混用带 classifier 和不带的依赖，会在运行期报 <code>NoClassDefFoundError</code>：一条依赖把 <code>javax.servlet</code> 拉回来，另一条是 <code>jakarta.servlet</code>，同一份类加载器下共存就会炸。要么全带，要么全不带。</p>
+<p>3.x 还改了几个默认行为，直接决定老项目能不能”平滑升级”：</p>
+<table>
+<thead>
+<tr>
+<th>行为</th>
+<th>2.x</th>
+<th>3.x</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>未匹配任何过滤器链的 URL</td>
+<td>放行</td>
+<td><strong>默认拒绝</strong>（403），<code>shiro.allowAccessByDefault=true</code> 可回退</td>
+</tr>
+<tr>
+<td>URL 大小写</td>
+<td>敏感</td>
+<td><strong>不敏感</strong>，<code>shiro.caseInsensitive=false</code> 可回退</td>
+</tr>
+<tr>
+<td>CORS 预检</td>
+<td>可能被认证过滤器拦掉</td>
+<td>认证过滤器默认放行 <code>OPTIONS</code></td>
+</tr>
+<tr>
+<td>空参数授权配置</td>
+<td>静默忽略</td>
+<td>3.1 起启动即 <code>ConfigurationException</code></td>
+</tr>
+</tbody>
+</table>
+<p>最后一条要单独记：<code>perms[]</code>、<code>roles[]</code> 不带参数，或 <code>@RequiresPermissions({})</code> 空值，在 3.1+ 会直接启动失败。这是好事——空配置等于不校验，几乎一定是写错了。</p>
+<p>升级时按这个顺序排：先换依赖坐标与 JDK，再补 <code>allowAccessByDefault</code>、<code>caseInsensitive</code> 这类回退开关让服务先跑起来，最后逐项收紧到 3.x 的严格语义。反过来一步到位改，报错会混在启动日志里，很难分清是依赖冲突还是配置失效。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>Shiro 3 认证与授权：从 Realm 到过滤器链</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/shiro-01-authentication-authorization/">https://zhanzhenguan.github.io/blog/shiro-01-authentication-authorization/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/shiro-02-session-sso/">Shiro 3 分布式会话与单点登录：SessionDAO、授权缓存与 CAS</a> <p>多实例部署后登录状态必须外置，而 Shiro 在 Web 环境默认用的是容器会话，SessionDAO 要先切 native 才生效。这篇把会话外置、授权缓存、CAS 与 pac4j 接入按 3.x 的现状重走一遍。</p> </li><li> <div class="meta"> <time datetime="2026-11-28T00:00:00.000Z">2026-11-28</time> </div> <a class="title" href="/blog/spring-boot-14-shiro/">Spring Boot 3 整合 Shiro 2.x：Jakarta 适配、Realm 认证授权与过滤器链</a> <p>整理 Spring Boot 3 整合 Apache Shiro 2.2.1 + MyBatis 的要点：1.x 不可用与 2.x jakarta classifier 整条依赖链适配、log4j2 冲突排除、MD5 1024 次加密比对、UsernameRealm 认证与授权、SecurityManager 与 ShiroFilterFactoryBean 配置、anon/authc/perms 过滤器链、unauthorizedUrl 统一 403，以及四个实测踩坑。</p> </li><li> <div class="meta"> <time datetime="2026-12-07T00:00:00.000Z">2026-12-07</time> </div> <a class="title" href="/blog/spring-boot-34-scheduled-task/">Spring Boot 定时任务：@Scheduled 四种触发、配置化时间、动态调度与执行记录验证</a> <p>梳理 Spring Boot 基于 @EnableScheduling 与 @Scheduled 的进程内定时任务：fixedRate / fixedDelay / initialDelay / cron 四种触发方式差别、时间与时区配置化、调度线程池与异步线程池隔离、任务类与业务 Service 的职责边界、TaskScheduler + CronTrigger 运行期动态创建与取消任务、执行记录接口与轮询断言验证、多实例重复触发与分布式锁 / ShedLock / Quartz / XXL-JOB 选型，以及中文日志乱码、Cron 未调业务、@Async 自调用失效、时区不一致等踩坑与生产化建议。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/agent-design-patterns/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">AI Agent 的六种设计模式：从 ReAct 循环到人工介入</div> </a> <a class="next" href="/blog/shiro-02-session-sso/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">Shiro 3 分布式会话与单点登录：SessionDAO、授权缓存与 CAS</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Shiro 3 认证与授权：从 Realm 到过滤器链","description":"以 Shiro 3.0.2 为准，把认证、授权两条主流程、四种 Realm、三种授权方式和记住我讲清楚，并对齐 2.x/3.x 的版本差异：Java 17、原生 jakarta、默认拒绝访问、严格授权配置。","datePublished":"2026-12-10T00:00:00.000Z","dateModified":"2026-12-10T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/shiro-01-authentication-authorization/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

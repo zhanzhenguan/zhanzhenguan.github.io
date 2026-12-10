@@ -1,0 +1,174 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="同一个资源在不同入口进来的流量，既想分开限又想合并看，靠的就是 DefaultNode 与 ClusterNode 两套节点。这篇把 Node 继承关系、调用树的生长过程、Origin 节点的用途讲清楚。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="Node 体系：Sentinel 的统计维度是怎么分的"><meta property="og:description" content="同一个资源在不同入口进来的流量，既想分开限又想合并看，靠的就是 DefaultNode 与 ClusterNode 两套节点。这篇把 Node 继承关系、调用树的生长过程、Origin 节点的用途讲清楚。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/sentinel-04-node-tree/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>Node 体系：Sentinel 的统计维度是怎么分的</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/sentinel/">Sentinel源码分析</a>  <span class="sep">/</span> <span class="current">Node 体系：Sentinel 的统计维度是怎么分的</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>Node 体系：Sentinel 的统计维度是怎么分的</h1> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026年12月10日</time>  <span>· 约 3 分钟</span> <span>· 936 字</span> <span class="meta-tags"> <a class="tag" href="/tags/sentinel/">#Sentinel</a><a class="tag" href="/tags/8ce750bd/">#源码分析</a><a class="tag" href="/tags/0fea7c47/">#数据结构</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Sentinel 源码分析 </div> <ol> <li><a href="/blog/sentinel-01-slot-chain-overview/">Sentinel 源码骨架：一条责任链和四个概念</a></li><li><a href="/blog/sentinel-02-entry-ctsp/">从 @SentinelResource 到 CtSph：一次调用是怎么被接管的</a></li><li><a href="/blog/sentinel-03-context-build/">Context 与 SlotChain：一条链是怎么被组装出来的</a></li><li class="current">Node 体系：Sentinel 的统计维度是怎么分的（本文）</li><li><a href="/blog/sentinel-05-statistic-flow-slot/">统计与限流：StatisticSlot 和 FlowSlot 怎么配合</a></li><li><a href="/blog/sentinel-06-degrade-slot/">熔断降级：DegradeSlot 与三态熔断器</a></li><li><a href="/blog/sentinel-07-sliding-window/">滑动时间窗口：Sentinel 统计的底层实现</a></li> </ol> </div> <p>规则配在”资源”上，但流量是从”入口”进来的。这两者不重合，Sentinel 的 Node 体系就是为这个错位设计的。</p>
+<h2 id="五类节点一张类图">五类节点，一张类图</h2>
+<p><img src="/blog/sentinel-04-node-tree/1.png" alt="Node 继承关系：Node 接口下是 StatisticNode，StatisticNode 派生出 DefaultNode 与 ClusterNode，EntranceNode 继承自 DefaultNode"></p>
+<table>
+<thead>
+<tr>
+<th>类</th>
+<th>统计维度</th>
+<th>用在哪</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Node</code></td>
+<td>接口，定义所有统计方法</td>
+<td>屏蔽滑动窗口的实现细节</td>
+</tr>
+<tr>
+<td><code>StatisticNode</code></td>
+<td>真正的计数器持有者</td>
+<td>三个 <code>ArrayMetric</code>：秒级、分钟级、以及并发数</td>
+</tr>
+<tr>
+<td><code>EntranceNode</code></td>
+<td>一个 Context（入口）</td>
+<td>调用树的根，统计某入口的总流量</td>
+</tr>
+<tr>
+<td><code>DefaultNode</code></td>
+<td>Context + Resource</td>
+<td>链路限流的判断依据，挂在调用树上</td>
+</tr>
+<tr>
+<td><code>ClusterNode</code></td>
+<td>仅 Resource，不区分 Context</td>
+<td>资源级总量，直接流控的默认判断依据</td>
+</tr>
+</tbody>
+</table>
+<p><code>StatisticNode</code> 里那三个计数器是理解一切统计的钥匙：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 秒级滑动窗口：2 个 500ms 的桶，用于 QPS 与 RT</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#D73A49;--shiki-dark:#F97583"> transient</span><span style="color:#D73A49;--shiki-dark:#F97583"> volatile</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Metric rollingCounterInSecond </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ArrayMetric</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1000</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 分钟级滑动窗口：60 个 1s 的桶，用于平滑统计与 Dashboard 展示</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#D73A49;--shiki-dark:#F97583"> transient</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Metric rollingCounterInMinute </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ArrayMetric</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">60</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">60</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1000</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 当前并发线程数</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> LongAdder curThreadNum </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> LongAdder</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span></code></pre>
+<p>为什么秒级窗口要拆成 2 个 500ms 的桶？因为 1 秒一个桶的话，窗口边界附近的突发流量统计会剧烈跳变；拆两格之后，任意时刻的”最近 1 秒”都是两个桶的部分和，曲线平滑得多。第 7 篇会讲这套窗口的滑动实现。</p>
+<h2 id="node-接口屏蔽了窗口">Node 接口屏蔽了窗口</h2>
+<p><img src="/blog/sentinel-04-node-tree/2.png" alt="Node 接口暴露的方法：记录通过/拒绝/异常/成功，读取 QPS、RT、线程数等统计值"></p>
+<p>接口上都是”记一笔”和”读一眼”的方法，没有一个参数跟时间窗口有关：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> increaseThreadNum</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> decreaseThreadNum</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> addPassRequest</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> count);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> addRtAndSuccess</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rt, </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> success);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> increaseBlockQps</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> count);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> increaseExceptionQps</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> count);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">double</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> passQps</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">double</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> blockQps</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">double</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> avgRt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> curThreadNum</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span></code></pre>
+<p>调用方只说”通过了一个请求”，具体落到哪个桶、怎么滑动、过期数据怎么清，全在 <code>ArrayMetric</code> 和 <code>LeapArray</code> 里。这层抽象很值钱：如果哪天窗口算法换掉，Slot 里的判断代码一行都不用改。</p>
+<h2 id="nodeselectorslot让每个入口有自己的账本">NodeSelectorSlot：让每个入口有自己的账本</h2>
+<p>链上第一个真正干活的节点。它的字段就一个 Map：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// key 是 Context 名，value 是该 Context 下这个资源的统计节点</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#D73A49;--shiki-dark:#F97583"> volatile</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Map&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">DefaultNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> map </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HashMap&#x3C;>(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> entry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Context context, ResourceWrapper resourceWrapper, Object obj, </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> count,</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                  boolean</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> prioritized, Object... args) throws Throwable {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    DefaultNode node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> map.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">get</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(context.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        synchronized</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> map.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">get</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(context.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DefaultNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(resourceWrapper, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                HashMap&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">DefaultNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> cacheMap </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HashMap&#x3C;>(map.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">size</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                cacheMap.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">putAll</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(map);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                cacheMap.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(context.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), node);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                map </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cacheMap;                       </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 复制替换</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                ((DefaultNode) context.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getLastNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 挂到调用树</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    context.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setCurNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node);      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 当前节点挪到它</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    fireEntry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(context, resourceWrapper, node, count, prioritized, args);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>三个细节值得停一下：</p>
+<ul>
+<li><strong>每个资源一条链，每条链有自己的 Slot 实例</strong>。所以 <code>map</code> 天然只存这个资源的多个 Context 节点，不会串味。</li>
+<li><strong><code>context.setCurNode(node)</code></strong> 是”当前节点”指针，<code>exit</code> 时靠它回退到父节点。调用树就是靠这一进一退维护的。</li>
+<li><strong><code>addChild</code> 挂到 <code>context.getLastNode()</code></strong> 上，而不是挂到 EntranceNode。这意味着调用链 <code>A → B → C</code> 会形成三层的树，而不只是根下的三片叶子。</li>
+</ul>
+<h2 id="clusterbuilderslot把同一个资源的账合起来">ClusterBuilderSlot：把同一个资源的账合起来</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> entry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Context context, ResourceWrapper resourceWrapper, DefaultNode node, </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> count,</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                  boolean</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> prioritized, Object... args) throws Throwable {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (clusterNode </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        synchronized</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (lock) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (clusterNode </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                clusterNode </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ClusterNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(resourceWrapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), resourceWrapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getResourceType</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                HashMap&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">ResourceWrapper</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">ClusterNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> newMap </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HashMap&#x3C;>(Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">max</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(clusterNodeMap.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">size</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), </span><span style="color:#005CC5;--shiki-dark:#79B8FF">16</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                newMap.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">putAll</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(clusterNodeMap);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                newMap.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(node.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), clusterNode);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                clusterNodeMap </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> newMap;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    node.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setClusterNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(clusterNode);        </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 把 ClusterNode 挂到 DefaultNode 上</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#032F62;--shiki-dark:#9ECBFF">""</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">equals</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(context.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getOrigin</span><span style="color:#24292E;--shiki-dark:#E1E4E8">())) {   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 有调用来源，再建一个来源节点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Node originNode </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getClusterNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getOrCreateOriginNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(context.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getOrigin</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        context.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getCurEntry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setOriginNode</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(originNode);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    fireEntry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(context, resourceWrapper, node, count, prioritized, args);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>clusterNode</code> 是 Slot 实例的字段，而 Slot 实例是按资源建的，所以<strong>一个资源一个 ClusterNode</strong>。<code>node.setClusterNode(...)</code> 这行把两个维度接上了：DefaultNode 负责分入口记账，ClusterNode 负责合并。</p>
+<p><code>OriginNode</code> 是第三个维度：按调用方（<code>ContextUtil.enter(name, origin)</code> 里的 origin）再切一刀。它存在 ClusterNode 手里，用 <code>getOrCreateOriginNode</code> 惰性创建——只在真的配了”针对来源限流”时才建。</p>
+<h2 id="三种维度各管一段">三种维度，各管一段</h2>
+<p><img src="/blog/sentinel-04-node-tree/3.png" alt="同一资源在不同 Context 下各自持有 DefaultNode，最终都指向同一个 ClusterNode"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    R[ROOT] --> E1[EntranceNode: entrance1]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    R --> E2[EntranceNode: entrance2]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E1 --> D1[DefaultNode: resource2]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E2 --> D2[DefaultNode: resource2]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D1 --> C[ClusterNode: resource2]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D2 --> C</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> O1[OriginNode: appA]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> O2[OriginNode: appB]</span></span></code></pre>
+<p>对应到规则就是三种玩法：</p>
+<table>
+<thead>
+<tr>
+<th>需求</th>
+<th>看哪个节点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>这个资源总共多少 QPS</td>
+<td>ClusterNode</td>
+</tr>
+<tr>
+<td>从某个入口进来的流量限多少</td>
+<td>DefaultNode（配合链路模式）</td>
+</tr>
+<tr>
+<td>只限某个调用方</td>
+<td>OriginNode（<code>limitApp</code> 指定来源）</td>
+</tr>
+</tbody>
+</table>
+<p>第 5 篇会看到 <code>selectNodeByRequesterAndStrategy</code> 如何在这三者之间选一个——选错节点，规则就会”配了没效果”。</p>
+<h2 id="调用树的两个常见误解">调用树的两个常见误解</h2>
+<p><strong>误解一：树是按资源名组织的。</strong> 不是。树是按”谁调用了谁”组织的，同名资源在不同调用路径下会出现在树的不同位置。所以 <code>A → B</code> 和 <code>A → C → B</code> 里的 <code>B</code> 是两个不同的 DefaultNode，各自统计。</p>
+<p><strong>误解二：节点建了就一直在。</strong> DefaultNode 一旦创建就会一直挂在树上（由 Context 的 EntranceNode 持有），不会因为一段时间没流量就回收。这也是为什么资源名不能动态生成——树会无限长，内存只增不减。Sentinel 用 <code>MAX_CONTEXT_NAME_SIZE</code> 和 <code>MAX_SLOT_CHAIN_SIZE</code> 两个上限兜底，但那是保护线，不是设计意图。</p>
+<h2 id="接下来的事">接下来的事</h2>
+<p>节点齐了，账本也就位了，但”什么时候记账”还没说。下一篇看 <code>StatisticSlot</code>——它在链中间，却用包裹的方式把后面所有判断节点的结果都记了下来；再往后看 <code>FlowSlot</code> 怎么拿这些账去比阈值。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>Node 体系：Sentinel 的统计维度是怎么分的</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/sentinel-04-node-tree/">https://zhanzhenguan.github.io/blog/sentinel-04-node-tree/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/sentinel-01-slot-chain-overview/">Sentinel 源码骨架：一条责任链和四个概念</a> <p>限流、熔断、系统保护在 Sentinel 里不是三段独立代码，而是一条责任链上的不同节点。先把 Slot Chain 的结构、七个默认插槽、Context/Entry/Node 三个概念理清，后面的源码才有地方挂。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/sentinel-02-entry-ctsp/">从 @SentinelResource 到 CtSph：一次调用是怎么被接管的</a> <p>加了注解就自动限流，靠的是 AOP 环绕通知。跟着 SentinelResourceAspect 往下走，看资源名怎么来、Context 什么时候创建、Entry 在哪里被塞进责任链，以及三处容易被忽略的短路分支。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/sentinel-03-context-build/">Context 与 SlotChain：一条链是怎么被组装出来的</a> <p>Context 的创建用上了双重检测锁和 copy-on-write 的 Map；SlotChain 靠资源缓存 + SPI 加载组装。这两处是 Sentinel 里最像“框架代码”的地方，也是自定义插槽的入口。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/sentinel-03-context-build/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">Context 与 SlotChain：一条链是怎么被组装出来的</div> </a> <a class="next" href="/blog/sentinel-05-statistic-flow-slot/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">统计与限流：StatisticSlot 和 FlowSlot 怎么配合</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Node 体系：Sentinel 的统计维度是怎么分的","description":"同一个资源在不同入口进来的流量，既想分开限又想合并看，靠的就是 DefaultNode 与 ClusterNode 两套节点。这篇把 Node 继承关系、调用树的生长过程、Origin 节点的用途讲清楚。","datePublished":"2026-12-10T00:00:00.000Z","dateModified":"2026-12-10T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/sentinel-04-node-tree/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>
