@@ -1,0 +1,405 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="登录态不被反复认证，靠的是 SecurityContextPersistenceFilter：请求进来从 HttpSession 载入 SecurityContext，请求结束再写回。顺着 SecurityContextRepository 的 loadContext、saveContext、containsContext 三个方法，能看清登录态在请求之间怎么流转。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="SecurityContextPersistenceFilter：登录态存在哪、怎么取回来"><meta property="og:description" content="登录态不被反复认证，靠的是 SecurityContextPersistenceFilter：请求进来从 HttpSession 载入 SecurityContext，请求结束再写回。顺着 SecurityContextRepository 的 loadContext、saveContext、containsContext 三个方法，能看清登录态在请求之间怎么流转。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/security-09-context-persistence/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>SecurityContextPersistenceFilter：登录态存在哪、怎么取回来</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/springsecurity/">SpringSecurity</a>  <span class="sep">/</span> <span class="current">SecurityContextPersistenceFilter：登录态存在哪、怎么取回来</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>SecurityContextPersistenceFilter：登录态存在哪、怎么取回来</h1> <div class="meta"> <time datetime="2025-02-11T00:00:00.000Z">2025年2月11日</time>  <span>· 约 2 分钟</span> <span>· 757 字</span> <span class="meta-tags"> <a class="tag" href="/tags/spring-security/">#Spring Security</a><a class="tag" href="/tags/spring/">#Spring</a><a class="tag" href="/tags/5b804b05/">#源码</a><a class="tag" href="/tags/java/">#Java</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Spring Security 学习笔记 </div> <ol> <li><a href="/blog/security-01-first-look/">Spring Security 入门：概念、过滤器链与第一个登录</a></li><li><a href="/blog/security-02-source-overview/">四个 jar 与五个核心对象：源码怎么读</a></li><li><a href="/blog/security-03-request-flow/">请求流转的本质：过滤器链怎么串起来</a></li><li><a href="/blog/security-04-initialization/">初始化的本质：配置怎么变成一个过滤器链</a></li><li><a href="/blog/security-05-httpsecurity/">HttpSecurity 的设计：链式配置背后的建造者</a></li><li><a href="/blog/security-06-securityconfigurer/">SecurityConfigurer：每一个配置项都是一段装配逻辑</a></li><li><a href="/blog/security-07-authorization/">权限管理原理：从 FilterSecurityInterceptor 到投票器</a></li><li><a href="/blog/security-08-csrf-filter/">CsrfFilter：令牌怎么发、怎么校验、什么时候该关</a></li><li class="current">SecurityContextPersistenceFilter：登录态存在哪、怎么取回来（本文）</li><li><a href="/blog/security-10-sso-jwt/">单点登录原理与 JWT 实现</a></li><li><a href="/blog/security-11-jwt-token/">基于 JWT 的 Token 处理：签发、校验与续期</a></li><li><a href="/blog/security-12-oauth2/">OAuth2.0 的四种授权模式与落地</a></li> </ol> </div> <p>认证结果存在哪？为什么第二次请求不用重新登录？这两个问题都指向同一条链路：<code>Authentication</code> 放在 <code>SecurityContext</code> 里，<code>SecurityContext</code> 由 <code>SecurityContextHolder</code> 持有，而它在请求之间靠 <code>SecurityContextPersistenceFilter</code> 搬运。</p>
+<p><img src="/blog/security-09-context-persistence/1.png" alt="图示"></p>
+<h2 id="核心对象认证状态存在哪">核心对象：认证状态存在哪</h2>
+<p>这几个对象在源码初探那篇已经展开过，这里只保留后面要用的结论。先分清四份 jar：</p>
+<table>
+<thead>
+<tr>
+<th>jar</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>spring-security-core</td>
+<td>SpringSecurity的核心jar包，认证和授权的核心代码都在这里面</td>
+</tr>
+<tr>
+<td>spring-security-config</td>
+<td>如果使用Spring Security XML名称空间进行配置或Spring Security的&#x3C;br />Java configuration支持，则需要它</td>
+</tr>
+<tr>
+<td>spring-security-web</td>
+<td>用于Spring Security web身份验证服务和基于url的访问控制</td>
+</tr>
+<tr>
+<td>spring-security-test</td>
+<td>测试单元</td>
+</tr>
+</tbody>
+</table>
+<h3 id="securitycontextholder">SecurityContextHolder</h3>
+<p><code>SecurityContextHolder</code> 是最基础的对象：它持有当前应用的 <code>SecurityContext</code>，而 <code>SecurityContext</code> 里装的就是 <code>Authentication</code>。</p>
+<p><img src="/blog/security-09-context-persistence/2.png" alt="图示"></p>
+<p>默认用 <code>ThreadLocal</code> 存储，同一线程内任何位置都能取到当前登录用户。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SecurityContext</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Serializable</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	Authentication </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAuthentication</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> setAuthentication</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Authentication </span><span style="color:#E36209;--shiki-dark:#FFAB70">authentication</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>SecurityContextHolderStrategy</code> 提供三种实现，可以按需替换存储方式：</p>
+<p><img src="/blog/security-09-context-persistence/3.png" alt="图示"></p>
+<table>
+<thead>
+<tr>
+<th>策略实现</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GlobalSecurityContextHolderStrategy</td>
+<td>把SecurityContext存储为static变量</td>
+</tr>
+<tr>
+<td>InheritableThreadLocalSecurityContextStrategy</td>
+<td>把SecurityContext存储在InheritableThreadLocal中&#x3C;br />InheritableThreadLocal解决父线程生成的变量传递到子线程中进行使用</td>
+</tr>
+<tr>
+<td>ThreadLocalSecurityContextStrategy</td>
+<td>把SecurityContext存储在ThreadLocal中</td>
+</tr>
+</tbody>
+</table>
+<h3 id="authentication">Authentication</h3>
+<p><code>Authentication</code> 表示一次认证，接口声明了这些方法：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Authentication</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Principal</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#6F42C1;--shiki-dark:#B392F0">Serializable</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 获取认证用户拥有的对应的权限</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	Collection&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#D73A49;--shiki-dark:#F97583"> GrantedAuthority</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAuthorities</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 获取哦凭证</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	Object </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getCredentials</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 存储有关身份验证请求的其他详细信息。这些可能是 IP地址、证书编号等</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	Object </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getDetails</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     // 获取用户信息 通常是 UserDetails 对象</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	Object </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPrincipal</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 是否认证</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isAuthenticated</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 设置认证状态</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> setAuthenticated</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">boolean</span><span style="color:#E36209;--shiki-dark:#FFAB70"> isAuthenticated</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">throws</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> IllegalArgumentException;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><img src="/blog/security-09-context-persistence/4.png" alt="图示"></p>
+<p>三者的关系理清后，业务代码里取当前用户就是两行：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">hello</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(){</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Authentication authentication </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> SecurityContextHolder.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAuthentication</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Object principal </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> authentication.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPrincipal</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(principal </span><span style="color:#D73A49;--shiki-dark:#F97583">instanceof</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> UserDetails){</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        UserDetails userDetails </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (UserDetails) principal;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(userDetails.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getUsername</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "当前登录的账号是："</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userDetails.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getUsername</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "当前登录的账号-->"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> principal.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">toString</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>getContext()</code> 返回的 <code>SecurityContext</code> 就存在当前线程里。认证成功后 principal 通常是 <code>UserDetails</code>。</p>
+<h3 id="userdetailsservice">UserDetailsService</h3>
+<p><code>Authentication</code> 里装当前用户的是 principal，一般可以强转成 <code>UserDetails</code>。它定义了账号、密码、权限与四个状态位。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UserDetails</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Serializable</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 对应的权限</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	Collection&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#D73A49;--shiki-dark:#F97583"> GrantedAuthority</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAuthorities</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 密码</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPassword</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 账号</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getUsername</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 账号是否过期</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isAccountNonExpired</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 是否锁定</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isAccountNonLocked</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 凭证是否过期</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isCredentialsNonExpired</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 账号是否可用</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isEnabled</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>UserDetails</code> 的默认实现是 <code>User</code>。</p>
+<p><img src="/blog/security-09-context-persistence/5.png" alt="图示"></p>
+<p>这个对象由 <code>UserDetailsService</code> 提供：接口只声明 <code>loadUserByUsername</code>，实现里查库、组装 <code>UserDetails</code> 返回，认证流程拿到的就是它。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UserDetailsService</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	UserDetails </span><span style="color:#6F42C1;--shiki-dark:#B392F0">loadUserByUsername</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">username</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">throws</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> UsernameNotFoundException;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>常见实现：</p>
+<p><img src="/blog/security-09-context-persistence/6.png" alt="图示"></p>
+<p>既有内存版（<code>InMemoryUserDetailsManager</code>）、JDBC 版（<code>JdbcUserDetailsManager</code>），也有自定义查业务库的实现。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * 用户的Service</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UserService</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UserDetailsService</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * UserService接口的实现类</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Service</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UserServiceImpl</span><span style="color:#D73A49;--shiki-dark:#F97583"> implements</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UserService</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Autowired</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    UserMapper userMapper;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 根据账号密码验证的方法</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * </span><span style="color:#D73A49;--shiki-dark:#F97583">@param</span><span style="color:#E36209;--shiki-dark:#FFAB70"> username</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * </span><span style="color:#D73A49;--shiki-dark:#F97583">@return</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * </span><span style="color:#D73A49;--shiki-dark:#F97583">@throws</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UsernameNotFoundException</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> UserDetails </span><span style="color:#6F42C1;--shiki-dark:#B392F0">loadUserByUsername</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">username</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">throws</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> UsernameNotFoundException {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        SysUser user </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userMapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">queryByUserName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(username);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"---------->"</span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8">user);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(user </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">){</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 账号对应的权限</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            List&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">SimpleGrantedAuthority</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> authorities </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ArrayList&#x3C;>();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            authorities.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SimpleGrantedAuthority</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"ROLE_USER"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 说明账号存在 {noop} 非加密的使用</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            UserDetails details </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> User</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(user.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getUserName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    ,user.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPassword</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    ,</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    ,</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    ,</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    ,</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    ,authorities);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> details;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UsernameNotFoundException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"账号不存在..."</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="grantedauthority">GrantedAuthority</h3>
+<p><code>Authentication</code> 还通过 <code>getAuthorities()</code> 暴露 <code>GrantedAuthority</code> 数组，权限模型围绕它展开，具体用法放到权限那一篇。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> GrantedAuthority</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Serializable</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAuthority</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>几个核心对象对照：</p>
+<table>
+<thead>
+<tr>
+<th>核心对象</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SecurityContextHolder</td>
+<td>用于获取SecurityContext</td>
+</tr>
+<tr>
+<td>SecurityContext</td>
+<td>存放了Authentication和特定于请求的安全信息</td>
+</tr>
+<tr>
+<td>Authentication</td>
+<td>特定于Spring Security的principal</td>
+</tr>
+<tr>
+<td>GrantedAuthority</td>
+<td>对某个principal的应用范围内的授权许可</td>
+</tr>
+<tr>
+<td>UserDetail</td>
+<td>提供从应用程序的DAO或其他安全数据源构建Authentication对象所需的信息</td>
+</tr>
+<tr>
+<td>UserDetailsService</td>
+<td>接受String类型的用户名，创建并返回UserDetail</td>
+</tr>
+</tbody>
+</table>
+<p>对象认全了，剩下的问题是：这些信息跟着请求怎么进出？答案在 <code>SecurityContextPersistenceFilter</code>。</p>
+<h2 id="securitycontextpersistencefilter">SecurityContextPersistenceFilter</h2>
+<p>它负责在 Session 与请求之间搬运认证状态：请求进来时从 Session 取出已认证信息放进 <code>SecurityContext</code>，请求结束再写回。这样就不必每次请求都重新认证。</p>
+<h3 id="securitycontextrepository">SecurityContextRepository</h3>
+<p><code>SecurityContextRepository</code> 定义上下文的存取，接口只有几个方法：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SecurityContextRepository</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	 * 获取SecurityContext对象</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	 */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	SecurityContext </span><span style="color:#6F42C1;--shiki-dark:#B392F0">loadContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(HttpRequestResponseHolder </span><span style="color:#E36209;--shiki-dark:#FFAB70">requestResponseHolder</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	 * 存储SecurityContext</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	 */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> saveContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(SecurityContext </span><span style="color:#E36209;--shiki-dark:#FFAB70">context</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, HttpServletRequest </span><span style="color:#E36209;--shiki-dark:#FFAB70">request</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, HttpServletResponse </span><span style="color:#E36209;--shiki-dark:#FFAB70">response</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	 * 判断是否存在SecurityContext对象</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	 */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> containsContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(HttpServletRequest </span><span style="color:#E36209;--shiki-dark:#FFAB70">request</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>默认实现是 <code>HttpSessionSecurityContextRepository</code>，把 <code>SecurityContext</code> 存进 HttpSession。</p>
+<p>先是 <code>loadContext</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> SecurityContext </span><span style="color:#6F42C1;--shiki-dark:#B392F0">loadContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(HttpRequestResponseHolder requestResponseHolder) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 获取对有的Request和Response对象</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		HttpServletRequest request </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> requestResponseHolder.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getRequest</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		HttpServletResponse response </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> requestResponseHolder.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getResponse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">		// 获取HttpSession对象</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		HttpSession httpSession </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getSession</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 从HttpSession中获取SecurityContext对象</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		SecurityContext context </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> readSecurityContextFromSession</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(httpSession);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (context </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// 如果HttpSession中不存在SecurityContext对象就创建一个</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// SecurityContextHolder.createEmptyContext();</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// 默认是ThreadLocalSecurityContextHolderStrategy存储在本地线程中</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			context </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> generateNewContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.logger.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isTraceEnabled</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">				this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.logger.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">trace</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(LogMessage.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">format</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Created %s"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, context));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		}</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">		// 包装Request和Response对象</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		SaveToSessionResponseWrapper wrappedResponse </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SaveToSessionResponseWrapper</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(response, request,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">				httpSession </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, context);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		requestResponseHolder.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setResponse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(wrappedResponse);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		requestResponseHolder.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setRequest</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SaveToSessionRequestWrapper</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(request, wrappedResponse));</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> context;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	}</span></span></code></pre>
+<p>再看 <code>saveContext</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> saveContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(SecurityContext context, HttpServletRequest request, HttpServletResponse response) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		SaveContextOnUpdateOrErrorResponseWrapper responseWrapper </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> WebUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getNativeResponse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(response,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">				SaveContextOnUpdateOrErrorResponseWrapper.class);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		Assert.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">state</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(responseWrapper </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, () </span><span style="color:#D73A49;--shiki-dark:#F97583">-></span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "Cannot invoke saveContext on response "</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> response</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">				+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> ". You must use the HttpRequestResponseHolder.response after invoking loadContext"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		responseWrapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">saveContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(context);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	}</span></span></code></pre>
+<p>继续往下看保存的落地逻辑：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		protected</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> saveContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(SecurityContext context) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// 获取Authentication对象</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Authentication authentication </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> context.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAuthentication</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// 获取HttpSession对象</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			HttpSession httpSession </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getSession</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			//</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			String springSecurityContextKey </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HttpSessionSecurityContextRepository.this.springSecurityContextKey;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// See SEC-776</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (authentication </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">|</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HttpSessionSecurityContextRepository.this.trustResolver.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isAnonymous</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(authentication)) { </span><span style="color:#D73A49;--shiki-dark:#F97583">|</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">				if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (httpSession </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> &#x26;&#x26;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.authBeforeExecution </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">					// SEC-1587 A non-anonymous context may still be in the session</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">					// SEC-1735 remove if the contextBeforeExecution was not anonymous</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">					httpSession.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">removeAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(springSecurityContextKey);</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">					this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.isSaveContextInvoked </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">				}</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">				if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.logger.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isDebugEnabled</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">					if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (authentication </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">						this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.logger.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">debug</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Did not store empty SecurityContext"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">					}</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">					else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">						this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.logger.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">debug</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Did not store anonymous SecurityContext"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">					}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">				}</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">				return</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			httpSession </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (httpSession </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> httpSession </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> createNewSessionIfAllowed</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(context, authentication);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// If HttpSession exists, store current SecurityContext but only if it has</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// actually changed in this thread (see SEC-37, SEC-1307, SEC-1528)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (httpSession </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// We may have a new session, so check also whether the context attribute</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// is set SEC-1561</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">				if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#6F42C1;--shiki-dark:#B392F0">contextChanged</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(context) </span><span style="color:#D73A49;--shiki-dark:#F97583">||</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> httpSession.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(springSecurityContextKey) </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">					// HttpSession 中存储SecurityContext</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">					httpSession.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(springSecurityContextKey, context);</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">					this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.isSaveContextInvoked </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">					if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.logger.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isDebugEnabled</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">						this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.logger.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">debug</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(LogMessage.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">format</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Stored %s to HttpSession [%s]"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, context, httpSession));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">					}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">				}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		}</span></span></code></pre>
+<p>最后是 <code>containsContext</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> containsContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(HttpServletRequest request) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">		// 获取HttpSession</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		HttpSession session </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getSession</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (session </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		}</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">		// 从session中能获取就返回true否则false</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> session.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.springSecurityContextKey) </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	}</span></span></code></pre>
+<h3 id="securitycontextpersistencefilter-1">SecurityContextPersistenceFilter</h3>
+<p>接着看过滤器自身的处理逻辑：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> doFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(HttpServletRequest request, HttpServletResponse response, FilterChain chain)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			throws IOException, ServletException {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">		// 同一个请求之处理一次</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(FILTER_APPLIED) </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			chain.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">doFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(request, response);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			return</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		}</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">		// 更新状态</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(FILTER_APPLIED, Boolean.TRUE);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">		// 是否提前创建 HttpSession</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.forceEagerSessionCreation) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// 创建HttpSession</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			HttpSession session </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getSession</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.logger.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isDebugEnabled</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x26;&#x26;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> session.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isNew</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">				this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.logger.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">debug</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(LogMessage.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">format</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Created session %s eagerly"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, session.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		}</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">		// 把Request和Response对象封装为HttpRequestResponseHolder对象</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		HttpRequestResponseHolder holder </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> HttpRequestResponseHolder</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(request, response);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">		// 获取SecurityContext对象</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		SecurityContext contextBeforeChainExecution </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.repo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">loadContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(holder);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// SecurityContextHolder绑定SecurityContext对象</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			SecurityContextHolder.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(contextBeforeChainExecution);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (contextBeforeChainExecution.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAuthentication</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">				logger.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">debug</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Set SecurityContextHolder to empty SecurityContext"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			}</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">				if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.logger.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isDebugEnabled</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">					this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.logger</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">							.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">debug</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(LogMessage.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">format</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Set SecurityContextHolder to %s"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, contextBeforeChainExecution));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">				}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			}</span><span style="color:#6A737D;--shiki-dark:#6A737D">// 结束交给下一个过滤器处理</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			chain.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">doFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(holder.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getRequest</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), holder.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getResponse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		}</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		finally</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// 当其他过滤器都处理完成后</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			SecurityContext contextAfterChainExecution </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> SecurityContextHolder.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// 移除SecurityContextHolder中的Security</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			SecurityContextHolder.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">clearContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// 把</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">			this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.repo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">saveContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(contextAfterChainExecution, holder.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getRequest</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), holder.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getResponse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// 存储Context在HttpSession中</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">removeAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(FILTER_APPLIED);</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">			this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.logger.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">debug</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Cleared SecurityContextHolder to complete request"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	}</span></span></code></pre>
+<p>到这里认证信息的流转就清楚了：认证结果 <code>Authentication</code> 存在 <code>SecurityContext</code> 里，<code>SecurityContext</code> 又跟着请求在 HttpSession 与 <code>ThreadLocal</code> 之间往返。</p>
+<p><img src="/blog/security-09-context-persistence/7.png" alt="图示"></p> <div class="post-copyright"> <p><strong>本文标题：</strong>SecurityContextPersistenceFilter：登录态存在哪、怎么取回来</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/security-09-context-persistence/">https://zhanzhenguan.github.io/blog/security-09-context-persistence/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2025-02-11T00:00:00.000Z">2025-02-11</time> </div> <a class="title" href="/blog/security-01-first-look/">Spring Security 入门：概念、过滤器链与第一个登录</a> <p>Spring Security 用一条过滤器链把认证与授权串起来，配置只是这条链的外壳。从概念、四份 XML 配置讲起，用 JSP 环境跑通默认登录页、自定义登录页、CSRF 报错与修复、数据库认证、BCrypt 加密、记住我，再到注解与标签两种授权方式。</p> </li><li> <div class="meta"> <time datetime="2025-02-11T00:00:00.000Z">2025-02-11</time> </div> <a class="title" href="/blog/security-02-source-overview/">四个 jar 与五个核心对象：源码怎么读</a> <p>Spring Security 的对象模型比想象中小：SecurityContextHolder 存上下文、Authentication 装认证结果、UserDetails 描述用户、GrantedAuthority 表示权限。认全这五个对象，再顺着 UsernamePasswordAuthenticationFilter 走到 ProviderManager 与 DaoAuthenticationProvider，一次登录到底发生了什么就清楚了。</p> </li><li> <div class="meta"> <time datetime="2025-02-11T00:00:00.000Z">2025-02-11</time> </div> <a class="title" href="/blog/security-03-request-flow/">请求流转的本质：过滤器链怎么串起来</a> <p>DelegatingFilterProxy 只是入口，真正干活的是它从容器里取出的 FilterChainProxy。顺着 init、doFilter、doFilterInternal 三步走完，看清过滤器链怎么按路径匹配、链尾的 ExceptionTranslationFilter 与 FilterSecurityInterceptor 各自负责什么，以及默认登录页从哪来。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/security-08-csrf-filter/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">CsrfFilter：令牌怎么发、怎么校验、什么时候该关</div> </a> <a class="next" href="/blog/security-10-sso-jwt/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">单点登录原理与 JWT 实现</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"SecurityContextPersistenceFilter：登录态存在哪、怎么取回来","description":"登录态不被反复认证，靠的是 SecurityContextPersistenceFilter：请求进来从 HttpSession 载入 SecurityContext，请求结束再写回。顺着 SecurityContextRepository 的 loadContext、saveContext、containsContext 三个方法，能看清登录态在请求之间怎么流转。","datePublished":"2025-02-11T00:00:00.000Z","dateModified":"2025-02-11T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/security-09-context-persistence/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

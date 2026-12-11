@@ -1,0 +1,399 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="FilterChainProxy 由 XmlBeanDefinitionReader 解析 security:http 后注册，解析链一路从 ContextLoaderListener 走到 HttpSecurityBeanDefinitionParser。把 refresh、obtainFreshBeanFactory、parseBeanDefinitions、parseCustomElement 这几层串起来，四个疑问自然有答案。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="初始化的本质：配置怎么变成一个过滤器链"><meta property="og:description" content="FilterChainProxy 由 XmlBeanDefinitionReader 解析 security:http 后注册，解析链一路从 ContextLoaderListener 走到 HttpSecurityBeanDefinitionParser。把 refresh、obtainFreshBeanFactory、parseBeanDefinitions、parseCustomElement 这几层串起来，四个疑问自然有答案。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/security-04-initialization/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>初始化的本质：配置怎么变成一个过滤器链</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/springsecurity/">SpringSecurity</a>  <span class="sep">/</span> <span class="current">初始化的本质：配置怎么变成一个过滤器链</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>初始化的本质：配置怎么变成一个过滤器链</h1> <div class="meta"> <time datetime="2025-02-11T00:00:00.000Z">2025年2月11日</time>  <span>· 约 2 分钟</span> <span>· 705 字</span> <span class="meta-tags"> <a class="tag" href="/tags/spring-security/">#Spring Security</a><a class="tag" href="/tags/spring/">#Spring</a><a class="tag" href="/tags/5b804b05/">#源码</a><a class="tag" href="/tags/java/">#Java</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Spring Security 学习笔记 </div> <ol> <li><a href="/blog/security-01-first-look/">Spring Security 入门：概念、过滤器链与第一个登录</a></li><li><a href="/blog/security-02-source-overview/">四个 jar 与五个核心对象：源码怎么读</a></li><li><a href="/blog/security-03-request-flow/">请求流转的本质：过滤器链怎么串起来</a></li><li class="current">初始化的本质：配置怎么变成一个过滤器链（本文）</li><li><a href="/blog/security-05-httpsecurity/">HttpSecurity 的设计：链式配置背后的建造者</a></li><li><a href="/blog/security-06-securityconfigurer/">SecurityConfigurer：每一个配置项都是一段装配逻辑</a></li><li><a href="/blog/security-07-authorization/">权限管理原理：从 FilterSecurityInterceptor 到投票器</a></li><li><a href="/blog/security-08-csrf-filter/">CsrfFilter：令牌怎么发、怎么校验、什么时候该关</a></li><li><a href="/blog/security-09-context-persistence/">SecurityContextPersistenceFilter：登录态存在哪、怎么取回来</a></li><li><a href="/blog/security-10-sso-jwt/">单点登录原理与 JWT 实现</a></li><li><a href="/blog/security-11-jwt-token/">基于 JWT 的 Token 处理：签发、校验与续期</a></li><li><a href="/blog/security-12-oauth2/">OAuth2.0 的四种授权模式与落地</a></li> </ol> </div> <p>上一篇走完一次请求的处理流程，留下的问题都指向同一个地方：<code>FilterChainProxy</code> 是谁、什么时候创建出来的。答案在容器启动阶段——Spring Security 的配置被当成普通的 Spring 配置解析，<code>security:http</code> 标签的解析结果就是一条过滤器链。</p>
+<h2 id="四个疑问">四个疑问</h2>
+<p>请求到来时由 <code>FilterChainProxy</code> 匹配过滤器链，那这条链本身是什么时候、由谁装配的？</p>
+<p><img src="/blog/security-04-initialization/1.png" alt="图示"></p>
+<p>围绕这一点，有四个问题要回答：</p>
+<ol>
+<li>FilterChainProxy什么时候创建的?</li>
+<li>过滤器链和对应的过滤器什么时候创建的？</li>
+<li>怎么把自定义的过滤器添加到过滤器链中?</li>
+<li>请求和过滤器的匹配规则是什么?</li>
+</ol>
+<h2 id="从-contextloaderlistener-到配置解析">从 ContextLoaderListener 到配置解析</h2>
+<h3 id="解析入口">解析入口</h3>
+<p>解析发生在 Spring 容器启动阶段。跟一遍 <code>refresh()</code>，就能看到配置文件在哪一步被读进来、解析结果又存到了哪里。</p>
+<p>启动时先触发 <code>web.xml</code> 里配的 <code>ContextLoaderListener</code>：</p>
+<p><img src="/blog/security-04-initialization/2.png" alt="图示"></p>
+<p>进入 <code>initWebApplicationContext</code>：</p>
+<p><img src="/blog/security-04-initialization/3.png" alt="图示"></p>
+<p>再进 <code>configureAndRefreshWebApplicationContext</code>，容器的初始化都在 <code>refresh()</code> 里：</p>
+<p><img src="/blog/security-04-initialization/4.png" alt="图示"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> refresh</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() throws BeansException, IllegalStateException {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		synchronized</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.startupShutdownMonitor) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// Prepare this context for refreshing.</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			 * 前戏，做容器刷新前的准备工作</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			 * 1、设置容器的启动时间</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			 * 2、设置活跃状态为true</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			 * 3、设置关闭状态为false</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			 * 4、获取Environment对象，并加载当前系统的属性值到Environment对象中</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			 * 5、准备监听器和事件的集合对象，默认为空的集合</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			 */</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">			prepareRefresh</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// Tell the subclass to refresh the internal bean factory.</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// 创建容器对象：DefaultListableBeanFactory</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// 加载xml配置文件的属性值到当前工厂中，最重要的就是BeanDefinition</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			ConfigurableListableBeanFactory beanFactory </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> obtainFreshBeanFactory</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// Prepare the bean factory for use in this context.</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">			// beanFactory的准备工作，对各种属性进行填充</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">			prepareBeanFactory</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanFactory);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// Allows post-processing of the bean factory in context subclasses.</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// 子类覆盖方法做额外的处理，此处我们自己一般不做任何扩展工作，但是可以查看web中的代码，是有具体实现的</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">				postProcessBeanFactory</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanFactory);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// Invoke factory processors registered as beans in the context.</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// 调用各种beanFactory处理器</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">				invokeBeanFactoryPostProcessors</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanFactory);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// Register bean processors that intercept bean creation.</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// 注册bean处理器，这里只是注册功能，真正调用的是getBean方法</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">				registerBeanPostProcessors</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanFactory);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// Initialize message source for this context.</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// 为上下文初始化message源，即不同语言的消息体，国际化处理,在springmvc的时候通过国际化的代码重点讲</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">				initMessageSource</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// Initialize event multicaster for this context.</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// 初始化事件监听多路广播器</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">				initApplicationEventMulticaster</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// Initialize other special beans in specific context subclasses.</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// 留给子类来初始化其他的bean</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">				onRefresh</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// Check for listener beans and register them.</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// 在所有注册的bean中查找listener bean,注册到消息广播器中</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">				registerListeners</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// Instantiate all remaining (non-lazy-init) singletons.</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// 初始化剩下的单实例（非懒加载的）</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">				finishBeanFactoryInitialization</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanFactory);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// Last step: publish corresponding event.</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// 完成刷新过程，通知生命周期处理器lifecycleProcessor刷新过程，同时发出ContextRefreshEvent通知别人</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">				finishRefresh</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (BeansException </span><span style="color:#E36209;--shiki-dark:#FFAB70">ex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">				if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (logger.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isWarnEnabled</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">					logger.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">warn</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Exception encountered during context initialization - "</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">							"cancelling refresh attempt: "</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ex);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">				}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// Destroy already created singletons to avoid dangling resources.</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// 为防止bean资源占用，在异常处理中，销毁已经在前面过程中生成的单件bean</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">				destroyBeans</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// Reset 'active' flag.</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// 重置active标志</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">				cancelRefresh</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ex);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// Propagate exception to caller.</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">				throw</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ex;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			finally</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// Reset common introspection caches in Spring's core, since we</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">				// might not ever need metadata for singleton beans anymore...</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">				resetCommonCaches</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	}</span></span></code></pre>
+<p>配置文件的加载解析在 <code>obtainFreshBeanFactory()</code> 里：</p>
+<p><img src="/blog/security-04-initialization/5.png" alt="图示"></p>
+<p>接着往下：</p>
+<p><img src="/blog/security-04-initialization/6.png" alt="图示"></p>
+<p>→ <code>refreshBeanFactory</code>：</p>
+<p><img src="/blog/security-04-initialization/7.png" alt="图示"></p>
+<p>这一段调用层级较深，只贴关键几层：</p>
+<p><img src="/blog/security-04-initialization/8.png" alt="图示"></p>
+<p>→ <code>loadBeanDefinitions(beanFactory)</code>：</p>
+<p><img src="/blog/security-04-initialization/9.png" alt="图示"></p>
+<p>→ <code>loadBeanDefinitions(resource)</code>：</p>
+<p><img src="/blog/security-04-initialization/10.png" alt="图示"></p>
+<p>→ <code>doLoadBeanDefinitions</code>，把 XML 文档交给 reader：</p>
+<p><img src="/blog/security-04-initialization/11.png" alt="图示"></p>
+<p>→ <code>registerBeanDefinitions</code>：</p>
+<p><img src="/blog/security-04-initialization/12.png" alt="图示"></p>
+<p><img src="/blog/security-04-initialization/13.png" alt="图示"></p>
+<p><img src="/blog/security-04-initialization/14.png" alt="图示"></p>
+<p><img src="/blog/security-04-initialization/15.png" alt="图示"></p>
+<p><img src="/blog/security-04-initialization/16.png" alt="图示"></p>
+<p>到这一步才开始真正的节点解析：</p>
+<p><img src="/blog/security-04-initialization/17.png" alt="图示"></p>
+<h3 id="解析过程">解析过程</h3>
+<p><code>registerBeanDefinitions</code> 里创建 <code>BeanDefinitionDocumentReader</code> 并解析文档：</p>
+<p><img src="/blog/security-04-initialization/18.png" alt="图示"></p>
+<p>进入实现方法：</p>
+<p><img src="/blog/security-04-initialization/19.png" alt="图示"></p>
+<p><code>doRegisterBeanDefinitions</code> 把文档交给 <code>parseBeanDefinitions</code>：</p>
+<p><img src="/blog/security-04-initialization/20.png" alt="图示"></p>
+<p><code>parseBeanDefinitions</code> 按命名空间分流：默认命名空间走 <code>parseDefaultElement</code>，自定义命名空间走 <code>parseCustomElement</code>：</p>
+<p><img src="/blog/security-04-initialization/21.png" alt="图示"></p>
+<p><code>parseDefaultElement</code> 处理 <code>&#x3C;bean></code>、<code>&#x3C;import></code>、<code>&#x3C;alias></code> 这些 Spring 原生标签：</p>
+<p><img src="/blog/security-04-initialization/22.png" alt="图示"></p>
+<p>Spring Security 的标签属于自定义命名空间，入口在 <code>parseCustomElement</code>：</p>
+<p><img src="/blog/security-04-initialization/23.png" alt="图示"></p>
+<p>由 <code>NamespaceHandler</code> 分发到具体的 <code>BeanDefinitionParser</code>：</p>
+<p><img src="/blog/security-04-initialization/24.png" alt="图示"></p>
+<h3 id="解析器">解析器</h3>
+<p>配置里用到几个标签：<code>security:http</code>、<code>security:authentication-manager</code>、<code>security:user-service</code> 等。</p>
+<p><img src="/blog/security-04-initialization/25.png" alt="图示"></p>
+<p>每个标签都有对应的解析器，注册在 <code>SecurityNamespaceHandler</code> 里：</p>
+<p><img src="/blog/security-04-initialization/26.png" alt="图示"></p>
+<p><img src="/blog/security-04-initialization/27.png" alt="图示"></p>
+<p><img src="/blog/security-04-initialization/28.png" alt="图示"></p>
+<p><code>SecurityNamespaceHandler</code> 的 <code>parsers</code> 就是标签名到解析器的映射：</p>
+<p><img src="/blog/security-04-initialization/29.png" alt="图示"></p>
+<h3 id="http-标签的解析">http 标签的解析</h3>
+<p>第一个被解析的是 <code>security:http</code>：</p>
+<p><img src="/blog/security-04-initialization/30.png" alt="图示"></p>
+<p>分发逻辑很直接：</p>
+<ul>
+<li>先判断节点是否合法</li>
+<li>取到标签名称</li>
+<li>按名称找对应的解析器</li>
+<li>交给解析器处理</li>
+</ul>
+<p><img src="/blog/security-04-initialization/31.png" alt="图示"></p>
+<p><code>HttpSecurityBeanDefinitionParser</code> 才是 <code>security:http</code> 的正主：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> BeanDefinition </span><span style="color:#6F42C1;--shiki-dark:#B392F0">parse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Element element, ParserContext pc) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // CompositeComponentDefinition  保存内嵌的BeanDefinition</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		CompositeComponentDefinition compositeDef </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> CompositeComponentDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">				element.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getTagName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), pc.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">extractSource</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element));</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	    // compositeDef定义保存在了 父容器中</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		pc.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">pushContainingComponent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(compositeDef);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">		// 完成FilterChainProxy的注册</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">		registerFilterChainProxyIfNecessary</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(pc, pc.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">extractSource</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element));</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">		// Obtain the filter chains and add the new chain to it</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		BeanDefinition listFactoryBean </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pc.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getRegistry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getBeanDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">				BeanIds.FILTER_CHAINS);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		List&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">BeanReference</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> filterChains </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (List</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">BeanReference</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8">) listFactoryBean</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">				.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPropertyValues</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPropertyValue</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"sourceList"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getValue</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">		// createFilterChain(element, pc) 创建对应的过滤器并添加到了filterChains这个过滤器链中</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		filterChains.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">createFilterChain</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element, pc));</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		pc.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">popAndRegisterContainingComponent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	}</span></span></code></pre>
+<p>这段代码干了三件事：</p>
+<ul>
+<li>用 <code>CompositeComponentDefinition</code> 保存嵌套的 BeanDefinition 信息</li>
+<li>注册 <code>FilterChainProxy</code></li>
+<li>创建过滤器与过滤器链</li>
+</ul>
+<h3 id="filterchainproxy-的注册">FilterChainProxy 的注册</h3>
+<p><code>registerFilterChainProxyIfNecessary()</code> 负责注册过程：</p>
+<p><img src="/blog/security-04-initialization/32.png" alt="图示"></p>
+<p>Spring Security 把几个关键 beanId 写成了常量：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> abstract</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BeanIds</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	private</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String PREFIX </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "org.springframework.security."</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	 * The "global" AuthenticationManager instance, registered by the</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	 * &#x3C;authentication-manager> element</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	 */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String AUTHENTICATION_MANAGER </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> PREFIX </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "authenticationManager"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	/** External alias for FilterChainProxy bean, for use in web.xml files */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String SPRING_SECURITY_FILTER_CHAIN </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "springSecurityFilterChain"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String CONTEXT_SOURCE_SETTING_POST_PROCESSOR </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> PREFIX</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "contextSettingPostProcessor"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String USER_DETAILS_SERVICE </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> PREFIX </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "userDetailsService"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String USER_DETAILS_SERVICE_FACTORY </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> PREFIX</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "userDetailsServiceFactory"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String METHOD_ACCESS_MANAGER </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> PREFIX</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "defaultMethodAccessManager"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String FILTER_CHAIN_PROXY </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> PREFIX </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "filterChainProxy"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String FILTER_CHAINS </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> PREFIX </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "filterChains"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String METHOD_SECURITY_METADATA_SOURCE_ADVISOR </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> PREFIX</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "methodSecurityMetadataSourceAdvisor"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String EMBEDDED_APACHE_DS </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> PREFIX</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "apacheDirectoryServerContainer"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String CONTEXT_SOURCE </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> PREFIX </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "securityContextSource"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String DEBUG_FILTER </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> PREFIX </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "debugFilter"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="创建过滤器">创建过滤器</h3>
+<p>默认过滤器在 <code>createFilterChainProxy</code> 里装配：</p>
+<p><img src="/blog/security-04-initialization/33.png" alt="图示"></p>
+<p>进入方法内部：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> BeanReference </span><span style="color:#6F42C1;--shiki-dark:#B392F0">createFilterChain</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Element element, ParserContext pc) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 判断是否需要Security拦截</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    boolean</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> secured </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> !</span><span style="color:#24292E;--shiki-dark:#E1E4E8">OPT_SECURITY_NONE.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">equals</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ATT_SECURED));</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#24292E;--shiki-dark:#E1E4E8">secured) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 如果没配置pattern属性并且配置了request-matcher-ref为空 添加错误信息</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#24292E;--shiki-dark:#E1E4E8">StringUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hasText</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ATT_PATH_PATTERN)) </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x26;&#x26;</span><span style="color:#D73A49;--shiki-dark:#F97583"> !</span><span style="color:#24292E;--shiki-dark:#E1E4E8">StringUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hasText</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ATT_REQUEST_MATCHER_REF)) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            pc.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getReaderContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">error</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"The '"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ATT_SECURED </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "' attribute must be used in combination with"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> " the '"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ATT_PATH_PATTERN </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "' or '"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ATT_REQUEST_MATCHER_REF </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "' attributes."</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, pc.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">extractSource</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> n </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; n </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> element.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getChildNodes</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getLength</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(); n</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 如果有子节点则添加错误信息</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (element.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getChildNodes</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">item</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(n) </span><span style="color:#D73A49;--shiki-dark:#F97583">instanceof</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Element) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                pc.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getReaderContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">error</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"If you are using &#x3C;http> to define an unsecured pattern, "</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "it cannot contain child elements."</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, pc.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">extractSource</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 创建过滤器链</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> createSecurityFilterChainBean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element, pc, Collections.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">emptyList</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // portMapper、portResolver主要提供给SSL相关类使用</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> BeanReference portMapper </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> createPortMapper</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element, pc);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> BeanReference portResolver </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> createPortResolver</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(portMapper, pc);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 新建一个空的authenticationProviders集合</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    ManagedList&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">BeanReference</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> authenticationProviders </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ManagedList&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">BeanReference</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>();</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 通过空的authenticationProviders集合产生一个AuthenticationManager的bean定义</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    BeanReference authenticationManager </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> createAuthenticationManager</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element, pc, authenticationProviders);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 是否全采用默认配置</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    boolean</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> forceAutoConfig </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isDefaultHttpConfig</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 看下面</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    HttpConfigurationBuilder httpBldr </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> HttpConfigurationBuilder</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element, forceAutoConfig, pc, portMapper, portResolver, authenticationManager);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 看下面</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    AuthenticationConfigBuilder authBldr </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AuthenticationConfigBuilder</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element, forceAutoConfig, pc, httpBldr.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getSessionCreationPolicy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), httpBldr.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getRequestCache</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), authenticationManager, httpBldr.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getSessionStrategy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), portMapper, portResolver, httpBldr.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getCsrfLogoutHandler</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 配置logoutHandlers</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    httpBldr.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setLogoutHandlers</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(authBldr.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getLogoutHandlers</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    httpBldr.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setEntryPoint</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(authBldr.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getEntryPointBean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    httpBldr.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAccessDeniedHandler</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(authBldr.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAccessDeniedHandlerBean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 向AuthenticationProviders中添加provider</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    authenticationProviders.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addAll</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(authBldr.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getProviders</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    List&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">OrderDecorator</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> unorderedFilterChain </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ArrayList&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">OrderDecorator</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 向FilterChain链中添加filters</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    unorderedFilterChain.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addAll</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(httpBldr.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getFilters</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    unorderedFilterChain.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addAll</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(authBldr.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getFilters</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 添加自定义的Filter，也就是custom-filter标签定义的Filter</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    unorderedFilterChain.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addAll</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">buildCustomFilterList</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element, pc));</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 对过滤器进行排序</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Collections.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sort</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(unorderedFilterChain, </span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> OrderComparator</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 校验过滤器是否有效</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    checkFilterChainOrder</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(unorderedFilterChain, pc, pc.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">extractSource</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element));</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // The list of filter beans</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    List&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">BeanMetadataElement</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> filterChain </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ManagedList&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">BeanMetadataElement</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (OrderDecorator od </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> unorderedFilterChain) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        filterChain.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(od.bean);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 创建SecurityFilterChain</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> createSecurityFilterChainBean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element, pc, filterChain);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>先看 <code>HttpConfigurationBuilder</code> 的构造方法，一批基础过滤器在这里就位：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> HttpConfigurationBuilder</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Element element, </span><span style="color:#D73A49;--shiki-dark:#F97583">boolean</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> addAllAuth, ParserContext pc, BeanReference portMapper, BeanReference portResolver, BeanReference authenticationManager) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.httpElt </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> element;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.addAllAuth </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> addAllAuth;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.pc </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pc;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.portMapper </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> portMapper;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.portResolver </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> portResolver;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.matcherType </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> MatcherType.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">fromElement</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 获取子标签intercept-url</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    interceptUrls </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> DomUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getChildElementsByTagName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element, Elements.INTERCEPT_URL);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (Element urlElt </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> interceptUrls) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 判断子标签intercept-url是否配置了filters属性</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 如果配置了filters属性添加错误消息,因为Security已经不再支持filters属性了</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (StringUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hasText</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(urlElt.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ATT_FILTERS))) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            pc.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getReaderContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">error</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"The use of </span><span style="color:#005CC5;--shiki-dark:#79B8FF">\"</span><span style="color:#032F62;--shiki-dark:#9ECBFF">filters='none'</span><span style="color:#005CC5;--shiki-dark:#79B8FF">\"</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> is no longer supported. Please define a"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> " separate &#x3C;http> element for the pattern you want to exclude and use the attribute"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> " </span><span style="color:#005CC5;--shiki-dark:#79B8FF">\"</span><span style="color:#032F62;--shiki-dark:#9ECBFF">security='none'</span><span style="color:#005CC5;--shiki-dark:#79B8FF">\"</span><span style="color:#032F62;--shiki-dark:#9ECBFF">."</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, pc.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">extractSource</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(urlElt));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 获取标签create-session属性</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    String createSession </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> element.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ATT_CREATE_SESSION);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (StringUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hasText</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(createSession)) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        sessionPolicy </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> createPolicy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(createSession);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 默认策略</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        sessionPolicy </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> SessionCreationPolicy.IF_REQUIRED;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 创建一系列过滤器</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createCsrfFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createSecurityContextPersistenceFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createSessionManagementFilters</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createWebAsyncManagerFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createRequestCacheFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createServletApiFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(authenticationManager);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createJaasApiFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createChannelProcessingFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createFilterSecurityInterceptor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(authenticationManager);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createAddHeadersFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>再看 <code>AuthenticationConfigBuilder</code>，认证相关的过滤器由它补上：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AuthenticationConfigBuilder</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Element element, </span><span style="color:#D73A49;--shiki-dark:#F97583">boolean</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> forceAutoConfig, ParserContext pc, SessionCreationPolicy sessionPolicy, BeanReference requestCache, BeanReference authenticationManager, BeanReference sessionStrategy, BeanReference portMapper, BeanReference portResolver, BeanMetadataElement csrfLogoutHandler) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.httpElt </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> element;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.pc </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pc;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.requestCache </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> requestCache;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 是否自动配置</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    autoConfig </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> forceAutoConfig </span><span style="color:#D73A49;--shiki-dark:#F97583">|</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "true"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">equals</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(element.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ATT_AUTO_CONFIG));</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 是否允许session</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.allowSessionCreation </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> sessionPolicy </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> SessionCreationPolicy.NEVER </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x26;&#x26;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> sessionPolicy </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> SessionCreationPolicy.STATELESS;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.portMapper </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> portMapper;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.portResolver </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> portResolver;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.csrfLogoutHandler </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> csrfLogoutHandler;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 创建一系列过滤器</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createAnonymousFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createRememberMeFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(authenticationManager);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createBasicFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(authenticationManager);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createFormLoginFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(sessionStrategy, authenticationManager);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createOpenIDLoginFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(sessionStrategy, authenticationManager);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createX509Filter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(authenticationManager);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createJeeFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(authenticationManager);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createLogoutFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createLoginPageFilterIfNeeded</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createUserDetailsServiceFactory</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    createExceptionTranslationFilter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>最后组装成 <code>SecurityFilterChain</code>：</p>
+<p><img src="/blog/security-04-initialization/34.png" alt="图示"></p>
+<p><code>security:http</code> 的解析到此结束，开头那几个问题也都能回答了。</p>
+<h3 id="回到开头的几个问题">回到开头的几个问题</h3>
+<p><strong>问题一：<code>web.xml</code> 里的过滤器名为什么必须是 <code>springSecurityFilterChain</code>？</strong></p>
+<p><img src="/blog/security-04-initialization/35.png" alt="图示"></p>
+<p><strong>问题二：<code>FilterChainProxy</code> 什么时候创建？</strong></p>
+<p><img src="/blog/security-04-initialization/36.png" alt="图示"></p>
+<p><strong>问题三：过滤器链与链上的过滤器什么时候创建？</strong></p>
+<p><img src="/blog/security-04-initialization/37.png" alt="图示"></p>
+<p><strong>问题四：自定义过滤器怎么加进链里？</strong></p>
+<p><img src="/blog/security-04-initialization/38.png" alt="图示"></p>
+<p><strong>问题五：请求与过滤器链的匹配规则是什么？</strong></p>
+<p><img src="/blog/security-04-initialization/39.png" alt="图示"></p> <div class="post-copyright"> <p><strong>本文标题：</strong>初始化的本质：配置怎么变成一个过滤器链</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/security-04-initialization/">https://zhanzhenguan.github.io/blog/security-04-initialization/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2025-02-11T00:00:00.000Z">2025-02-11</time> </div> <a class="title" href="/blog/security-01-first-look/">Spring Security 入门：概念、过滤器链与第一个登录</a> <p>Spring Security 用一条过滤器链把认证与授权串起来，配置只是这条链的外壳。从概念、四份 XML 配置讲起，用 JSP 环境跑通默认登录页、自定义登录页、CSRF 报错与修复、数据库认证、BCrypt 加密、记住我，再到注解与标签两种授权方式。</p> </li><li> <div class="meta"> <time datetime="2025-02-11T00:00:00.000Z">2025-02-11</time> </div> <a class="title" href="/blog/security-02-source-overview/">四个 jar 与五个核心对象：源码怎么读</a> <p>Spring Security 的对象模型比想象中小：SecurityContextHolder 存上下文、Authentication 装认证结果、UserDetails 描述用户、GrantedAuthority 表示权限。认全这五个对象，再顺着 UsernamePasswordAuthenticationFilter 走到 ProviderManager 与 DaoAuthenticationProvider，一次登录到底发生了什么就清楚了。</p> </li><li> <div class="meta"> <time datetime="2025-02-11T00:00:00.000Z">2025-02-11</time> </div> <a class="title" href="/blog/security-03-request-flow/">请求流转的本质：过滤器链怎么串起来</a> <p>DelegatingFilterProxy 只是入口，真正干活的是它从容器里取出的 FilterChainProxy。顺着 init、doFilter、doFilterInternal 三步走完，看清过滤器链怎么按路径匹配、链尾的 ExceptionTranslationFilter 与 FilterSecurityInterceptor 各自负责什么，以及默认登录页从哪来。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/security-03-request-flow/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">请求流转的本质：过滤器链怎么串起来</div> </a> <a class="next" href="/blog/security-05-httpsecurity/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">HttpSecurity 的设计：链式配置背后的建造者</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"初始化的本质：配置怎么变成一个过滤器链","description":"FilterChainProxy 由 XmlBeanDefinitionReader 解析 security:http 后注册，解析链一路从 ContextLoaderListener 走到 HttpSecurityBeanDefinitionParser。把 refresh、obtainFreshBeanFactory、parseBeanDefinitions、parseCustomElement 这几层串起来，四个疑问自然有答案。","datePublished":"2025-02-11T00:00:00.000Z","dateModified":"2025-02-11T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/security-04-initialization/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

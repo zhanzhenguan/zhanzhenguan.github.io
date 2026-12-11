@@ -1,0 +1,350 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Spring Security 的对象模型比想象中小：SecurityContextHolder 存上下文、Authentication 装认证结果、UserDetails 描述用户、GrantedAuthority 表示权限。认全这五个对象，再顺着 UsernamePasswordAuthenticationFilter 走到 ProviderManager 与 DaoAuthenticationProvider，一次登录到底发生了什么就清楚了。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="四个 jar 与五个核心对象：源码怎么读"><meta property="og:description" content="Spring Security 的对象模型比想象中小：SecurityContextHolder 存上下文、Authentication 装认证结果、UserDetails 描述用户、GrantedAuthority 表示权限。认全这五个对象，再顺着 UsernamePasswordAuthenticationFilter 走到 ProviderManager 与 DaoAuthenticationProvider，一次登录到底发生了什么就清楚了。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/security-02-source-overview/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>四个 jar 与五个核心对象：源码怎么读</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/springsecurity/">SpringSecurity</a>  <span class="sep">/</span> <span class="current">四个 jar 与五个核心对象：源码怎么读</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>四个 jar 与五个核心对象：源码怎么读</h1> <div class="meta"> <time datetime="2025-02-11T00:00:00.000Z">2025年2月11日</time>  <span>· 约 3 分钟</span> <span>· 1031 字</span> <span class="meta-tags"> <a class="tag" href="/tags/spring-security/">#Spring Security</a><a class="tag" href="/tags/spring/">#Spring</a><a class="tag" href="/tags/5b804b05/">#源码</a><a class="tag" href="/tags/java/">#Java</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Spring Security 学习笔记 </div> <ol> <li><a href="/blog/security-01-first-look/">Spring Security 入门：概念、过滤器链与第一个登录</a></li><li class="current">四个 jar 与五个核心对象：源码怎么读（本文）</li><li><a href="/blog/security-03-request-flow/">请求流转的本质：过滤器链怎么串起来</a></li><li><a href="/blog/security-04-initialization/">初始化的本质：配置怎么变成一个过滤器链</a></li><li><a href="/blog/security-05-httpsecurity/">HttpSecurity 的设计：链式配置背后的建造者</a></li><li><a href="/blog/security-06-securityconfigurer/">SecurityConfigurer：每一个配置项都是一段装配逻辑</a></li><li><a href="/blog/security-07-authorization/">权限管理原理：从 FilterSecurityInterceptor 到投票器</a></li><li><a href="/blog/security-08-csrf-filter/">CsrfFilter：令牌怎么发、怎么校验、什么时候该关</a></li><li><a href="/blog/security-09-context-persistence/">SecurityContextPersistenceFilter：登录态存在哪、怎么取回来</a></li><li><a href="/blog/security-10-sso-jwt/">单点登录原理与 JWT 实现</a></li><li><a href="/blog/security-11-jwt-token/">基于 JWT 的 Token 处理：签发、校验与续期</a></li><li><a href="/blog/security-12-oauth2/">OAuth2.0 的四种授权模式与落地</a></li> </ol> </div> <p>读 Spring Security 源码，先别急着进 <code>FilterChainProxy</code>。它的对象模型不大：一个存上下文的地方、一个表示认证结果的对象、一个提供用户的服务、一组权限，互相咬合。先把这几个对象认全，后面的过滤器链才有落点。</p>
+<p><img src="/blog/security-02-source-overview/1.png" alt="图示"></p>
+<h2 id="四个-jar-与核心对象">四个 jar 与核心对象</h2>
+<p>Spring Security 拆成 4 个 jar，职责划分得很清楚：</p>
+<table>
+<thead>
+<tr>
+<th>jar</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>spring-security-core</td>
+<td>SpringSecurity的核心jar包，认证和授权的核心代码都在这里面</td>
+</tr>
+<tr>
+<td>spring-security-config</td>
+<td>如果使用Spring Security XML名称空间进行配置或Spring Security的<br>Java configuration支持，则需要它</td>
+</tr>
+<tr>
+<td>spring-security-web</td>
+<td>用于Spring Security web身份验证服务和基于url的访问控制</td>
+</tr>
+<tr>
+<td>spring-security-test</td>
+<td>测试单元</td>
+</tr>
+</tbody>
+</table>
+<h3 id="securitycontextholder">SecurityContextHolder</h3>
+<p><code>SecurityContextHolder</code> 是最基础的一个对象，它持有当前请求的 <code>SecurityContext</code>，而 <code>SecurityContext</code> 里装的就是认证结果 <code>Authentication</code>。</p>
+<p><img src="/blog/security-02-source-overview/2.png" alt="图示"></p>
+<p>默认实现用 <code>ThreadLocal</code> 存上下文，所以同一个线程里任何位置都能拿到当前登录用户。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SecurityContext</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Serializable</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	Authentication </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAuthentication</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> setAuthentication</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Authentication </span><span style="color:#E36209;--shiki-dark:#FFAB70">authentication</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>存储策略有三种实现，通过 <code>SecurityContextHolder.getContextHolderStrategy()</code> 切换：</p>
+<p><img src="/blog/security-02-source-overview/3.png" alt="图示"></p>
+<table>
+<thead>
+<tr>
+<th>策略实现</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GlobalSecurityContextHolderStrategy</td>
+<td>把SecurityContext存储为static变量</td>
+</tr>
+<tr>
+<td>InheritableThreadLocalSecurityContextStrategy</td>
+<td>把SecurityContext存储在InheritableThreadLocal中<br>InheritableThreadLocal解决父线程生成的变量传递到子线程中进行使用</td>
+</tr>
+<tr>
+<td>ThreadLocalSecurityContextStrategy</td>
+<td>把SecurityContext存储在ThreadLocal中</td>
+</tr>
+</tbody>
+</table>
+<h3 id="authentication">Authentication</h3>
+<p><code>Authentication</code> 表示一次认证：既装 principal（用户本体）与 credentials（凭证），也装 authorities（权限）。接口声明如下：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Authentication</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Principal</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#6F42C1;--shiki-dark:#B392F0">Serializable</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 获取认证用户拥有的对应的权限</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	Collection&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#D73A49;--shiki-dark:#F97583"> GrantedAuthority</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAuthorities</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 获取哦凭证</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	Object </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getCredentials</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 存储有关身份验证请求的其他详细信息。这些可能是 IP地址、证书编号等</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	Object </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getDetails</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     // 获取用户信息 通常是 UserDetails 对象</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	Object </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPrincipal</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 是否认证</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isAuthenticated</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 设置认证状态</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> setAuthenticated</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">boolean</span><span style="color:#E36209;--shiki-dark:#FFAB70"> isAuthenticated</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">throws</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> IllegalArgumentException;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><img src="/blog/security-02-source-overview/4.png" alt="图示"></p>
+<p>三者的关系理清了，业务代码里取当前用户就是两行：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">hello</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(){</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Authentication authentication </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> SecurityContextHolder.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAuthentication</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Object principal </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> authentication.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPrincipal</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(principal </span><span style="color:#D73A49;--shiki-dark:#F97583">instanceof</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> UserDetails){</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        UserDetails userDetails </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (UserDetails) principal;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(userDetails.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getUsername</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "当前登录的账号是："</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userDetails.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getUsername</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "当前登录的账号-->"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> principal.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">toString</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>调用 <code>getContext()</code>返回的对象是 <code>SecurityContext</code>接口的一个实例，这个对象就是保存在线程中的。接下来将看到，Spring Security中的认证大都返回一个 <code>UserDetails</code>的实例作为principa。</p>
+<h3 id="userdetailsservice">UserDetailsService</h3>
+<p><code>Authentication</code> 里装当前用户的是 principal，通常可以强转成 <code>UserDetails</code>。这个接口是 Spring Security 对「用户」的定义：账号、密码、权限、四个状态位，全在里面。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UserDetails</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Serializable</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 对应的权限</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	Collection&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#D73A49;--shiki-dark:#F97583"> GrantedAuthority</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAuthorities</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 密码</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPassword</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 账号</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getUsername</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 账号是否过期</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isAccountNonExpired</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 是否锁定</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isAccountNonLocked</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 凭证是否过期</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isCredentialsNonExpired</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">	// 账号是否可用</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isEnabled</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>UserDetails</code> 的默认实现是 <code>User</code>。</p>
+<p><img src="/blog/security-02-source-overview/5.png" alt="图示"></p>
+<p>这个对象由谁提供？数据库认证那一步：<code>UserDetailsService</code> 只定义了一个 <code>loadUserByUsername</code>，实现里查库、组装 <code>UserDetails</code> 返回，认证流程拿到的就是它。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UserDetailsService</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	UserDetails </span><span style="color:#6F42C1;--shiki-dark:#B392F0">loadUserByUsername</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">username</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">throws</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> UsernameNotFoundException;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>UserDetailsService</code> 的常见实现：</p>
+<p><img src="/blog/security-02-source-overview/6.png" alt="图示"></p>
+<p>Spring Security 自带几种：内存 Map 版（<code>InMemoryUserDetailsManager</code>）、JDBC 版（<code>JdbcUserDetailsManager</code>），以及最常用的——自己实现一个查业务库。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * 用户的Service</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UserService</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UserDetailsService</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * UserService接口的实现类</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Service</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UserServiceImpl</span><span style="color:#D73A49;--shiki-dark:#F97583"> implements</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UserService</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Autowired</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    UserMapper userMapper;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 根据账号密码验证的方法</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * </span><span style="color:#D73A49;--shiki-dark:#F97583">@param</span><span style="color:#E36209;--shiki-dark:#FFAB70"> username</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * </span><span style="color:#D73A49;--shiki-dark:#F97583">@return</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * </span><span style="color:#D73A49;--shiki-dark:#F97583">@throws</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UsernameNotFoundException</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> UserDetails </span><span style="color:#6F42C1;--shiki-dark:#B392F0">loadUserByUsername</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">username</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">throws</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> UsernameNotFoundException {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        SysUser user </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userMapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">queryByUserName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(username);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"---------->"</span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8">user);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(user </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">){</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 账号对应的权限</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            List&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">SimpleGrantedAuthority</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> authorities </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ArrayList&#x3C;>();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            authorities.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SimpleGrantedAuthority</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"ROLE_USER"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 说明账号存在 {noop} 非加密的使用</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            UserDetails details </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> User</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(user.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getUserName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    ,user.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPassword</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    ,</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    ,</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    ,</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    ,</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    ,authorities);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> details;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UsernameNotFoundException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"账号不存在..."</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="grantedauthority">GrantedAuthority</h3>
+<p><code>Authentication</code> 里还有一个 <code>getAuthorities()</code>，返回 <code>GrantedAuthority</code> 数组。整个权限模型都围绕它展开，具体怎么用放到权限那一篇细讲。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> GrantedAuthority</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Serializable</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAuthority</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>几个核心对象对照：</p>
+<table>
+<thead>
+<tr>
+<th>核心对象</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SecurityContextHolder</td>
+<td>用于获取SecurityContext</td>
+</tr>
+<tr>
+<td>SecurityContext</td>
+<td>存放了Authentication和特定于请求的安全信息</td>
+</tr>
+<tr>
+<td>Authentication</td>
+<td>特定于Spring Security的principal</td>
+</tr>
+<tr>
+<td>GrantedAuthority</td>
+<td>对某个principal的应用范围内的授权许可</td>
+</tr>
+<tr>
+<td>UserDetail</td>
+<td>提供从应用程序的DAO或其他安全数据源构建Authentication对象所需的信息</td>
+</tr>
+<tr>
+<td>UserDetailsService</td>
+<td>接受String类型的用户名，创建并返回UserDetail</td>
+</tr>
+</tbody>
+</table>
+<p>这几个对象串起来，就是下面这条认证链路。</p>
+<h2 id="认证流程">认证流程</h2>
+<p>认证由过滤器发起，最终落在 <code>AuthenticationManager</code> 上。整条链路可以拆成四件事：</p>
+<ol>
+<li>校验账号是否存在</li>
+<li>校验密码是否匹配</li>
+<li>记住我：写 Cookie</li>
+<li>登录成功：跳转</li>
+</ol>
+<h3 id="usernamepasswordauthenticationfilter">UsernamePasswordAuthenticationFilter</h3>
+<p>认证逻辑在 <code>UsernamePasswordAuthenticationFilter</code> 里。它自己没有实现 <code>doFilter</code>，真正的入口在父类 <code>AbstractAuthenticationProcessingFilter</code>。</p>
+<p><img src="/blog/security-02-source-overview/7.png" alt="图示"></p>
+<p>父类 <code>doFilter</code> 做了请求匹配、调用子类认证、成功或失败后的处理，认证本身交给子类：</p>
+<p><img src="/blog/security-02-source-overview/8.png" alt="图示"></p>
+<p>主干代码如下：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">Authentication authenticationResult </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> attemptAuthentication</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(request, response);</span></span></code></pre>
+<p><code>attemptAuthentication</code> 才是真正做认证的地方，回到 <code>UsernamePasswordAuthenticationFilter</code> 看实现：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Authentication </span><span style="color:#6F42C1;--shiki-dark:#B392F0">attemptAuthentication</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(HttpServletRequest request, HttpServletResponse response)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			throws AuthenticationException {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.postOnly </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x26;&#x26;</span><span style="color:#D73A49;--shiki-dark:#F97583"> !</span><span style="color:#24292E;--shiki-dark:#E1E4E8">request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getMethod</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">equals</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"POST"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AuthenticationServiceException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Authentication method not supported: "</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> request.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getMethod</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		String username </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> obtainUsername</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(request);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		username </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (username </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> username </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> ""</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		username </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> username.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">trim</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		String password </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> obtainPassword</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(request);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		password </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (password </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> password </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> ""</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		UsernamePasswordAuthenticationToken authRequest </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UsernamePasswordAuthenticationToken</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(username, password);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">		// Allow subclasses to set the "details" property</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">		setDetails</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(request, authRequest);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAuthenticationManager</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">authenticate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(authRequest);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	}</span></span></code></pre>
+<p>这段代码做了五件事：</p>
+<ol>
+<li>只接受 POST 提交的登录请求</li>
+<li>从请求里取账号和密码</li>
+<li>组装成 <code>UsernamePasswordAuthenticationToken</code></li>
+<li>补上请求的详细信息（IP、SessionId 等）</li>
+<li>交给 <code>AuthenticationManager</code> 完成认证</li>
+</ol>
+<p>链路到这里出现了新对象：<code>AuthenticationManager</code>。</p>
+<h3 id="authenticationmanager">AuthenticationManager</h3>
+<p>接口只声明了一个 <code>authenticate</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AuthenticationManager</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	Authentication </span><span style="color:#6F42C1;--shiki-dark:#B392F0">authenticate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Authentication </span><span style="color:#E36209;--shiki-dark:#FFAB70">authentication</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">throws</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> AuthenticationException;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>默认实现是 <code>ProviderManager</code>，它持有一组 <code>AuthenticationProvider</code>，遍历后交给支持当前 token 的那个：</p>
+<p><img src="/blog/security-02-source-overview/9.png" alt="图示"></p>
+<p>默认装配的 provider 是 <code>DaoAuthenticationProvider</code>：</p>
+<p><img src="/blog/security-02-source-overview/10.png" alt="图示"></p>
+<p>认证逻辑落在 <code>AbstractUserDetailsAuthenticationProvider.authenticate</code>：</p>
+<p><img src="/blog/security-02-source-overview/11.png" alt="图示"></p>
+<p>取用户靠 <code>retrieveUser</code>，实现是 <code>DaoAuthenticationProvider</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	protected</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> UserDetails </span><span style="color:#6F42C1;--shiki-dark:#B392F0">retrieveUser</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String username, UsernamePasswordAuthenticationToken authentication)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			throws AuthenticationException {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">		prepareTimingAttackProtection</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // getUserDetailsService会获取到我们自定义的UserServiceImpl对象，也就是会走我们自定义的认证方法了</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			UserDetails loadedUser </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getUserDetailsService</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">loadUserByUsername</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(username);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (loadedUser </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">				throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> InternalAuthenticationServiceException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">						"UserDetailsService returned null, which is an interface contract violation"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			}</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> loadedUser;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		}</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (UsernameNotFoundException </span><span style="color:#E36209;--shiki-dark:#FFAB70">ex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">			mitigateAgainstTimingAttack</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(authentication);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			throw</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ex;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		}</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (InternalAuthenticationServiceException </span><span style="color:#E36209;--shiki-dark:#FFAB70">ex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			throw</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ex;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		}</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (Exception </span><span style="color:#E36209;--shiki-dark:#FFAB70">ex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> InternalAuthenticationServiceException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ex.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getMessage</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), ex);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	}</span></span></code></pre>
+<p>账号存在才继续比密码，比之前还有一道前置检查——账号是否锁定、是否过期、是否可用：</p>
+<p><img src="/blog/security-02-source-overview/12.png" alt="图示"></p>
+<p><img src="/blog/security-02-source-overview/13.png" alt="图示"></p>
+<p>检查通过后才是密码比对：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">additionalAuthenticationChecks</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(user, (UsernamePasswordAuthenticationToken) authentication);</span></span></code></pre>
+<p>比对逻辑在 <code>additionalAuthenticationChecks</code> 里：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">	protected</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> additionalAuthenticationChecks</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(UserDetails userDetails,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">			UsernamePasswordAuthenticationToken authentication) throws AuthenticationException {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 密码为空</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (authentication.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getCredentials</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">			this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.logger.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">debug</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Failed to authenticate since no credentials provided"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BadCredentialsException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.messages</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">					.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getMessage</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"AbstractUserDetailsAuthenticationProvider.badCredentials"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Bad credentials"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		}</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 获取表单提交的密码</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		String presentedPassword </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> authentication.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getCredentials</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">toString</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">		// 表单提交的密码和数据库查询的密码 比较是否相对</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">		if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.passwordEncoder.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">matches</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(presentedPassword, userDetails.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPassword</span><span style="color:#24292E;--shiki-dark:#E1E4E8">())) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">			this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.logger.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">debug</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Failed to authenticate since password does not match stored value"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">			throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BadCredentialsException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.messages</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">					.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getMessage</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"AbstractUserDetailsAuthenticationProvider.badCredentials"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Bad credentials"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">		}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">	}</span></span></code></pre>
+<p>比对交给 <code>PasswordEncoder</code>。非加密场景用 <code>NoOpPasswordEncoder</code>，直接等值比较：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> matches</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(CharSequence rawPassword, String encodedPassword) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rawPassword.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">toString</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">equals</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(encodedPassword);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><img src="/blog/security-02-source-overview/14.png" alt="图示"></p>
+<p>有加密则走对应的编码器，比如 <code>BCryptPasswordEncoder</code>：</p>
+<p><img src="/blog/security-02-source-overview/15.png" alt="图示"></p> <div class="post-copyright"> <p><strong>本文标题：</strong>四个 jar 与五个核心对象：源码怎么读</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/security-02-source-overview/">https://zhanzhenguan.github.io/blog/security-02-source-overview/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2025-02-11T00:00:00.000Z">2025-02-11</time> </div> <a class="title" href="/blog/security-01-first-look/">Spring Security 入门：概念、过滤器链与第一个登录</a> <p>Spring Security 用一条过滤器链把认证与授权串起来，配置只是这条链的外壳。从概念、四份 XML 配置讲起，用 JSP 环境跑通默认登录页、自定义登录页、CSRF 报错与修复、数据库认证、BCrypt 加密、记住我，再到注解与标签两种授权方式。</p> </li><li> <div class="meta"> <time datetime="2025-02-11T00:00:00.000Z">2025-02-11</time> </div> <a class="title" href="/blog/security-03-request-flow/">请求流转的本质：过滤器链怎么串起来</a> <p>DelegatingFilterProxy 只是入口，真正干活的是它从容器里取出的 FilterChainProxy。顺着 init、doFilter、doFilterInternal 三步走完，看清过滤器链怎么按路径匹配、链尾的 ExceptionTranslationFilter 与 FilterSecurityInterceptor 各自负责什么，以及默认登录页从哪来。</p> </li><li> <div class="meta"> <time datetime="2025-02-11T00:00:00.000Z">2025-02-11</time> </div> <a class="title" href="/blog/security-04-initialization/">初始化的本质：配置怎么变成一个过滤器链</a> <p>FilterChainProxy 由 XmlBeanDefinitionReader 解析 security:http 后注册，解析链一路从 ContextLoaderListener 走到 HttpSecurityBeanDefinitionParser。把 refresh、obtainFreshBeanFactory、parseBeanDefinitions、parseCustomElement 这几层串起来，四个疑问自然有答案。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/security-01-first-look/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">Spring Security 入门：概念、过滤器链与第一个登录</div> </a> <a class="next" href="/blog/security-03-request-flow/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">请求流转的本质：过滤器链怎么串起来</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"四个 jar 与五个核心对象：源码怎么读","description":"Spring Security 的对象模型比想象中小：SecurityContextHolder 存上下文、Authentication 装认证结果、UserDetails 描述用户、GrantedAuthority 表示权限。认全这五个对象，再顺着 UsernamePasswordAuthenticationFilter 走到 ProviderManager 与 DaoAuthenticationProvider，一次登录到底发生了什么就清楚了。","datePublished":"2025-02-11T00:00:00.000Z","dateModified":"2025-02-11T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/security-02-source-overview/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>
