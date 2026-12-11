@@ -1,0 +1,230 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="PG 的权限模型是四层：实例、数据库、schema、对象。CREATE USER 与 CREATE ROLE 的差别、用户登录必须有一个同名库的原因、切换库的两种方式；再往下把「建库 → 建 schema → 改属主 → 授权」走一遍，顺便解释 peer 认证为什么会把本地登录挡住。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="用户、数据库、schema 与权限授予"><meta property="og:description" content="PG 的权限模型是四层：实例、数据库、schema、对象。CREATE USER 与 CREATE ROLE 的差别、用户登录必须有一个同名库的原因、切换库的两种方式；再往下把「建库 → 建 schema → 改属主 → 授权」走一遍，顺便解释 peer 认证为什么会把本地登录挡住。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/pg-03-users-and-permissions/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>用户、数据库、schema 与权限授予</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/postgresql/">PostgreSQL</a>  <span class="sep">/</span> <span class="current">用户、数据库、schema 与权限授予</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>用户、数据库、schema 与权限授予</h1> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026年12月11日</time>  <span>· 约 4 分钟</span> <span>· 1195 字</span> <span class="meta-tags"> <a class="tag" href="/tags/postgresql/">#PostgreSQL</a><a class="tag" href="/tags/68051bf4/">#数据库</a><a class="tag" href="/tags/ba6e91fa/">#权限</a><a class="tag" href="/tags/psql/">#psql</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：PostgreSQL 学习笔记 </div> <ol> <li><a href="/blog/pg-01-overview-and-vs-mysql/">PostgreSQL 是什么：能力边界与选型对比</a></li><li><a href="/blog/pg-02-install-and-config/">安装与配置：yum 源、pg_hba、监听地址与日志</a></li><li class="current">用户、数据库、schema 与权限授予（本文）</li><li><a href="/blog/pg-04-data-types/">数据类型：从布尔到 jsonb、数组与复合类型</a></li><li><a href="/blog/pg-05-tables-and-triggers/">表、约束与触发器</a></li><li><a href="/blog/pg-06-tablespace-view-index/">表空间、视图、索引与物化视图</a></li><li><a href="/blog/pg-07-transaction-mvcc-lock/">事务、MVCC 与锁</a></li><li><a href="/blog/pg-08-backup-and-restore/">备份与恢复</a></li><li><a href="/blog/pg-09-migration-and-replication/">从 MySQL 迁移与主从复制</a></li> </ol> </div> <p>PG 的连接模型和 MySQL 有个根本差异：MySQL 是「先连实例，再 <code>USE db</code>」，PG 是「<strong>连接时必须指定一个数据库</strong>」。所以「建了用户却登录不上」几乎都跟这件事有关。</p>
+<h2 id="一psql-客户端">一、psql 客户端</h2>
+<p><code>psql</code> 既是交互式终端，也是命令行工具。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sh"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 查看可用参数</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">psql</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> --help</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 用指定用户、指定主机连接</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">psql</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -h</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 192.168.11.32</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -p</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 5432</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> laozheng</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -W</span></span></code></pre>
+<p>直接敲 <code>psql</code> 能进，是因为默认行为是「用当前系统用户名连本地 socket」：</p>
+<p><img src="/blog/pg-03-users-and-permissions/1.png" alt="图示"></p>
+<p>连接成功后看到的提示符是 <code>库名=#</code>（超级用户）或 <code>库名=></code>（普通用户）。</p>
+<p><img src="/blog/pg-03-users-and-permissions/2.png" alt="图示"></p>
+<h3 id="11-元命令">1.1 元命令</h3>
+<p>反斜杠开头的都是元命令，不用连服务器也能执行一部分：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>\?      查看 psql 客户端的元命令</span></span>
+<span class="line"><span>\help   查看 SQL 语句的帮助（\help grant 直接看 grant 语法）</span></span>
+<span class="line"><span>\l      列出数据库</span></span>
+<span class="line"><span>\c db   切换数据库</span></span>
+<span class="line"><span>\dn     列出 schema</span></span>
+<span class="line"><span>\dt     列出当前 schema 的表</span></span>
+<span class="line"><span>\d tbl  查看表结构</span></span>
+<span class="line"><span>\du     列出用户/角色</span></span>
+<span class="line"><span>\q      退出</span></span></code></pre>
+<p><code>\?</code> 和 <code>\help</code> 的区别值得记住：前者是「客户端能做什么」，后者是「SQL 语法怎么写」。PG 的 SQL 语法比 MySQL 长得多，<code>\help create table</code> 这种查法比搜网页快。</p>
+<h2 id="二用户与角色">二、用户与角色</h2>
+<p><code>CREATE USER</code> 与 <code>CREATE ROLE</code> 只差一个默认属性：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- CREATE USER 默认带 LOGIN，CREATE ROLE 默认不带</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">CREATE</span><span style="color:#D73A49;--shiki-dark:#F97583"> USER</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> 名称</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [ [ WITH ] 选项 [ ... ] ];</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">CREATE</span><span style="color:#D73A49;--shiki-dark:#F97583"> ROLE</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> 名称 [ [ WITH ] 选项 [ ... ] ];</span></span></code></pre>
+<p>底层其实是同一张系统表 <code>pg_authid</code>，<code>USER</code> 只是 <code>ROLE</code> 带 <code>LOGIN</code> 的语法糖。建一个超级用户：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> user</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> root</span><span style="color:#D73A49;--shiki-dark:#F97583"> with</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> SUPERUSER </span><span style="color:#D73A49;--shiki-dark:#F97583">PASSWORD</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'root'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p><img src="/blog/pg-03-users-and-permissions/3.png" alt="图示"></p>
+<p>常用选项：</p>
+<table>
+<thead>
+<tr>
+<th>选项</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SUPERUSER</code> / <code>NOSUPERUSER</code></td>
+<td>是否超级用户</td>
+</tr>
+<tr>
+<td><code>CREATEDB</code> / <code>NOCREATEDB</code></td>
+<td>能否建库</td>
+</tr>
+<tr>
+<td><code>CREATEROLE</code> / <code>NOCREATEROLE</code></td>
+<td>能否建角色</td>
+</tr>
+<tr>
+<td><code>LOGIN</code> / <code>NOLOGIN</code></td>
+<td>能否登录</td>
+</tr>
+<tr>
+<td><code>INHERIT</code> / <code>NOINHERIT</code></td>
+<td>是否自动继承所属角色的权限</td>
+</tr>
+<tr>
+<td><code>CONNECTION LIMIT n</code></td>
+<td>最大并发连接数</td>
+</tr>
+<tr>
+<td><code>VALID UNTIL '时间'</code></td>
+<td>账号过期时间</td>
+</tr>
+<tr>
+<td><code>PASSWORD 'xxx'</code></td>
+<td>密码（存成 SCRAM-SHA-256 哈希）</td>
+</tr>
+</tbody>
+</table>
+<p>退出客户端：</p>
+<p><img src="/blog/pg-03-users-and-permissions/4.png" alt="图示"></p>
+<h3 id="21-用户必须有一个同名库">2.1 用户必须有一个同名库</h3>
+<p>用新用户登录：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sh"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">psql</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -h</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 192.168.11.32</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -p</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 5432</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> root</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -W</span></span></code></pre>
+<p>如果失败，通常是 <code>FATAL: database "root" does not exist</code>。原因是 <code>psql</code> 在没指定 <code>-d</code> 时会默认连一个「与用户名同名」的库。两个解法：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 建一个同名库</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> database</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> root</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sh"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 或者显式指定库</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">psql</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -h</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 192.168.11.32</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -p</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 5432</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> root</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -d</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> postgres</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -W</span></span></code></pre>
+<p><img src="/blog/pg-03-users-and-permissions/5.png" alt="图示"></p>
+<p>这个「同名库」约定是 PG 的历史遗留（<code>template1</code> 复制机制要求目标库名与用户名一致），到今天就变成了新手第一坑。</p>
+<h3 id="22-切换库">2.2 切换库</h3>
+<p>两种方式，效果不同：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 方式一：不断开连接，切当前库（会重连，但留在 psql 里）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">\c </span><span style="color:#D73A49;--shiki-dark:#F97583">root</span></span></code></pre>
+<p><img src="/blog/pg-03-users-and-permissions/6.png" alt="图示"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sh"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 方式二：退出再以新参数进</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">\q</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">psql</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -h</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 192.168.11.32</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -p</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 5432</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> root</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -d</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> root</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -W</span></span></code></pre>
+<p><code>\c</code> 之后所有会话级设置（<code>SET search_path</code>、临时表）都会丢失，因为它本质是关闭旧连接、开新连接。</p>
+<h3 id="23-改与删">2.3 改与删</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 改名</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">ALTER</span><span style="color:#D73A49;--shiki-dark:#F97583"> USER</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> laozheng RENAME </span><span style="color:#D73A49;--shiki-dark:#F97583">TO</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> zheng;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 改密码</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">ALTER</span><span style="color:#D73A49;--shiki-dark:#F97583"> USER</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> laozheng </span><span style="color:#D73A49;--shiki-dark:#F97583">WITH</span><span style="color:#D73A49;--shiki-dark:#F97583"> PASSWORD</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'newpass'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 加权限</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">ALTER</span><span style="color:#D73A49;--shiki-dark:#F97583"> USER</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> laozheng CREATEDB;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 删除（要先处理它拥有的对象）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">DROP</span><span style="color:#D73A49;--shiki-dark:#F97583"> USER</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> laozheng;</span></span></code></pre>
+<p><code>DROP USER</code> 在有依赖对象时会报错，提示要先 <code>REASSIGN OWNED</code> 或 <code>DROP OWNED</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">REASSIGN OWNED </span><span style="color:#D73A49;--shiki-dark:#F97583">BY</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> laozheng </span><span style="color:#D73A49;--shiki-dark:#F97583">TO</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> postgres;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">DROP</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> OWNED </span><span style="color:#D73A49;--shiki-dark:#F97583">BY</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> laozheng;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">DROP</span><span style="color:#D73A49;--shiki-dark:#F97583"> USER</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> laozheng;</span></span></code></pre>
+<p>查看所有用户：</p>
+<p><img src="/blog/pg-03-users-and-permissions/7.png" alt="图示"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">\du</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 或者看系统表</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> usename, usesuper, usecreatedb </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_user;</span></span></code></pre>
+<h2 id="三四层权限模型">三、四层权限模型</h2>
+<p>PG 的逻辑结构是四层：</p>
+<p><img src="/blog/pg-03-users-and-permissions/8.png" alt="图示"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[实例 cluster] --> B[数据库 database]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C[schema]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D[对象: 表/视图/序列/函数]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E[列级权限]</span></span></code></pre>
+<p>和 MySQL 对比：MySQL 的「库」在 PG 里对应两个层级——<code>database</code> 是连接目标，<code>schema</code> 才是表的分组容器。一个库下可以有多个 schema，隔离粒度比 MySQL 细一层。</p>
+<p>权限的授予也按层级分：</p>
+<table>
+<thead>
+<tr>
+<th>层级</th>
+<th>授予方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>实例 / 数据库集群</td>
+<td><code>pg_hba.conf</code>（能不能连）、<code>pg_ident.conf</code>（映射）</td>
+</tr>
+<tr>
+<td>数据库</td>
+<td><code>GRANT CONNECT ON DATABASE</code>、<code>GRANT CREATE ON DATABASE</code></td>
+</tr>
+<tr>
+<td>schema</td>
+<td><code>GRANT USAGE ON SCHEMA</code>、<code>GRANT CREATE ON SCHEMA</code></td>
+</tr>
+<tr>
+<td>对象</td>
+<td><code>GRANT SELECT/INSERT/UPDATE/DELETE ON 表</code></td>
+</tr>
+<tr>
+<td>列</td>
+<td><code>GRANT SELECT(col) ON 表</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>USAGE ON SCHEMA</code> 是最容易漏的一条：没有它，即使表上给了 <code>SELECT</code>，也看不到表——因为「schema 都不让你进」。这个设计跟 Linux 目录权限的 <code>x</code> 位是一个思路。</p>
+<h2 id="四走一遍完整的授权">四、走一遍完整的授权</h2>
+<p>目标：建用户 → 建库 → 建 schema → 把 schema 交给用户 → 授权表操作。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 1. 建用户</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> user</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> laozheng</span><span style="color:#D73A49;--shiki-dark:#F97583"> with</span><span style="color:#D73A49;--shiki-dark:#F97583"> password</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'laozheng'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 2. 建库</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> database</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> laozheng</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 3. 切过去（建 schema 必须在目标库里做）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">\c laozheng</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 4. 建 schema</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> schema</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> laozheng</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 5. 把 schema 的属主改成该用户，之后它自己能在里面建表</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">alter</span><span style="color:#D73A49;--shiki-dark:#F97583"> schema</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> laozheng </span><span style="color:#D73A49;--shiki-dark:#F97583">owner</span><span style="color:#D73A49;--shiki-dark:#F97583"> to</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> laozheng;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 6. 用超级用户先建一张表</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> table</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> laozheng</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.test(id </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 7. 把 schema 内所有表的增删改查授予该用户</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">grant</span><span style="color:#D73A49;--shiki-dark:#F97583"> select</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">insert</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">update</span><span style="color:#D73A49;--shiki-dark:#F97583"> on</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> all tables </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#D73A49;--shiki-dark:#F97583"> schema</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> laozheng </span><span style="color:#D73A49;--shiki-dark:#F97583">to</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> laozheng;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 8. 别忘了让用户能「进」这个 schema</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">grant</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> usage </span><span style="color:#D73A49;--shiki-dark:#F97583">on</span><span style="color:#D73A49;--shiki-dark:#F97583"> schema</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> laozheng </span><span style="color:#D73A49;--shiki-dark:#F97583">to</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> laozheng;</span></span></code></pre>
+<p>第 7 步的 <code>all tables in schema</code> 只对<strong>当前已存在的表</strong>生效。之后再建的表不会自动带上权限，需要配默认权限：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 以后在这个 schema 里新建的表，自动给 laozheng 授权</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">alter</span><span style="color:#D73A49;--shiki-dark:#F97583"> default</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> privileges </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#D73A49;--shiki-dark:#F97583"> schema</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> laozheng</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    grant</span><span style="color:#D73A49;--shiki-dark:#F97583"> select</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">insert</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">update</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">delete</span><span style="color:#D73A49;--shiki-dark:#F97583"> on</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> tables </span><span style="color:#D73A49;--shiki-dark:#F97583">to</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> laozheng;</span></span></code></pre>
+<p>这一条是 PG 权限管理的核心技巧，没有它就会出现「昨天还好好的，今天新建的表查不了」。</p>
+<h3 id="41-peer-认证把本地登录挡住了">4.1 peer 认证把本地登录挡住了</h3>
+<p>用 <code>\c laozheng -laozheng</code> 切换用户会失败：</p>
+<p><img src="/blog/pg-03-users-and-permissions/9.png" alt="图示"></p>
+<p>报错是 <code>对用户"-laozheng"的对等认证失败</code>。原因有两层：</p>
+<ol>
+<li><code>pg_hba.conf</code> 里本地连接的规则是 <code>local all all peer</code>，<code>peer</code> 表示「用当前操作系统用户名作为数据库用户名」</li>
+<li>当前系统用户是 <code>postgres</code>，而 PG 的系统里没有名为 <code>laozheng</code> 的 Linux 账号，认证对不上</li>
+</ol>
+<p><code>\c</code> 的 <code>-l</code> 是错误写法（那是 MySQL 客户端的参数），PG 要用 <code>\c - laozheng</code>（横杠表示「库不变，只换用户」），但即便写对了，<code>peer</code> 认证仍然会挡住。</p>
+<p>解法是走 TCP 而不是本地 socket：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sh"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">psql</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -h</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 192.168.11.32</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -p</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 5432</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> laozheng</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -W</span></span></code></pre>
+<p>指定 <code>-h</code> 之后匹配的是 <code>host</code> 规则，认证方式是 <code>md5</code>，用密码校验，绕开了 <code>peer</code> 的系统用户绑定。</p>
+<p>登录后看 schema：</p>
+<p><img src="/blog/pg-03-users-and-permissions/10.png" alt="图示"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">\dn</span></span></code></pre>
+<p>会看到 <code>public</code> 和 <code>laozheng</code> 两个 schema。<code>public</code> 是每个库自带的默认 schema，<code>search_path</code> 默认包含它，所以不写 schema 前缀时表都建在这里。</p>
+<h3 id="42-生产上的用法">4.2 生产上的用法</h3>
+<p>「管理员建结构、业务用户只拿 DML 权限」是标准做法：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart LR</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[dba 角色] -->|建库建表建索引| B[业务库]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C[app 角色] -->|只有 SELECT/INSERT/UPDATE/DELETE| B</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D[readonly 角色] -->|只有 SELECT| B</span></span></code></pre>
+<p>好处是应用账号即使被注入，也删不掉表、改不了结构。配合 <code>ALTER DEFAULT PRIVILEGES</code>，新表权限自动继承，不用每次上线补授权。</p>
+<h2 id="五几个实践细节">五、几个实践细节</h2>
+<p><strong>密码加密方式。</strong> PG 10 起默认 <code>password_encryption = scram-sha-256</code>，但 <code>pg_hba.conf</code> 里如果写 <code>md5</code>，仍会走 MD5 挑战。两者不匹配的症状是「密码明明对，就是认证失败」。要统一，把 <code>pg_hba.conf</code> 的方法改成 <code>scram-sha-256</code>。</p>
+<p><strong><code>search_path</code> 的坑。</strong> 用户默认 <code>search_path</code> 是 <code>"$user", public</code>，也就是先找与自己同名的 schema，再找 <code>public</code>。如果建了同名 schema 又没设置权限，会出现「表在 public 里但查不到」的困惑。显式设置更稳：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">ALTER</span><span style="color:#D73A49;--shiki-dark:#F97583"> ROLE</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> laozheng </span><span style="color:#D73A49;--shiki-dark:#F97583">SET</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> search_path </span><span style="color:#D73A49;--shiki-dark:#F97583">TO</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> laozheng, public;</span></span></code></pre>
+<p><strong>角色与用户的取舍。</strong> 多环境（开发/测试/生产）多应用时，用「角色管权限、用户挂角色」的模式：建 <code>app_read</code>、<code>app_write</code> 两个 <code>NOLOGIN</code> 角色，把权限授给角色，再 <code>GRANT app_write TO 具体用户</code>。改权限时只改角色，不用逐个账号改。</p>
+<p>下一篇进数据类型，<code>jsonb</code>、数组、范围类型这些是 PG 相对 MySQL 最直观的优势区。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>用户、数据库、schema 与权限授予</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/pg-03-users-and-permissions/">https://zhanzhenguan.github.io/blog/pg-03-users-and-permissions/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-01-overview-and-vs-mysql/">PostgreSQL 是什么：能力边界与选型对比</a> <p>PostgreSQL 从 Ingres 一路演进到今天的对象-关系型数据库，协议宽松、扩展性强、数据类型远超 MySQL。看清它的几个关键差异：真正的序列对象、同步复制、行级多版本 MVCC、DDL 可进事务；也看清代价：32 位事务 ID 回卷、默认不自动清理膨胀、生态与国内使用率。</p> </li><li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-02-install-and-config/">安装与配置：yum 源、pg_hba、监听地址与日志</a> <p>在 CentOS 7 上用官方 yum 源装 PostgreSQL 12：加仓库、装 server、initdb、开服务；然后解决两个必修配置项——pg_hba.conf 决定谁能从哪连、postgresql.conf 的 listen_addresses 决定服务监听在哪；最后配上日志轮转与 pgAdmin 图形客户端。</p> </li><li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-04-data-types/">数据类型：从布尔到 jsonb、数组与复合类型</a> <p>PG 的类型系统是它相对 MySQL 最直观的优势：真正的 boolean、可信的 numeric、序列与 serial、枚举、IP、jsonb、复合类型、多维数组。逐个过一遍用法与陷阱——引号语义、类型转换三种写法、序列缓存、jsonb 的索引与重复 key 行为、数组下标从 1 开始。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/pg-02-install-and-config/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">安装与配置：yum 源、pg_hba、监听地址与日志</div> </a> <a class="next" href="/blog/pg-04-data-types/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">数据类型：从布尔到 jsonb、数组与复合类型</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"用户、数据库、schema 与权限授予","description":"PG 的权限模型是四层：实例、数据库、schema、对象。CREATE USER 与 CREATE ROLE 的差别、用户登录必须有一个同名库的原因、切换库的两种方式；再往下把「建库 → 建 schema → 改属主 → 授权」走一遍，顺便解释 peer 认证为什么会把本地登录挡住。","datePublished":"2026-12-11T00:00:00.000Z","dateModified":"2026-12-11T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/pg-03-users-and-permissions/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

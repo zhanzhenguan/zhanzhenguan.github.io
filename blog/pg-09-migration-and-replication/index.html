@@ -1,0 +1,363 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="用 pgloader 把 26 万行 MySQL 数据搬到 PG，迁移前要处理的三类差异：类型映射、自增、大小写。后半搭异步流复制：pg_basebackup -R 一步到位，standby.signal 与 primary_conninfo 的作用，复制状态怎么看，以及提升主库、pg_rewind 回切的完整切换流程。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="从 MySQL 迁移与主从复制"><meta property="og:description" content="用 pgloader 把 26 万行 MySQL 数据搬到 PG，迁移前要处理的三类差异：类型映射、自增、大小写。后半搭异步流复制：pg_basebackup -R 一步到位，standby.signal 与 primary_conninfo 的作用，复制状态怎么看，以及提升主库、pg_rewind 回切的完整切换流程。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/pg-09-migration-and-replication/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>从 MySQL 迁移与主从复制</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/postgresql/">PostgreSQL</a>  <span class="sep">/</span> <span class="current">从 MySQL 迁移与主从复制</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>从 MySQL 迁移与主从复制</h1> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026年12月11日</time>  <span>· 约 2 分钟</span> <span>· 420 字</span> <span class="meta-tags"> <a class="tag" href="/tags/postgresql/">#PostgreSQL</a><a class="tag" href="/tags/68051bf4/">#数据库</a><a class="tag" href="/tags/4af36ec4/">#数据迁移</a><a class="tag" href="/tags/cb09c9c5/">#主从复制</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：PostgreSQL 学习笔记 </div> <ol> <li><a href="/blog/pg-01-overview-and-vs-mysql/">PostgreSQL 是什么：能力边界与选型对比</a></li><li><a href="/blog/pg-02-install-and-config/">安装与配置：yum 源、pg_hba、监听地址与日志</a></li><li><a href="/blog/pg-03-users-and-permissions/">用户、数据库、schema 与权限授予</a></li><li><a href="/blog/pg-04-data-types/">数据类型：从布尔到 jsonb、数组与复合类型</a></li><li><a href="/blog/pg-05-tables-and-triggers/">表、约束与触发器</a></li><li><a href="/blog/pg-06-tablespace-view-index/">表空间、视图、索引与物化视图</a></li><li><a href="/blog/pg-07-transaction-mvcc-lock/">事务、MVCC 与锁</a></li><li><a href="/blog/pg-08-backup-and-restore/">备份与恢复</a></li><li class="current">从 MySQL 迁移与主从复制（本文）</li> </ol> </div> <p>迁移和复制是两件事：前者把数据搬过来，后者让两台机器保持同步。但它们有共同的前提——<strong>先把 PG 的复制机制理解清楚，迁移方案才敢定</strong>。</p>
+<h2 id="一pgloader-迁移">一、pgloader 迁移</h2>
+<h3 id="11-为什么不用手工导">1.1 为什么不用手工导</h3>
+<p>MySQL 的 <code>mysqldump</code> 产物在 PG 里跑不通，至少三处不兼容：</p>
+<table>
+<thead>
+<tr>
+<th>差异点</th>
+<th>MySQL</th>
+<th>PostgreSQL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>自增</td>
+<td><code>AUTO_INCREMENT</code></td>
+<td><code>serial</code> / <code>GENERATED AS IDENTITY</code></td>
+</tr>
+<tr>
+<td>反引号</td>
+<td>用 <code>`</code> 包标识符</td>
+<td>用 <code>"</code></td>
+</tr>
+<tr>
+<td>大小写</td>
+<td>表名大小写取决于系统</td>
+<td>未加引号一律折叠为小写</td>
+</tr>
+<tr>
+<td>日期零值</td>
+<td><code>0000-00-00</code> 合法</td>
+<td>非法，导入报错</td>
+</tr>
+<tr>
+<td><code>tinyint(1)</code></td>
+<td>当布尔用</td>
+<td>没有 tinyint，<code>boolean</code> 独立类型</td>
+</tr>
+</tbody>
+</table>
+<p><code>pgloader</code> 会读 MySQL 的表结构，自动做类型映射，是社区里最成熟的方案。</p>
+<h3 id="12-安装">1.2 安装</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">yum</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -y</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> install</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> pgloader</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 或者</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">apt-get</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> install</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> pgloader</span></span></code></pre>
+<p>CentOS 上可能要先装 <code>EPEL</code> 源。装完出版本号即成功：</p>
+<p><img src="/blog/pg-09-migration-and-replication/2.png" alt="图示"></p>
+<h3 id="13-先建目标库">1.3 先建目标库</h3>
+<p>pgloader <strong>不会自动建库</strong>，只建表。所以要先在 PG 里建好空库：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> database</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> demo_mig</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>这一步漏了会报 <code>database "demo_mig" does not exist</code>。</p>
+<h3 id="14-写迁移脚本">1.4 写迁移脚本</h3>
+<p>命令行一行只适合简单场景，生产迁移用 <code>.loader</code> 文件描述完整意图：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="lisp"><code><span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">LOAD</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> DATABASE</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">     FROM </span><span style="color:#005CC5;--shiki-dark:#79B8FF">mysql</span><span style="color:#24292E;--shiki-dark:#E1E4E8">://root:root@192.168.11.1:3306/sms_platform</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">     INTO </span><span style="color:#005CC5;--shiki-dark:#79B8FF">pgsql</span><span style="color:#24292E;--shiki-dark:#E1E4E8">://laozheng:laozheng@192.168.11.32:5432/laozheng</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8"> WITH include drop, create tables, create indexes, reset sequences,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      workers </span><span style="color:#005CC5;--shiki-dark:#79B8FF">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> 8, concurrency </span><span style="color:#005CC5;--shiki-dark:#79B8FF">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8"> ALTER SCHEMA </span><span style="color:#005CC5;--shiki-dark:#79B8FF">'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">sms_platform' RENAME TO </span><span style="color:#005CC5;--shiki-dark:#79B8FF">'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">public'</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">;</span></span></code></pre>
+<p><img src="/blog/pg-09-migration-and-replication/1.png" alt="图示"></p>
+<p>三个细节值得单独说：</p>
+<ul>
+<li><strong><code>ALTER SCHEMA ... RENAME TO 'public'</code></strong>：MySQL 的库名到了 PG 会变成一个 schema，不改名的话所有表都在 <code>sms_platform</code> 模式下，应用代码里的 SQL 全要加前缀</li>
+<li><strong><code>concurrency = 1</code></strong>：并发导同一张表没有意义，pgloader 的并发是按表分的；表少的时候 1 就够</li>
+<li><strong><code>reset sequences</code></strong>：把序列值对齐到 <code>max(id)</code>，漏了迁移完插第一条数据就主键冲突</li>
+</ul>
+<h3 id="15-执行与读结果">1.5 执行与读结果</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pgloader</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> MySQL2PostgreSQLLoader</span></span></code></pre>
+<p><img src="/blog/pg-09-migration-and-replication/3.png" alt="图示"></p>
+<p>输出是按阶段汇总的表格，读法：</p>
+<table>
+<thead>
+<tr>
+<th>行</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fetch meta data</code></td>
+<td>读 MySQL 的元数据，34 项</td>
+</tr>
+<tr>
+<td><code>Create tables</code> / <code>Create Indexes</code></td>
+<td>建了 26 张表、21 个索引</td>
+</tr>
+<tr>
+<td><code>public.t_phase</code></td>
+<td>单表 258913 行，1.808s</td>
+</tr>
+<tr>
+<td><code>Reset Sequences</code></td>
+<td>重置了 10 个序列</td>
+</tr>
+<tr>
+<td><code>Total import time</code></td>
+<td>259448 行、5.2MB、4.051s</td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>errors</code> 列是最该盯的一列。</strong> 全部为 0 才说明没丢数据，只要有一行不为 0 就必须查——pgloader 默认跳过错误行继续跑，最终 exit code 也可能是 0，静默丢数据很危险。</p>
+<p>26 万行 4 秒，这个速度来自零停机拷贝加并行 COPY，比 <code>INSERT</code> 逐条快两个数量级。</p>
+<h3 id="16-迁移后必做的验证">1.6 迁移后必做的验证</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 行数对比（与 MySQL 侧 select count(*) 逐表核对）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> relname, n_live_tup </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_stat_user_tables </span><span style="color:#D73A49;--shiki-dark:#F97583">order by</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> n_live_tup </span><span style="color:#D73A49;--shiki-dark:#F97583">desc</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 序列是否对齐</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> last_value </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> orders_id_seq;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> max</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(id) </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> orders;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 主键、外键、索引是否齐全</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> conname, contype </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_constraint </span><span style="color:#D73A49;--shiki-dark:#F97583">where</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> conrelid </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'orders'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::regclass;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 抽几条业务数据核对</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> orders </span><span style="color:#D73A49;--shiki-dark:#F97583">order by</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> id </span><span style="color:#D73A49;--shiki-dark:#F97583">desc</span><span style="color:#D73A49;--shiki-dark:#F97583"> limit</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>行数核对是最低标准，<strong>金额、时间戳这类字段的精度损失必须抽验</strong>。MySQL 的 <code>datetime</code> 没有时区，转 <code>timestamptz</code> 时按会话时区解释，跨时区数据可能整体偏移 8 小时。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[MySQL 源库] --> B{体积小?}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -->|是| C[pgloader 一次性迁移]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -->|否| D[pgloader 分批 + 停机窗口]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> E[行数与字段抽验]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> F{一致?}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F -->|否| G[修正 CAST 规则重迁]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F -->|是| H[切流量]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    H --> I[观察一周后下线源库]</span></span></code></pre>
+<h3 id="17-迁移的三种策略">1.7 迁移的三种策略</h3>
+<p><strong>一次性停机迁移。</strong> 简单可靠，适合小库、允许停机。停服 → 导数据 → 验证 → 切流量。</p>
+<p><strong>双写过渡。</strong> 应用同时写 MySQL 和 PG，跑一段时间比对数据，确认无误后停 MySQL。代价是改代码、处理不一致。</p>
+<p><strong>CDC 增量同步。</strong> Debezium 读 MySQL binlog 转成 PG 的写入，全量搬完后追增量，最后切换。复杂但停机窗口接近零，大库唯一可行方案。</p>
+<h2 id="二流复制">二、流复制</h2>
+<h3 id="21-两种复制方式">2.1 两种复制方式</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>异步流复制</th>
+<th>同步流复制</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主库提交</td>
+<td>写本地 WAL 即返回</td>
+<td>等备库确认收到 WAL</td>
+</tr>
+<tr>
+<td>数据安全</td>
+<td>主库宕机可能丢最后几笔</td>
+<td>不丢</td>
+</tr>
+<tr>
+<td>性能</td>
+<td>无额外延迟</td>
+<td>受备库网络与磁盘拖累</td>
+</tr>
+<tr>
+<td>配置</td>
+<td>默认</td>
+<td><code>synchronous_standby_names</code></td>
+</tr>
+</tbody>
+</table>
+<p>PG 的流复制默认异步。异步的丢失窗口是「最后一次 WAL 传输到崩溃之间的数据」，通常毫秒到秒级。</p>
+<h3 id="22-环境">2.2 环境</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>Master   192.168.11.66   PG 12</span></span>
+<span class="line"><span>Standby  192.168.11.67   PG 12</span></span></code></pre>
+<p>两台都要装同版本 PG，<code>wal_level</code> 至少 <code>replica</code>。</p>
+<h3 id="23-主库准备">2.3 主库准备</h3>
+<p><strong>1. 建复制账号</strong></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> role</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> repl replication </span><span style="color:#D73A49;--shiki-dark:#F97583">login</span><span style="color:#D73A49;--shiki-dark:#F97583"> password</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'repl123'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p><code>replication</code> 属性不能少，否则 <code>pg_basebackup</code> 连不上。</p>
+<p><strong>2. 建归档与备份目录</strong></p>
+<p>复制和 PITR 都需要固定的落地目录，先建好并改属主：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">mkdir</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -p</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /archive</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /pgbasebackup</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">chown</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -R</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> postgres.</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /archive</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /pgbasebackup</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">ls</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -l</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /</span></span></code></pre>
+<p><img src="/blog/pg-09-migration-and-replication/6.png" alt="图示"></p>
+<p>两个目录的职责不同：<code>/archive</code> 收归档 WAL，<code>/pgbasebackup</code> 收基础备份。都归 <code>postgres</code> 属主，否则备份进程写不进去。</p>
+<p><strong>3. 允许复制连接</strong></p>
+<p><code>pg_hba.conf</code> 加两行，一行管业务连接，一行专门管复制：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>host    all             all        0.0.0.0/0    md5</span></span>
+<span class="line"><span>host    replication     all        0.0.0.0/0    md5</span></span></code></pre>
+<p><img src="/blog/pg-09-migration-and-replication/4.png" alt="图示"></p>
+<p>第二行是最容易漏的：<code>pg_basebackup</code> 走的是复制协议，不是普通的库连接。<strong>只配 <code>all</code> 不配 <code>replication</code>，备份会报 <code>no pg_hba.conf entry for replication connection</code>。</strong></p>
+<p>生产上把 <code>0.0.0.0/0</code> 收窄到备库的 IP，<code>host replication repl 192.168.11.67/32 md5</code>，避免谁都能来拉全量。</p>
+<p><strong>4. 打开 WAL 级别并重启</strong></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="properties"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">wal_level</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = replica              </span><span style="color:#6A737D;--shiki-dark:#6A737D"># 至少 replica</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">fsync</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = on                       </span><span style="color:#6A737D;--shiki-dark:#6A737D"># 关掉它会丢数据，永远别关</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">archive_mode</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = on</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">archive_command</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'test ! -f /archive/%f &#x26;&#x26; cp %p /archive/%f'</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">hot_standby</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = on                 </span><span style="color:#6A737D;--shiki-dark:#6A737D"># 备库可读，必须开</span></span></code></pre>
+<p><img src="/blog/pg-09-migration-and-replication/5.png" alt="图示"></p>
+<p>五个参数里，<code>hot_standby</code> 常被忽略：关着的时候备库虽然能接连接，但查询会报 <code>cannot execute SELECT in a read-only transaction</code>，搭出来的备库等于只能等切换用。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_ctl</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> restart</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -D</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /var/lib/pgsql/12/data</span></span></code></pre>
+<p><code>wal_level</code>、<code>archive_mode</code>、<code>hot_standby</code> 三项都<strong>需要重启</strong>，<code>reload</code> 不生效。</p>
+<h3 id="24-备库执行基础备份">2.4 备库执行基础备份</h3>
+<p>先把备库的数据目录清空（如果是新装的实例，直接停掉即可），然后：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_basebackup</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -h</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 192.168.11.66</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -p</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 5432</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -U</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> repl</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -D</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /var/lib/pgsql/12/data</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -Fp</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \ </span><span style="color:#6A737D;--shiki-dark:#6A737D">       # 普通文件格式，直接铺到数据目录</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  -Xs</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \ </span><span style="color:#6A737D;--shiki-dark:#6A737D">       # 用流协议传 WAL</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  -Pv</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -R</span><span style="color:#6A737D;--shiki-dark:#6A737D">           # 关键：自动写恢复配置</span></span></code></pre>
+<p><code>-R</code> 做的事：</p>
+<ol>
+<li>创建 <code>standby.signal</code> 空文件（标记这是备库）</li>
+<li>往 <code>postgresql.auto.conf</code> 写入 <code>primary_conninfo = 'host=192.168.11.66 port=5432 user=repl password=...'</code></li>
+<li>写入 <code>restore_command</code>（如果指定了归档）</li>
+</ol>
+<p><code>-Fp</code> 与 <code>-Ft</code> 的区别：<code>-Fp</code> 直接把文件铺开，省掉解压步骤；<code>-Ft</code> 出 tar 包。搭备库用 <code>-Fp</code> 更方便。</p>
+<h3 id="25-两个关键文件">2.5 两个关键文件</h3>
+<p><strong>standby.signal</strong></p>
+<p>一个空文件，存在即表示「启动后进入恢复模式，持续从主库拉 WAL」。删掉它就是普通主库。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">touch</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /var/lib/pgsql/12/data/standby.signal</span></span></code></pre>
+<p>PG 12 之前叫 <code>recovery.conf</code> 里的 <code>standby_mode = 'on'</code>，12 之后改成这个信号文件。<strong>网上大量 11 时代的教程还在写 <code>recovery.conf</code>，照抄会失败。</strong></p>
+<p><strong>postgresql.auto.conf</strong></p>
+<p><code>-R</code> 自动写入的内容长这样：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="properties"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">primary_conninfo</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'user=repl password=repl123 host=192.168.11.66 port=5432 sslmode=prefer'</span></span></code></pre>
+<p>这个文件由 <code>ALTER SYSTEM</code> 管理，优先级高于 <code>postgresql.conf</code>，手工编辑虽然生效但容易被覆盖。</p>
+<h3 id="26-启动并验证">2.6 启动并验证</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_ctl</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> start</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -D</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /var/lib/pgsql/12/data</span></span></code></pre>
+<p>备库日志里应该出现：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>LOG:  entering standby mode</span></span>
+<span class="line"><span>LOG:  started streaming WAL from primary at 0/5000000 on timeline 1</span></span>
+<span class="line"><span>LOG:  consistent recovery state reached at 0/5000060</span></span>
+<span class="line"><span>LOG:  database system is ready to accept read-only connections</span></span></code></pre>
+<p><strong>主库侧</strong>看复制状态：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> client_addr, </span><span style="color:#D73A49;--shiki-dark:#F97583">state</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, sent_lsn, write_lsn, flush_lsn, replay_lsn,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">       sync_state, sync_priority</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_stat_replication;</span></span></code></pre>
+<p>五个 LSN 的含义是有顺序的：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>sent_lsn    主库已发送到的位置</span></span>
+<span class="line"><span>write_lsn   备库已写入 WAL 缓冲</span></span>
+<span class="line"><span>flush_lsn   备库已刷盘</span></span>
+<span class="line"><span>replay_lsn  备库已重放（可查询的位置）</span></span></code></pre>
+<p><code>sent_lsn</code> 与 <code>replay_lsn</code> 的差距就是<strong>复制延迟</strong>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> client_addr,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">       pg_wal_lsn_diff(sent_lsn, replay_lsn) </span><span style="color:#D73A49;--shiki-dark:#F97583">as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> lag_bytes</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_stat_replication;</span></span></code></pre>
+<p><code>state</code> 是 <code>streaming</code> 就正常，如果是 <code>catchup</code> 说明还在追。</p>
+<p><strong>备库侧</strong>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> status</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, sender_host, sender_port, slot_name,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">       received_lsn, latest_end_lsn</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_stat_wal_receiver;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 备库是只读的，写操作会报错</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_is_in_recovery();   </span><span style="color:#6A737D;--shiki-dark:#6A737D">-- t</span></span></code></pre>
+<h3 id="27-只读的边界">2.7 只读的边界</h3>
+<p>备库上：</p>
+<ul>
+<li><code>SELECT</code> 可以</li>
+<li><code>INSERT</code>/<code>UPDATE</code>/<code>DELETE</code> 报 <code>cannot execute INSERT in a read-only transaction</code></li>
+<li>临时表可以建（在 <code>pg_temp</code> 里）</li>
+<li>序列 <code>nextval</code> 不行</li>
+</ul>
+<p>要临时放开（比如跑一次性数据修复），只能先提升为主库。</p>
+<h2 id="三主备切换">三、主备切换</h2>
+<h3 id="31-手动提升">3.1 手动提升</h3>
+<p>主库故障，备库接管：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 在备库执行</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_ctl</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> promote</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -D</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /var/lib/pgsql/12/data</span></span></code></pre>
+<p>或者 SQL：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_promote();</span></span></code></pre>
+<p>提升后：</p>
+<ul>
+<li><code>standby.signal</code> 被删除</li>
+<li><code>pg_is_in_recovery()</code> 返回 <code>f</code></li>
+<li>时间线加 1（<code>pg_walfile_name</code> 的第一段变了）</li>
+<li>开始接受写</li>
+</ul>
+<h3 id="32-原主库回来后怎么办">3.2 原主库回来后怎么办</h3>
+<p>老主库已经分叉（它的时间线和提升后的新主不同），不能直接当备库。要用 <code>pg_rewind</code> 把老主库「回退」到与新主库的分叉点：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_rewind</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  --target-pgdata=/var/lib/pgsql/12/data</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  --source-server=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"host=192.168.11.67 port=5432 user=postgres"</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -P</span></span></code></pre>
+<p><code>pg_rewind</code> 的前提条件：</p>
+<ol>
+<li>老主库必须正常关闭（<code>pg_ctl stop -m fast</code>），不能是崩溃状态</li>
+<li><code>wal_log_hints = on</code>，或者开了数据块校验（<code>data_checksums</code>）</li>
+<li>目标实例必须处于恢复模式或已停止</li>
+</ol>
+<p>第一条最容易踩：主库宕机后直接跑 <code>pg_rewind</code> 会报 <code>target server must be shut down cleanly</code>。这时只能重新 <code>pg_basebackup</code>。</p>
+<h3 id="33-完整切换流程">3.3 完整切换流程</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sequenceDiagram</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant M as 主库 .66</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant S as 备库 .67</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant A as 应用</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant DBA</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Note over M: 主库故障</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A->>M: 写入失败</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    DBA->>DBA: 确认主库不可恢复</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    DBA->>S: pg_ctl promote</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    S->>S: 删除 standby.signal，时间线+1</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    DBA->>A: 切换连接串到 .67</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A->>S: 写入成功</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Note over M: 主库修复后</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    DBA->>M: pg_ctl stop -m fast</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    DBA->>M: pg_rewind 回退到分叉点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    DBA->>M: 建 standby.signal</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    DBA->>M: pg_ctl start</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    M->>S: 反向流复制，M 成为新备库</span></span></code></pre>
+<p>切换的每一步都有个隐含的检查点：</p>
+<ul>
+<li><strong>promote 之前</strong>要确认备库 <code>replay_lsn</code> 已追平（否则丢数据量不可控）</li>
+<li><strong>切流量之前</strong>要确认新主库的序列、连接数、<code>pg_hba</code> 都对</li>
+<li><strong>pg_rewind 之后</strong>要重建 <code>standby.signal</code> 和 <code>primary_conninfo</code> 指向新主</li>
+</ul>
+<h3 id="34-延迟备库">3.4 延迟备库</h3>
+<p>防误删的最后一道阀：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="properties"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">recovery_min_apply_delay</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'1h'</span></span></code></pre>
+<p>备库延迟一小时重放 WAL。主库误删数据后，一小时内发现，可以：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 在延迟备库上暂停回放</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_wal_replay_pause();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 导出误删的数据</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">\</span><span style="color:#D73A49;--shiki-dark:#F97583">copy</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> orders </span><span style="color:#D73A49;--shiki-dark:#F97583">where</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> id </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1000</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">to</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '/tmp/orders_recover.csv'</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> csv</span></span></code></pre>
+<p>然后导回主库。代价是延迟备库不能用于读分担（数据落后一小时），只能当兜底。</p>
+<h3 id="35-复制的运维要点">3.5 复制的运维要点</h3>
+<p><strong>复制槽防止 WAL 被删。</strong> 没有复制槽时，主库按 <code>wal_keep_size</code> 保留，备库落后太多就会断流。建一个物理复制槽：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_create_physical_replication_slot(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'standby1'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p>但复制槽有反作用：备库长期断开，主库会一直攒 WAL 直到把盘撑满。必须监控：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> slot_name, active, restart_lsn,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) </span><span style="color:#D73A49;--shiki-dark:#F97583">as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> retained</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_replication_slots;</span></span></code></pre>
+<p><code>retained</code> 超过几十 GB 就是告警信号。</p>
+<p><strong>级联复制。</strong> 多备库时，让备库再去拉别的备库，减轻主库压力：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="properties"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">primary_conninfo</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'host=192.168.11.67 ...'</span><span style="color:#6A737D;--shiki-dark:#6A737D">   # 指向另一个备库</span></span></code></pre>
+<p>只要 <code>wal_level = replica</code>，备库也能发 WAL。</p>
+<p><strong>同步复制的坑。</strong> 打开 <code>synchronous_standby_names = 'standby1'</code> 后，如果备库挂了，主库会<strong>卡住所有提交</strong>，直到超时或备库恢复。要配合 <code>synchronous_commit = remote_write</code>（只等写入不等刷盘）降低风险，或者用 <code>ANY 1 (standby1, standby2)</code> 让任意一个在线即可。</p>
+<h2 id="四小结">四、小结</h2>
+<p>迁移和复制两条线，落点都是「数据在哪、怎么同步」。</p>
+<ul>
+<li>小库迁移用 <code>pgloader</code>，关注类型映射与序列对齐，迁完必须逐表核对行数</li>
+<li>大库迁移用 CDC，<code>pgloader</code> 只做全量部分</li>
+<li>流复制搭起来是三条：<code>wal_level=replica</code>、<code>pg_hba</code> 放行 <code>replication</code>、<code>pg_basebackup -R</code></li>
+<li>切换的手动步骤不多，但每一步都要有确认，<code>pg_rewind</code> 的前提条件尤其容易漏</li>
+</ul>
+<p>PostgreSQL 这一系列到这里收尾。回头看，它的设计逻辑其实很一致：<strong>用 MVCC 换读写不阻塞，用 WAL 换崩溃安全，用快照换隔离级别</strong>。理解了这三个基础，索引、锁、备份、复制的行为都能自己推出来。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>从 MySQL 迁移与主从复制</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/pg-09-migration-and-replication/">https://zhanzhenguan.github.io/blog/pg-09-migration-and-replication/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-01-overview-and-vs-mysql/">PostgreSQL 是什么：能力边界与选型对比</a> <p>PostgreSQL 从 Ingres 一路演进到今天的对象-关系型数据库，协议宽松、扩展性强、数据类型远超 MySQL。看清它的几个关键差异：真正的序列对象、同步复制、行级多版本 MVCC、DDL 可进事务；也看清代价：32 位事务 ID 回卷、默认不自动清理膨胀、生态与国内使用率。</p> </li><li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-02-install-and-config/">安装与配置：yum 源、pg_hba、监听地址与日志</a> <p>在 CentOS 7 上用官方 yum 源装 PostgreSQL 12：加仓库、装 server、initdb、开服务；然后解决两个必修配置项——pg_hba.conf 决定谁能从哪连、postgresql.conf 的 listen_addresses 决定服务监听在哪；最后配上日志轮转与 pgAdmin 图形客户端。</p> </li><li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-03-users-and-permissions/">用户、数据库、schema 与权限授予</a> <p>PG 的权限模型是四层：实例、数据库、schema、对象。CREATE USER 与 CREATE ROLE 的差别、用户登录必须有一个同名库的原因、切换库的两种方式；再往下把「建库 → 建 schema → 改属主 → 授权」走一遍，顺便解释 peer 认证为什么会把本地登录挡住。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/pg-08-backup-and-restore/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">备份与恢复</div> </a> <a class="next" href="/blog/spring-ai-01-intro-and-quickstart/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">Spring AI 是什么：统一抽象与第一个对话接口</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"从 MySQL 迁移与主从复制","description":"用 pgloader 把 26 万行 MySQL 数据搬到 PG，迁移前要处理的三类差异：类型映射、自增、大小写。后半搭异步流复制：pg_basebackup -R 一步到位，standby.signal 与 primary_conninfo 的作用，复制状态怎么看，以及提升主库、pg_rewind 回切的完整切换流程。","datePublished":"2026-12-11T00:00:00.000Z","dateModified":"2026-12-11T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/pg-09-migration-and-replication/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

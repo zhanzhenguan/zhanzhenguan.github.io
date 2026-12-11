@@ -1,0 +1,348 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="逻辑备份 pg_dump 与物理备份 pg_basebackup 的分工，WAL 归档三件套怎么开、归档是否正常的验证方式，WAL 文件名三段式的含义，用 pg_waldump 从 WAL 里找到误删事务的 ID，最后完整走一遍 PITR：02:00 全备 + 14:00 误删，恢复到事务 718。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="备份与恢复"><meta property="og:description" content="逻辑备份 pg_dump 与物理备份 pg_basebackup 的分工，WAL 归档三件套怎么开、归档是否正常的验证方式，WAL 文件名三段式的含义，用 pg_waldump 从 WAL 里找到误删事务的 ID，最后完整走一遍 PITR：02:00 全备 + 14:00 误删，恢复到事务 718。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/pg-08-backup-and-restore/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>备份与恢复</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/postgresql/">PostgreSQL</a>  <span class="sep">/</span> <span class="current">备份与恢复</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>备份与恢复</h1> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026年12月11日</time>  <span>· 约 7 分钟</span> <span>· 2464 字</span> <span class="meta-tags"> <a class="tag" href="/tags/postgresql/">#PostgreSQL</a><a class="tag" href="/tags/68051bf4/">#数据库</a><a class="tag" href="/tags/664b37da/">#备份</a><a class="tag" href="/tags/wal/">#WAL</a><a class="tag" href="/tags/pitr/">#PITR</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：PostgreSQL 学习笔记 </div> <ol> <li><a href="/blog/pg-01-overview-and-vs-mysql/">PostgreSQL 是什么：能力边界与选型对比</a></li><li><a href="/blog/pg-02-install-and-config/">安装与配置：yum 源、pg_hba、监听地址与日志</a></li><li><a href="/blog/pg-03-users-and-permissions/">用户、数据库、schema 与权限授予</a></li><li><a href="/blog/pg-04-data-types/">数据类型：从布尔到 jsonb、数组与复合类型</a></li><li><a href="/blog/pg-05-tables-and-triggers/">表、约束与触发器</a></li><li><a href="/blog/pg-06-tablespace-view-index/">表空间、视图、索引与物化视图</a></li><li><a href="/blog/pg-07-transaction-mvcc-lock/">事务、MVCC 与锁</a></li><li class="current">备份与恢复（本文）</li><li><a href="/blog/pg-09-migration-and-replication/">从 MySQL 迁移与主从复制</a></li> </ol> </div> <p>备份的本质只有一句话：<strong>要能恢复到某个时刻</strong>。日常能导出数据只是及格线，真正被出事时考验的是「能不能恢复到误操作前一秒」。</p>
+<h2 id="一两种备份的分野">一、两种备份的分野</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>逻辑备份</th>
+<th>物理备份</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>工具</td>
+<td><code>pg_dump</code> / <code>pg_dumpall</code></td>
+<td><code>pg_basebackup</code> / 文件系统快照</td>
+</tr>
+<tr>
+<td>产物</td>
+<td>SQL 文本或自定义格式</td>
+<td>数据目录的二进制副本</td>
+</tr>
+<tr>
+<td>跨版本</td>
+<td>可以（低版本恢复到高版本）</td>
+<td>只能同大版本</td>
+</tr>
+<tr>
+<td>跨平台</td>
+<td>可以</td>
+<td>不能（大小端、路径）</td>
+</tr>
+<tr>
+<td>粒度</td>
+<td>库、表</td>
+<td>整个实例</td>
+</tr>
+<tr>
+<td>速度</td>
+<td>慢（要重建索引）</td>
+<td>快</td>
+</tr>
+<tr>
+<td>增量</td>
+<td>不支持</td>
+<td>靠 WAL 归档持续增量</td>
+</tr>
+</tbody>
+</table>
+<p>两者不是替代关系。逻辑备份用于迁移和小库的日常备份，物理备份 + WAL 归档才是在线大库能做时间点恢复的唯一方案。</p>
+<h2 id="二逻辑备份">二、逻辑备份</h2>
+<h3 id="21-pg_dump-的基本形状">2.1 pg_dump 的基本形状</h3>
+<p>命令的骨架是「连接参数 + 选项 + 库名」：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>pg_dump [connection-option...] [option...] [dbname]</span></span></code></pre>
+<p><img src="/blog/pg-08-backup-and-restore/4.png" alt="图示"></p>
+<p>三种输出格式：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 纯 SQL 文本，可用 psql 直接回放</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_dump</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> postgres</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -d</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> test</span><span style="color:#D73A49;--shiki-dark:#F97583"> ></span><span style="color:#032F62;--shiki-dark:#9ECBFF"> test.sql</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 自定义格式，压缩、可选择性恢复、支持并行</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_dump</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> postgres</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -Fc</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -d</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> test</span><span style="color:#D73A49;--shiki-dark:#F97583"> ></span><span style="color:#032F62;--shiki-dark:#9ECBFF"> test.dump</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 目录格式，唯一支持并行备份与恢复的格式</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_dump</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> postgres</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -Fd</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -j</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 4</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -f</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /backup/test_dir</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -d</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> test</span></span></code></pre>
+<p><code>-Fc</code> 是最常用的：体积小、能 <code>pg_restore -l</code> 列出内容、能只恢复某几张表。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_restore</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -l</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> test.dump</span><span style="color:#6A737D;--shiki-dark:#6A737D">                       # 看备份里有哪些对象</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_restore</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> postgres</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -d</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> newdb</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -t</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> orders</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> test.dump</span><span style="color:#6A737D;--shiki-dark:#6A737D">   # 只恢复某张表</span></span></code></pre>
+<h3 id="22-生产环境的参数组合">2.2 生产环境的参数组合</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_dump</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -h</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 127.0.0.1</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -p</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 5432</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> postgres</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -d</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> test</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  -Fc</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  --no-owner</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \ </span><span style="color:#6A737D;--shiki-dark:#6A737D">              # 不带属主，恢复到别的环境更省事</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  --no-privileges</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \ </span><span style="color:#6A737D;--shiki-dark:#6A737D">         # 不带授权</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  -Z</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 6</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> \ </span><span style="color:#6A737D;--shiki-dark:#6A737D">                    # 压缩级别 0-9</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  -f</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /backup/test_</span><span style="color:#24292E;--shiki-dark:#E1E4E8">$(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">date</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> +%F</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span><span style="color:#032F62;--shiki-dark:#9ECBFF">.dump</span></span></code></pre>
+<p><code>--no-owner</code> 与 <code>--no-privileges</code> 在跨环境恢复时几乎是必加项，否则会因目标环境没有同名角色而失败。</p>
+<p>导完检查一眼体积，几百 KB 的 dump 而库有几十 MB，说明只导出了结构：</p>
+<p><img src="/blog/pg-08-backup-and-restore/5.png" alt="图示"></p>
+<h3 id="23-pg_dumpall">2.3 pg_dumpall</h3>
+<p><code>pg_dump</code> 一次只能导一个库，<code>pg_dumpall</code> 导整个实例（包含角色、表空间定义）：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_dumpall</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> postgres</span><span style="color:#D73A49;--shiki-dark:#F97583"> ></span><span style="color:#032F62;--shiki-dark:#9ECBFF"> all.sql</span><span style="color:#6A737D;--shiki-dark:#6A737D">                      # 全实例</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_dumpall</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> postgres</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> --roles-only</span><span style="color:#D73A49;--shiki-dark:#F97583"> ></span><span style="color:#032F62;--shiki-dark:#9ECBFF"> roles.sql</span><span style="color:#6A737D;--shiki-dark:#6A737D">       # 只要角色</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_dumpall</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> postgres</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> --tablespaces-only</span><span style="color:#D73A49;--shiki-dark:#F97583"> ></span><span style="color:#032F62;--shiki-dark:#9ECBFF"> ts.sql</span><span style="color:#6A737D;--shiki-dark:#6A737D">    # 只要表空间定义</span></span></code></pre>
+<p><code>all.sql</code> 里带 <code>CREATE DATABASE</code>，所以要用 <code>postgres</code> 库连进去执行。</p>
+<h3 id="24-恢复时的两种中断">2.4 恢复时的两种中断</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">psql</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> postgres</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -d</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> newdb</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -f</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> test.sql</span><span style="color:#6A737D;--shiki-dark:#6A737D">                  # 纯文本</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_restore</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> postgres</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -d</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> newdb</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -j</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 4</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> test.dump</span><span style="color:#6A737D;--shiki-dark:#6A737D">          # 自定义/目录格式</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_restore</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -U</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> postgres</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -d</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> newdb</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -s</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> test.dump</span><span style="color:#6A737D;--shiki-dark:#6A737D">            # 只建结构</span></span></code></pre>
+<p>纯文本恢复最常见的报错是「对象已存在」：</p>
+<p><img src="/blog/pg-08-backup-and-restore/6.png" alt="图示"></p>
+<p><code>模式 "laozheng" 已经存在</code> 这类错误不会中断 <code>psql</code>（除非加了 <code>ON_ERROR_STOP</code>），会接着往下跑，最后得到一堆重复对象。恢复前先确认目标库是干净的，或者在脚本开头加：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">\</span><span style="color:#D73A49;--shiki-dark:#F97583">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ON_ERROR_STOP </span><span style="color:#D73A49;--shiki-dark:#F97583">on</span></span></code></pre>
+<p><code>pg_restore</code> 也一样，默认遇错继续，最后返回非 0。加 <code>-e</code> 让它在第一个错误停下，避免半成品库。</p>
+<h2 id="三wal物理备份的地基">三、WAL：物理备份的地基</h2>
+<p>WAL（Write-Ahead Log）是预写日志：先写日志再写数据文件。它有三个用途——崩溃恢复、复制、PITR。备份能用 WAL，是因为 WAL 完整记录了「数据页改了什么」。</p>
+<h3 id="31-三个后台进程">3.1 三个后台进程</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart LR</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[客户端提交] --> B[WAL Buffer]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C[WalWriter]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D[pg_wal/ 文件]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E[数据页脏块] --> F[BgWriter]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F --> G[数据文件]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> H[PgArch]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    H --> I[归档目录]</span></span></code></pre>
+<ul>
+<li><strong>BgWriter</strong>：把共享内存里的脏页刷到数据文件，决定检查点节奏</li>
+<li><strong>WalWriter</strong>：把 WAL 缓冲写到 <code>pg_wal</code> 下的日志段，提交时的 <code>fsync</code> 由它负责</li>
+<li><strong>PgArch</strong>：归档进程，把写满的 WAL 段复制到归档目录</li>
+</ul>
+<p>三个进程的分工解释了为什么「数据文件落后于 WAL」是安全的：崩溃时重放 WAL 就能补齐。</p>
+<h3 id="32-归档必须开三项">3.2 归档必须开三项</h3>
+<p>缺一项都不工作：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="properties"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">wal_level</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = replica                 </span><span style="color:#6A737D;--shiki-dark:#6A737D"># 至少 replica，archive 级别已废弃</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">archive_mode</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = on                   </span><span style="color:#6A737D;--shiki-dark:#6A737D"># 打开归档</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">archive_command</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'test ! -f /archive/%f &#x26;&#x26; cp %p /archive/%f'</span></span></code></pre>
+<p><img src="/blog/pg-08-backup-and-restore/2.png" alt="图示"></p>
+<p><img src="/blog/pg-08-backup-and-restore/3.png" alt="图示"></p>
+<p><code>archive_command</code> 是 shell 命令，<code>%p</code> 是 WAL 文件路径，<code>%f</code> 是文件名。三个要点：</p>
+<ul>
+<li><code>test ! -f ... &#x26;&#x26;</code> 保证幂等，重复归档不报错</li>
+<li>返回 0 才算成功，失败会一直重试，日志里刷 <code>archive command failed</code></li>
+<li>推远端（<code>rsync</code>、<code>scp</code>、对象存储）比存本地盘安全，本地盘挂了档案也一起没</li>
+</ul>
+<p><code>wal_level</code> 与 <code>archive_mode</code> 改完都<strong>要重启</strong>，只 <code>reload</code> 不生效。</p>
+<h3 id="33-确认归档真的在跑">3.3 确认归档真的在跑</h3>
+<p><code>pg_wal</code> 目录会持续增长，段名是 24 位十六进制：</p>
+<p><img src="/blog/pg-08-backup-and-restore/1.png" alt="图示"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_current_wal_lsn();                        </span><span style="color:#6A737D;--shiki-dark:#6A737D">-- 当前 WAL 位置</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_walfile_name(pg_current_wal_lsn());       </span><span style="color:#6A737D;--shiki-dark:#6A737D">-- 对应文件名</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_switch_wal();                             </span><span style="color:#6A737D;--shiki-dark:#6A737D">-- 手动切段，触发归档</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_stat_archiver;                     </span><span style="color:#6A737D;--shiki-dark:#6A737D">-- 归档统计</span></span></code></pre>
+<p><code>pg_stat_archiver</code> 里 <code>last_failed_wal</code> 不为空就是有问题，<code>failed_count</code> 持续增长说明目录权限或磁盘空间有毛病。</p>
+<h3 id="34-文件名三段式的含义">3.4 文件名三段式的含义</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>000000010000000000000047</span></span></code></pre>
+<table>
+<thead>
+<tr>
+<th>段</th>
+<th>值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>00000001</code></td>
+<td>时间线</td>
+<td>每次 PITR 或备库提升后加 1</td>
+</tr>
+<tr>
+<td><code>00000000</code></td>
+<td>逻辑 ID</td>
+<td>LSN 高位</td>
+</tr>
+<tr>
+<td><code>00000047</code></td>
+<td>段号</td>
+<td>LSN 低位，每 16MB 一个段</td>
+</tr>
+</tbody>
+</table>
+<p>时间线这一位最关键。恢复一次之后目录里会出现 <code>00000002.history</code> 和一批 <code>00000002...</code> 的新段：</p>
+<p><img src="/blog/pg-08-backup-and-restore/16.png" alt="图示"></p>
+<p><code>00000002.history</code> 记录「从时间线 1 的哪个 LSN 切换到时间线 2」，PG 靠它把两条历史接上。如果拿旧时间线的备份去追新时间线的 WAL，会报 <code>requested timeline not found</code>。</p>
+<h3 id="35-从-wal-里读出发生了什么">3.5 从 WAL 里读出发生了什么</h3>
+<p><code>pg_waldump</code> 把 WAL 记录解成可读文本：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">/usr/pgsql-12/bin/pg_waldump</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 000000020000000000000084</span></span></code></pre>
+<p><img src="/blog/pg-08-backup-and-restore/17.png" alt="图示"></p>
+<p>每行结构是 <code>事务ID, lsn, prev, desc</code>。这张图里能直接看到：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>719, lsn: 0/84002038, desc: DELETE off 1 flags 0x00</span></span>
+<span class="line"><span>719, lsn: 0/84002070, desc: DELETE off 2 flags 0x00</span></span>
+<span class="line"><span>719, lsn: 0/840020A8, desc: COMMIT 2023-03-20 20:13:19.72</span></span></code></pre>
+<p>三条记录同一个 <code>tx 719</code>：两条 <code>DELETE</code> 加一条 <code>COMMIT</code>。也就是说<strong>删表操作是事务 719 干的</strong>，要恢复到删之前，目标就是它的上一个事务 <code>718</code>。</p>
+<p>这就是 <code>pg_waldump</code> 在 PITR 里的全部价值：事故现场没人记得准确时间，但 WAL 里躺着确切的事务 ID。</p>
+<h2 id="四物理备份">四、物理备份</h2>
+<h3 id="41-参数先看一遍">4.1 参数先看一遍</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_basebackup</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> --help</span></span></code></pre>
+<p><img src="/blog/pg-08-backup-and-restore/7.png" alt="图示"></p>
+<ul>
+<li><code>-D</code>：输出目录，必须为空或不存在</li>
+<li><code>-F p|t</code>：<code>p</code> 是普通文件（直接铺开），<code>t</code> 是 tar 包</li>
+<li><code>-R</code>：自动写恢复配置（备库/恢复到新实例都用）</li>
+<li><code>-X stream|fetch</code>：WAL 的传输方式，<code>stream</code> 边备边传</li>
+<li><code>-T OLD=NEW</code>：表空间重定位，跨机器恢复必用</li>
+</ul>
+<h3 id="42-连接要过两道门">4.2 连接要过两道门</h3>
+<p><code>pg_basebackup</code> 走的是复制协议，<code>pg_hba.conf</code> 里必须有 <code>replication</code> 这一项：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>host    replication    postgres    0.0.0.0/0    md5</span></span></code></pre>
+<p><img src="/blog/pg-08-backup-and-restore/8.png" alt="图示"></p>
+<p>注意第二列是 <code>replication</code> 这个伪库名，不是具体的库名。写成库名会报 <code>no pg_hba.conf entry</code>。</p>
+<p>第二道门是密码。第一次跑很容易撞上：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>pg_basebackup: 错误: 致命错误: 用户 "postgres" Password 认证失败</span></span></code></pre>
+<p><img src="/blog/pg-08-backup-and-restore/9.png" alt="图示"></p>
+<p><code>\password postgres</code> 在 psql 里改密码，会做一次本地校验再写入，比直接 <code>ALTER USER</code> 安全。改完再跑。</p>
+<h3 id="43-执行备份">4.3 执行备份</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_basebackup</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -D</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /pg_backup</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -Ft</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -Pv</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -Upostgres</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -h</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 192.168.11.32</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -p</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 5432</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -R</span></span></code></pre>
+<p><img src="/blog/pg-08-backup-and-restore/10.png" alt="图示"></p>
+<p>输出里几个值得注意的点：</p>
+<ul>
+<li><code>已创建临时复制槽 "pg_basebackup_22240"</code>：PG 10 起自动建临时复制槽，保证备份期间 WAL 不被回收，结束时自动删除</li>
+<li><code>预写日志起始点 0/82000028</code> 与 <code>结束点 0/82000138</code>：备份覆盖的 WAL 区间</li>
+<li><code>3/3 多个表空间</code>：库里有表空间时，每个表空间单独打一个 tar</li>
+</ul>
+<h3 id="44-产物结构">4.4 产物结构</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>base.tar      # 数据目录（不含 pg_wal）</span></span>
+<span class="line"><span>pg_wal.tar    # 备份期间的 WAL 段</span></span>
+<span class="line"><span>41008.tar     # 表空间 1</span></span>
+<span class="line"><span>41015.tar     # 表空间 2</span></span></code></pre>
+<p><img src="/blog/pg-08-backup-and-restore/11.png" alt="图示"></p>
+<p>有表空间时多出来的 <code>41008.tar</code>、<code>41015.tar</code> 不能漏，它们对应的 OID 就是 <code>pg_tblspc</code> 下的链接名。恢复时这三个包都必须解开，缺一个表空间里的表就是空的。</p>
+<h3 id="45-恢复到新实例">4.5 恢复到新实例</h3>
+<p>先清空目标目录（新实例的 data 目录里有一堆初始文件）：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">pwd</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># /var/lib/pgsql/12/data</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">rm</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -rf</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> *</span></span></code></pre>
+<p><img src="/blog/pg-08-backup-and-restore/12.png" alt="图示"></p>
+<p>然后解包。<code>base.tar</code> 铺到数据目录，<code>pg_wal.tar</code> 里的段是恢复起点，放进归档目录让 <code>restore_command</code> 能取到：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">tar</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -xf</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> base.tar</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -C</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> ~/12/data/</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">tar</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -xf</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> pg_wal.tar</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -C</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /archive/</span></span></code></pre>
+<p><img src="/blog/pg-08-backup-and-restore/13.png" alt="图示"></p>
+<p>解完检查：</p>
+<p><img src="/blog/pg-08-backup-and-restore/15.png" alt="图示"></p>
+<p>出现的 <code>backup_label.old</code>、<code>tablespace_map.old</code> 是备份开始时的标记文件，恢复时会读它确定 WAL 的重放起点。看到这两个文件说明包解对了。</p>
+<p>三个容易踩的点：</p>
+<ul>
+<li>解压后属主必须是 <code>postgres</code>，否则启动报 <code>permission denied</code></li>
+<li><code>pg_wal</code> 目录权限要 <code>700</code>，PG 启动时会检查</li>
+<li>表空间 tar 要解到原路径（或配合 <code>-T</code> 重定位），路径对不上会报 <code>tablespace directory does not exist</code></li>
+</ul>
+<h2 id="五pitr时间点恢复">五、PITR：时间点恢复</h2>
+<p>场景：<strong>02:00 做了全备，14:00 有人 <code>DELETE</code> 掉了核心表</strong>。目标：恢复到误删之前。</p>
+<h3 id="51-前提">5.1 前提</h3>
+<ul>
+<li>02:00 之后的所有 WAL 都已归档到 <code>/archive</code></li>
+<li>归档连续无断档（断档就只能恢复到断点）</li>
+</ul>
+<h3 id="52-先选目标">5.2 先选目标</h3>
+<p>恢复目标有四种给法，<code>postgresql.conf</code> 里有完整的注释说明：</p>
+<p><img src="/blog/pg-08-backup-and-restore/18.png" alt="图示"></p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>recovery_target = 'immediate'</code></td>
+<td>追到一致状态就停，等同普通备份恢复</td>
+</tr>
+<tr>
+<td><code>recovery_target_time</code></td>
+<td>追到某个时间点</td>
+</tr>
+<tr>
+<td><code>recovery_target_xid</code></td>
+<td>追到某个事务 ID</td>
+</tr>
+<tr>
+<td><code>recovery_target_name</code></td>
+<td>追到某个还原点（<code>pg_create_restore_point</code> 建的）</td>
+</tr>
+<tr>
+<td><code>recovery_target_inclusive</code></td>
+<td><code>on</code> 包含目标本身，<code>off</code> 停在目标之前</td>
+</tr>
+</tbody>
+</table>
+<p>时间点给人看方便，事务 ID 更精确——同一条数据在时间边界上可能被两个事务改过，按时间卡容易卡到中间。前面 <code>pg_waldump</code> 已经查到删除是事务 719，所以这里写 <code>718</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="properties"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">restore_command</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'cp /archive/%f %p'</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">recovery_target_xid</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'718'</span></span></code></pre>
+<p><img src="/blog/pg-08-backup-and-restore/19.png" alt="图示"></p>
+<p>配在 <code>postgresql.auto.conf</code> 或 <code>postgresql.conf</code> 都行，前者优先级高（<code>ALTER SYSTEM</code> 写的就是它）。但注意这个文件顶部写着 <code>Do not edit this file manually!</code>，手工改的内容下次 <code>ALTER SYSTEM</code> 会被覆盖——临时恢复可以，长期配置要走 <code>ALTER SYSTEM</code>。</p>
+<h3 id="53-三个参数的作用">5.3 三个参数的作用</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="properties"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">restore_command</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'cp /archive/%f %p'</span><span style="color:#6A737D;--shiki-dark:#6A737D">      # 到哪取 WAL</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">recovery_target_xid</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'718'</span><span style="color:#6A737D;--shiki-dark:#6A737D">                # 停在哪</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">recovery_target_action</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'promote'</span><span style="color:#6A737D;--shiki-dark:#6A737D">         # 停下后做什么</span></span></code></pre>
+<p>如果只是想「最快速地回到一致状态」，不追求某个精确时刻，可以只写：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="properties"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">restore_command</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'cp /archive/%f %p'</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">recovery_target</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'immediate'</span></span></code></pre>
+<p><img src="/blog/pg-08-backup-and-restore/14.png" alt="图示"></p>
+<p><code>recovery_target_action</code> 有三个值：<code>pause</code>（停下等确认，最稳）、<code>promote</code>（直接提升为主）、<code>shutdown</code>（恢复完关库）。</p>
+<p><strong>PG 12 起没有 <code>recovery.conf</code>。</strong> 网上大量 11 时代的教程还在写这个文件，写了也不生效，配置一律进 <code>postgresql.conf</code> / <code>postgresql.auto.conf</code>。</p>
+<h3 id="54-启动并观察日志">5.4 启动并观察日志</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">pg_ctl</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> start</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -D</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /var/lib/pgsql/12/data</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>LOG:  starting point-in-time recovery to XID 718</span></span>
+<span class="line"><span>LOG:  restored log file "000000010000000000000083" from archive</span></span>
+<span class="line"><span>LOG:  redo starts at 0/83000028</span></span>
+<span class="line"><span>LOG:  consistent recovery state reached at 0/83000100</span></span>
+<span class="line"><span>LOG:  recovery stopping before commit of transaction 719</span></span>
+<span class="line"><span>LOG:  recovery has paused</span></span>
+<span class="line"><span>LOG:  selected new timeline ID: 2</span></span>
+<span class="line"><span>LOG:  archive recovery complete</span></span></code></pre>
+<p><code>stopping before commit of transaction 719</code> 就是命中了目标：事务 719 没被重放，所以删表没有发生。</p>
+<p><code>selected new timeline ID: 2</code> 说明这个实例已经分叉，与原来的历史不同了——这也是为什么恢复后必须立刻做一次新全备。</p>
+<h3 id="55-验证">5.5 验证</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> t3;</span></span></code></pre>
+<p><img src="/blog/pg-08-backup-and-restore/20.png" alt="图示"></p>
+<p>数据回来了。如果 <code>recovery_target_action = 'pause'</code>，此时库是只读的，确认无误再放行：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_wal_replay_resume();</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 或</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_promote();</span></span></code></pre>
+<p>这个「先停下再确认」的能力在真实事故里很关键：<strong>恢复错了可以改目标重来，一旦放行就只能从新时间线再起一轮</strong>。</p>
+<h3 id="56-落在时间线上的完整路径">5.6 落在时间线上的完整路径</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[02:00 全备 base.tar + pg_wal.tar] --> B[解包到新 data 目录]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C[之后 WAL 持续归档到 /archive] --> D[pg_waldump 找到误删事务 719]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E[目标定为 718]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> F[配 restore_command + recovery_target_xid]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> F</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F --> G[pg_ctl start]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G --> H[重放到 718 前停下]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    H --> I{数据对吗?}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    I -->|对| J[promote，时间线+1]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    I -->|不对| K[改目标重来]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    J --> L[立刻做新全备]</span></span></code></pre>
+<h2 id="六恢复之后立刻要做的三件事">六、恢复之后立刻要做的三件事</h2>
+<p><strong>做一次全备。</strong> 恢复出来的实例 WAL 已经分叉到新时间线，旧归档不再连续，不做全备就没有新的恢复起点。</p>
+<p><strong>校准序列。</strong> 恢复到 718 意味着 718 之后的序列消费也丢了，业务上表现为主键冲突：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> setval(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'orders_id_seq'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, (</span><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> max</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(id) </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> orders));</span></span></code></pre>
+<p><strong>核对约束与索引。</strong> 逻辑恢复后索引是重建的，触发器、外键、部分索引的 <code>WHERE</code> 条件要单独验。物理恢复则要注意表空间路径是否与原机一致。</p>
+<h2 id="七备份策略怎么选">七、备份策略怎么选</h2>
+<p>三个层次，按 RPO/RTO 要求定：</p>
+<p><strong>每天一次 <code>pg_dump -Fc</code> + 异地存储。</strong> RPO 24 小时，RTO 小时级。适合小库、内部系统。成本最低，但丢了就是丢一天。</p>
+<p><strong>每周全备 + WAL 归档。</strong> RPO 分钟级，RTO 半小时。主流方案，能 PITR。复杂度在归档管理与保留策略。</p>
+<p><strong>流复制备库 + 全备 + WAL 归档 + 延迟备库。</strong> RPO 秒级，RTO 分钟级。延迟备库（<code>recovery_min_apply_delay = '1h'</code>）是防误删的兜底：一小时内发现误操作，备库还没执行到那条 <code>DELETE</code>，可以立刻暂停回放、从备库导出数据补回。</p>
+<h2 id="八几条容易忘的事">八、几条容易忘的事</h2>
+<p><strong>备份不等于可恢复。</strong> 定期演练，至少一季度一次。没演练过的备份等于没有备份。</p>
+<p><strong>归档 WAL 和全备必须成对保留。</strong> 没有对应全备的 WAL 是垃圾，全备对应的 WAL 被删了则这份备份废掉。保留期要按「全备周期 × N」来算。</p>
+<p><strong>归档目录不能和数据库同盘。</strong> 盘挂了两个一起没，归档的意义就没了。</p>
+<p><strong><code>pg_dump</code> 的文本格式和 <code>-Fc</code> 格式工具不通。</strong> 文本文件用 <code>psql -f</code>，自定义格式用 <code>pg_restore</code>，互相喂会报 <code>input file does not appear to be a valid archive</code>。</p>
+<p>下一篇讲迁移与主从复制，用 pgloader 把 MySQL 数据搬过来，再搭异步流复制并做一次切换。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>备份与恢复</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/pg-08-backup-and-restore/">https://zhanzhenguan.github.io/blog/pg-08-backup-and-restore/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-01-overview-and-vs-mysql/">PostgreSQL 是什么：能力边界与选型对比</a> <p>PostgreSQL 从 Ingres 一路演进到今天的对象-关系型数据库，协议宽松、扩展性强、数据类型远超 MySQL。看清它的几个关键差异：真正的序列对象、同步复制、行级多版本 MVCC、DDL 可进事务；也看清代价：32 位事务 ID 回卷、默认不自动清理膨胀、生态与国内使用率。</p> </li><li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-02-install-and-config/">安装与配置：yum 源、pg_hba、监听地址与日志</a> <p>在 CentOS 7 上用官方 yum 源装 PostgreSQL 12：加仓库、装 server、initdb、开服务；然后解决两个必修配置项——pg_hba.conf 决定谁能从哪连、postgresql.conf 的 listen_addresses 决定服务监听在哪；最后配上日志轮转与 pgAdmin 图形客户端。</p> </li><li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-03-users-and-permissions/">用户、数据库、schema 与权限授予</a> <p>PG 的权限模型是四层：实例、数据库、schema、对象。CREATE USER 与 CREATE ROLE 的差别、用户登录必须有一个同名库的原因、切换库的两种方式；再往下把「建库 → 建 schema → 改属主 → 授权」走一遍，顺便解释 peer 认证为什么会把本地登录挡住。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/pg-07-transaction-mvcc-lock/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">事务、MVCC 与锁</div> </a> <a class="next" href="/blog/pg-09-migration-and-replication/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">从 MySQL 迁移与主从复制</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"备份与恢复","description":"逻辑备份 pg_dump 与物理备份 pg_basebackup 的分工，WAL 归档三件套怎么开、归档是否正常的验证方式，WAL 文件名三段式的含义，用 pg_waldump 从 WAL 里找到误删事务的 ID，最后完整走一遍 PITR：02:00 全备 + 14:00 误删，恢复到事务 718。","datePublished":"2026-12-11T00:00:00.000Z","dateModified":"2026-12-11T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/pg-08-backup-and-restore/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

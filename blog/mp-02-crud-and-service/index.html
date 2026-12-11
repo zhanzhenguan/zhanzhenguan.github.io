@@ -1,0 +1,237 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="BaseMapper 提供的增删改查方法逐个过一遍：insert 的雪花 ID、updateById 的 null 字段跳过、三种删除与四种查询的适用边界；再看 IService 这层 Service 封装把 count、saveBatch、get、list、remove 落到哪里，以及批量插入的分批大小为什么默认 1000。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="BaseMapper 与 IService：单表 CRUD 的两层封装"><meta property="og:description" content="BaseMapper 提供的增删改查方法逐个过一遍：insert 的雪花 ID、updateById 的 null 字段跳过、三种删除与四种查询的适用边界；再看 IService 这层 Service 封装把 count、saveBatch、get、list、remove 落到哪里，以及批量插入的分批大小为什么默认 1000。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/mp-02-crud-and-service/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>BaseMapper 与 IService：单表 CRUD 的两层封装</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/mybatis-plus/">MyBatis-Plus</a>  <span class="sep">/</span> <span class="current">BaseMapper 与 IService：单表 CRUD 的两层封装</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>BaseMapper 与 IService：单表 CRUD 的两层封装</h1> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026年12月11日</time>  <span>· 约 3 分钟</span> <span>· 1017 字</span> <span class="meta-tags"> <a class="tag" href="/tags/mybatis-plus/">#MyBatis-Plus</a><a class="tag" href="/tags/orm/">#ORM</a><a class="tag" href="/tags/crud/">#CRUD</a><a class="tag" href="/tags/java/">#Java</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：MyBatis-Plus </div> <ol> <li><a href="/blog/mp-01-quickstart/">MyBatis-Plus 起步：从建表到一个 selectList</a></li><li class="current">BaseMapper 与 IService：单表 CRUD 的两层封装（本文）</li><li><a href="/blog/mp-03-annotations/">四个注解：@TableName、@TableId、@TableField、@TableLogic</a></li><li><a href="/blog/mp-04-wrapper/">条件构造器：Wrapper 的用法与边界</a></li><li><a href="/blog/mp-05-pagination-and-generator/">分页插件与代码生成器</a></li> </ol> </div> <p>Mapper 层与 Service 层的封装分工不同：<code>BaseMapper</code> 面向「一条 SQL 做一件事」，<code>IService</code> 面向「一次业务操作可能需要多条 SQL」。两层都继承即用，区别只在于写在哪一层。</p>
+<h2 id="一插入">一、插入</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * 添加用户信息</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Test</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> addUser</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    User user </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> User</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"zs"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">18</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"123@qq.com"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userMapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">insert</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(user);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"i = "</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>主键传 <code>null</code>，插入后 <code>user.getId()</code> 会被回填成一长串数字：</p>
+<p><img src="/blog/mp-02-crud-and-service/1.png" alt="图示"></p>
+<p>这串数字是雪花算法（Snowflake）生成的 <code>Long</code>：41 位时间戳 + 10 位机器标识 + 12 位序列号，趋势递增且全局唯一，适合分库分表场景。默认策略是 <code>IdType.ASSIGN_ID</code>，也就是说<strong>不指定主键策略时，MP 不会让数据库自增，而是自己算一个 ID 塞进去</strong>。</p>
+<p>如果表结构是 <code>AUTO_INCREMENT</code> 且要用数据库自增，需要显式改成 <code>@TableId(type = IdType.AUTO)</code>，否则会看到「插入成功但自增列没生效」的困惑。</p>
+<p><code>insert</code> 的返回值是受影响行数，正常插入永远是 1。别拿它判断主键，主键从入参对象上取。</p>
+<h2 id="二更新">二、更新</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * 更新用户信息</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Test</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> updateUser</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    User user </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> User</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">6L</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"zs"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">20</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"123@qq.com"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userMapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">updateById</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(user);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>updateById</code> 只更新<strong>非 null</strong> 字段。上例四个字段都给了值，生成的 SQL 是：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">UPDATE</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> user </span><span style="color:#D73A49;--shiki-dark:#F97583">SET</span><span style="color:#D73A49;--shiki-dark:#F97583"> name=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'zs'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, age</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">20</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, email</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'123@qq.com'</span><span style="color:#D73A49;--shiki-dark:#F97583"> WHERE</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> id</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF">6</span></span></code></pre>
+<p>如果把 <code>email</code> 置为 <code>null</code> 再调用，SQL 里不会有 <code>email=?</code>——这是默认的 <code>FieldStrategy.NOT_NULL</code> 策略。想把字段真的改成 <code>NULL</code>，要么用 <code>UpdateWrapper.set("email", null)</code>，要么把该字段策略改成 <code>IGNORED</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">TableField</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">updateStrategy</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> FieldStrategy.IGNORED)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String email;</span></span></code></pre>
+<p>这个「null 不更新」是 MP 被吐槽最多的行为，也是它避免误清空字段的取舍。</p>
+<h2 id="三删除">三、删除</h2>
+<p>三种入口对应三种条件来源：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 按主键</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">userMapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">deleteById</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">6L</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 按主键集合（SQL 里是 IN）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Test</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> deleteBathUser</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userMapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">deleteBatchIds</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Arrays.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">asList</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1L</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2L</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">3L</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">4L</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"受影响的行数:"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 按 Map 条件，多个 key 之间是 AND</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Test</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> deleteMapUser</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Map&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">Object</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> map </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HashMap&#x3C;>();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    map.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"age"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">18</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    map.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"name"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"tom"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userMapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">deleteByMap</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(map);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"受影响的行数:"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>deleteByMap</code> 的 key 必须是<strong>数据库列名</strong>而不是实体属性名，写 <code>userName</code> 会直接报列不存在。它的表达能力也只有等值，复杂条件得用 <code>delete(Wrapper)</code>。</p>
+<p>三个方法都返回受影响行数，但要注意：<code>deleteById</code> 传不存在的 ID 返回 0，不会抛异常。</p>
+<h2 id="四查询">四、查询</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 单条</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">User user </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userMapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">selectById</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1L</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 批量（IN 查询）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">List&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">User</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> users </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userMapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">selectBatchIds</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Arrays.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">asList</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1L</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2L</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">3L</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 按 Map 条件</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Test</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> queryUserByMap</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Map&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">Object</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> map </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> HashMap&#x3C;>();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    map.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"age"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">18</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    map.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"name"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"tom"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    List&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">User</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> users2 </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userMapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">selectByMap</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(map);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    users2.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">forEach</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(System.out</span><span style="color:#D73A49;--shiki-dark:#F97583">::</span><span style="color:#24292E;--shiki-dark:#E1E4E8">println);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 全表</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">List&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">User</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> all </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userMapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">selectList</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p>方法集一览：</p>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>SQL 形态</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>selectById</code></td>
+<td><code>WHERE id = ?</code></td>
+<td>主键由 <code>@TableId</code> 决定</td>
+</tr>
+<tr>
+<td><code>selectBatchIds</code></td>
+<td><code>WHERE id IN (...)</code></td>
+<td>集合为空时会生成 <code>IN ()</code>，需先判空</td>
+</tr>
+<tr>
+<td><code>selectByMap</code></td>
+<td><code>WHERE k1 = ? AND k2 = ?</code></td>
+<td>key 是列名</td>
+</tr>
+<tr>
+<td><code>selectOne</code></td>
+<td><code>WHERE ... LIMIT 1</code></td>
+<td>命中多条会抛 <code>TooManyResultsException</code></td>
+</tr>
+<tr>
+<td><code>selectCount</code></td>
+<td><code>SELECT COUNT(*)</code></td>
+<td>3.5.x 后可指定是否走优化</td>
+</tr>
+<tr>
+<td><code>selectMaps</code></td>
+<td>结果转 <code>Map</code></td>
+<td>与 <code>select()</code> 指定字段配合</td>
+</tr>
+<tr>
+<td><code>selectObjs</code></td>
+<td>只取第一列</td>
+<td>适合查单个字段集合</td>
+</tr>
+<tr>
+<td><code>selectList</code></td>
+<td><code>WHERE ...</code></td>
+<td>入参为 <code>Wrapper</code>，<code>null</code> 表示无条件</td>
+</tr>
+</tbody>
+</table>
+<p><code>selectBatchIds</code> 集合为空时会拼出 <code>IN ()</code> 这种非法 SQL，MySQL 直接报语法错误。要么判空，要么用 <code>wrapper.in(CollUtil.isNotEmpty(ids), "id", ids)</code> 加条件开关。</p>
+<p><code>selectOne</code> 的坑在于「以为只会有一条」。业务上不确定唯一性时，加 <code>wrapper.last("LIMIT 1")</code> 或改成 <code>selectList</code> 自己取第一条，比接一个 <code>TooManyResultsException</code> 更可控。</p>
+<h2 id="五service-层封装">五、Service 层封装</h2>
+<p><code>IService</code> 是把「多次 Mapper 调用」包成「一个语义化方法」的一层，命名规则刻意与 Mapper 区分开：<code>get</code> 查单条、<code>list</code> 查集合、<code>page</code> 分页、<code>remove</code> 删除、<code>save</code> 新增。</p>
+<h3 id="51-接口与实现">5.1 接口与实现</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * 要使用 MyBatisPlus 的 Service 完成 CRUD 操作，得继承 IService</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> IUserService</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> IService</span><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">User</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * 必须继承 ServiceImpl，并在泛型中指定对应的 Mapper 与实体</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Service</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UserService</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ServiceImpl</span><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">UserMapper</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">User</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#D73A49;--shiki-dark:#F97583">implements</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> IUserService</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>ServiceImpl</code> 的两个泛型：<code>M</code> 是 Mapper 类型，<code>T</code> 是实体类型。父类里通过 <code>getBaseMapper()</code> 拿到 Mapper，所以<strong>不要再自己 <code>@Autowired</code> 一个 Mapper 进来</strong>，会重复注入。</p>
+<h3 id="52-查询">5.2 查询</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Autowired</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> IUserService userService;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Test</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> getUserCount</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> count </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> userService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">count</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    System.out.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">println</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"count = "</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> count);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>count()</code> 无参表示全表统计，带 <code>Wrapper</code> 可以加条件。同类方法还有：</p>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>返回</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>count()</code> / <code>count(wrapper)</code></td>
+<td><code>long</code></td>
+<td>统计条数</td>
+</tr>
+<tr>
+<td><code>getById(id)</code></td>
+<td><code>T</code></td>
+<td>主键查询，不存在返回 <code>null</code></td>
+</tr>
+<tr>
+<td><code>getOne(wrapper)</code></td>
+<td><code>T</code></td>
+<td>条件查询，可传 <code>throwEx=false</code> 避免多条异常</td>
+</tr>
+<tr>
+<td><code>list()</code> / <code>list(wrapper)</code></td>
+<td><code>List&#x3C;T></code></td>
+<td>集合查询</td>
+</tr>
+<tr>
+<td><code>page(page, wrapper)</code></td>
+<td><code>IPage&#x3C;T></code></td>
+<td>分页查询</td>
+</tr>
+<tr>
+<td><code>exists(wrapper)</code></td>
+<td><code>boolean</code></td>
+<td>3.5.x 新增，走 <code>COUNT</code> 或 <code>LIMIT 1</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>getOne(wrapper, false)</code> 是实践里更常用的写法：命中多条时取第一条而不抛异常，避免「数据脏了导致接口 500」。</p>
+<h3 id="53-批量插入">5.3 批量插入</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Test</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> saveBatchUser</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    List&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">User</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> list </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ArrayList&#x3C;>();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; i </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; i</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        User user </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> User</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"a"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"aaa@163.com"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        list.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(user);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 批量插入</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    userService.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">saveBatch</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(list);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 自定义每批大小</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // userService.saveBatch(list, 50);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>saveBatch</code> 不是一条 <code>INSERT ... VALUES (...),(...)</code> 的多值插入，而是按 batchSize 分批，每批通过 JDBC 的 <code>addBatch/executeBatch</code> 提交：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[saveBatch list, size=1000] --> B{list 是否为空}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -->|是| C[直接返回 false]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -->|否| D[按 size 切分子列表]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E[每个子列表执行 executeBatch]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> F[一次 flushStatements]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F --> G{还有未处理的分片}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G -->|是| E</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G -->|否| H[返回 true]</span></span></code></pre>
+<p>默认 batchSize 是 1000，来自 <code>GlobalConfig.DbConfig</code> 的初始值。这个值不是越大越好：JDBC 批处理会把语句缓存在客户端，批次太大占内存；同时 MySQL 驱动默认会把整批 SQL 拼进一次网络包，超过 <code>max_allowed_packet</code> 会直接报错。实践上 500–1000 是个稳妥区间。</p>
+<p>还有一点容易忽略：<code>saveBatch</code> 用的是 ExecutorType.BATCH 的 SqlSession，<strong>在同一个事务里反复开多个 batch 会互相影响</strong>，如果外层还包了 <code>@Transactional</code>，要确认事务管理器与批处理会话的打开顺序，否则可能看到「第一批成功、第二批丢失」的现象。</p>
+<p><code>saveOrUpdate</code> 则先按主键查一次，存在则更新、不存在则插入，本质是 <code>selectById</code> + <code>update</code>/<code>insert</code> 两次 SQL，不能当原子操作使用。</p>
+<p>下一篇进入注解：表名、主键、字段名、逻辑删除这四个约定各自解决什么问题。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>BaseMapper 与 IService：单表 CRUD 的两层封装</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/mp-02-crud-and-service/">https://zhanzhenguan.github.io/blog/mp-02-crud-and-service/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/mp-01-quickstart/">MyBatis-Plus 起步：从建表到一个 selectList</a> <p>MyBatis-Plus 只做增强不做改变，落在一个接口上：Mapper 继承 BaseMapper 就白得一套单表 CRUD。从建表、拉依赖、配数据源、开 @MapperScan，到第一次 selectList 跑通，顺带把 StdOutImpl 日志和它背后的 SQL 注入机制讲清楚。</p> </li><li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/mp-03-annotations/">四个注解：@TableName、@TableId、@TableField、@TableLogic</a> <p>MP 的默认约定是实体类名即表名、id 即主键、驼峰自动转下划线。约定不成立时的四个出口：@TableName 与 table-prefix、@TableId 的 value 与 IdType 五种策略、@TableField 解决非驼峰映射、@TableLogic 把 delete 改写成 update，以及逻辑删除带来的唯一索引与查询过滤副作用。</p> </li><li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/mp-04-wrapper/">条件构造器：Wrapper 的用法与边界</a> <p>QueryWrapper 覆盖等值、模糊、区间、排序、删除、子查询与 and/or 嵌套；UpdateWrapper 负责 set 字段；condition 重载把 if 判断收进参数里做动态 SQL。附常用条件方法对照表与几个必须知道的限制：拼接的是列名不是属性名、or 的优先级陷阱、last 的注入风险。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/mp-01-quickstart/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">MyBatis-Plus 起步：从建表到一个 selectList</div> </a> <a class="next" href="/blog/mp-03-annotations/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">四个注解：@TableName、@TableId、@TableField、@TableLogic</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"BaseMapper 与 IService：单表 CRUD 的两层封装","description":"BaseMapper 提供的增删改查方法逐个过一遍：insert 的雪花 ID、updateById 的 null 字段跳过、三种删除与四种查询的适用边界；再看 IService 这层 Service 封装把 count、saveBatch、get、list、remove 落到哪里，以及批量插入的分批大小为什么默认 1000。","datePublished":"2026-12-11T00:00:00.000Z","dateModified":"2026-12-11T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/mp-02-crud-and-service/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

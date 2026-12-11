@@ -1,0 +1,394 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="定义躺在 beanDefinitionMap 里，对象是怎么造出来的：getBean 走 doGetBean 的多级缓存查找、getSingleton 用回调保证单例、createBean 先试 InstantiationAwareBeanPostProcessor 短路、doCreateBean 按 createBeanInstance、addSingletonFactory、populateBean、initializeBean 四步推进，最后讲销毁链路 close、doClose 与 shutdown hook，把实例化与初始化的边界划清楚。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="Bean 的实例化：从 getBean 到 doCreateBean"><meta property="og:description" content="定义躺在 beanDefinitionMap 里，对象是怎么造出来的：getBean 走 doGetBean 的多级缓存查找、getSingleton 用回调保证单例、createBean 先试 InstantiationAwareBeanPostProcessor 短路、doCreateBean 按 createBeanInstance、addSingletonFactory、populateBean、initializeBean 四步推进，最后讲销毁链路 close、doClose 与 shutdown hook，把实例化与初始化的边界划清楚。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/spring-07-bean-instantiation/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>Bean 的实例化：从 getBean 到 doCreateBean</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/spring/">Spring源码分析</a>  <span class="sep">/</span> <span class="current">Bean 的实例化：从 getBean 到 doCreateBean</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>Bean 的实例化：从 getBean 到 doCreateBean</h1> <div class="meta"> <time datetime="2024-12-12T00:00:00.000Z">2024年12月12日</time>  <span>· 约 3 分钟</span> <span>· 1083 字</span> <span class="meta-tags"> <a class="tag" href="/tags/spring/">#Spring</a><a class="tag" href="/tags/8ce750bd/">#源码分析</a><a class="tag" href="/tags/bean/">#Bean生命周期</a><a class="tag" href="/tags/e9622b50/">#单例</a><a class="tag" href="/tags/java/">#Java</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Spring 源码分析 </div> <ol> <li><a href="/blog/spring-01-handwrite-ioc/">手写 IoC 容器：从 Bean 定义到反射实例化</a></li><li><a href="/blog/spring-02-handwrite-di/">手写 IoC 之二：依赖注入的解析与递归装配</a></li><li><a href="/blog/spring-03-handwrite-aop/">手写 AOP：通知体系、切入点表达式与代理织入</a></li><li><a href="/blog/spring-04-handwrite-bean-config/">手写 IoC 之三：把 Bean 定义搬到 XML 与注解</a></li><li><a href="/blog/spring-05-application-context/">ApplicationContext：容器之上的那层壳</a></li><li><a href="/blog/spring-06-refresh-init/">refresh() 十二步：容器启动的完整链路</a></li><li class="current">Bean 的实例化：从 getBean 到 doCreateBean（本文）</li><li><a href="/blog/spring-08-di-process/">依赖注入全过程：createBeanInstance 与 populateBean</a></li><li><a href="/blog/spring-09-aop-source/">AOP 源码：注解解析、代理选择与拦截器链</a></li><li><a href="/blog/spring-10-tx-source/">事务源码：@Transactional 从代理到提交回滚</a></li> </ol> </div> <p><code>refresh()</code> 走到 <code>finishBeanFactoryInitialization</code> 时，剩下的活就是「把每个非懒加载单例造出来」。这一篇跟到单个 Bean 的创建链路里。</p>
+<h2 id="一定义存在哪">一、定义存在哪</h2>
+<p>实例化一定基于 BeanDefinition，而它躺在 <code>DefaultListableBeanFactory</code> 的字段里：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/** Map of bean definition objects, keyed by bean name. */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Map&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">BeanDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> beanDefinitionMap </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ConcurrentHashMap&#x3C;>(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">256</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p>除了这张主表，还有几个配套集合值得记住：</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>beanDefinitionMap</code></td>
+<td>beanName → BeanDefinition</td>
+</tr>
+<tr>
+<td><code>beanDefinitionNames</code></td>
+<td>按注册顺序保存名称，决定实例化顺序</td>
+</tr>
+<tr>
+<td><code>manualSingletonNames</code></td>
+<td>手动注册的单例名（<code>registerSingleton</code> 进来的）</td>
+</tr>
+<tr>
+<td><code>allBeanNamesByType</code></td>
+<td>类型 → 名称缓存，按类型查找用</td>
+</tr>
+<tr>
+<td><code>singletonBeanNamesByType</code></td>
+<td>类型 → 单例名称缓存</td>
+</tr>
+</tbody>
+</table>
+<h2 id="二创建主流程">二、创建主流程</h2>
+<p>调 <code>getBean</code> 之后，链路大致是这样：</p>
+<p><img src="/blog/spring-07-bean-instantiation/1.png" alt="图示"></p>
+<p>用一张图概括调用层级：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[getBean] --> B[doGetBean]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C{本地已有实例?}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C -->|是| D[getObjectForBeanInstance 返回]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C -->|否| E{父容器有定义?}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E -->|是| F[委托父容器]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E -->|否| G{作用域}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G -->|singleton| H[getSingleton 带回调]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G -->|prototype| I[createBean 每次新建]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    H --> J[createBean]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    J --> K[doCreateBean]</span></span></code></pre>
+<p><code>doGetBean</code> 里有几个判断顺序固定：</p>
+<ol>
+<li>转换 beanName（去 <code>&#x26;</code> 前缀、解析别名）</li>
+<li>查 <code>singletonObjects</code>，命中直接返回</li>
+<li>原型作用域且当前正在创建，抛 <code>BeanCurrentlyInCreationException</code></li>
+<li>检查父容器是否有该定义，有就委托</li>
+<li>合并父子定义得到 <code>RootBeanDefinition</code></li>
+<li>按作用域分派，单例走 <code>getSingleton(beanName, singletonFactory)</code>，原型走 <code>createBean</code></li>
+</ol>
+<p>第 5 步的「合并」很关键：子定义可能只声明差异，真正创建时必须拿到完整定义，<code>getMergedLocalBeanDefinition</code> 做的就是这件事，结果会缓存到 <code>mergedBeanDefinitions</code>。</p>
+<h2 id="三单例如何保证唯一">三、单例如何保证唯一</h2>
+<p>单例语义靠 <code>getSingleton</code> 的重载版本实现：</p>
+<p><img src="/blog/spring-07-bean-instantiation/2.png" alt="图示"></p>
+<p><img src="/blog/spring-07-bean-instantiation/3.png" alt="图示"></p>
+<p>它接收一个 <code>ObjectFactory</code>，内部顺序是：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Object </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String beanName, ObjectFactory</span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;?></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> singletonFactory) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Assert.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">notNull</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Bean name must not be null"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    synchronized</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.singletonObjects) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Object singletonObject </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.singletonObjects.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">get</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (singletonObject </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.singletonsCurrentlyInDestruction) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BeanCreationNotAllowedException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                        "Singleton bean creation not allowed while singletons of this factory are in destruction"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">            // 标记「正在创建」，重复进入即循环依赖</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            beforeSingletonCreation</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            boolean</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> newSingleton </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            boolean</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> recordSuppressedExceptions </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.suppressedExceptions </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (recordSuppressedExceptions) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">                this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.suppressedExceptions </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> LinkedHashSet&#x3C;>();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                singletonObject </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> singletonFactory.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getObject</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                newSingleton </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (IllegalStateException </span><span style="color:#E36209;--shiki-dark:#FFAB70">ex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">                // 并发情况下可能已被其他线程创建完成</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                singletonObject </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.singletonObjects.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">get</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (singletonObject </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                    throw</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ex;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (BeanCreationException </span><span style="color:#E36209;--shiki-dark:#FFAB70">ex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (recordSuppressedExceptions) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (Exception suppressedException </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.suppressedExceptions) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                        ex.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addRelatedCause</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(suppressedException);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                throw</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ex;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">finally</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (recordSuppressedExceptions) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">                    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.suppressedExceptions </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                afterSingletonCreation</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (newSingleton) {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                addSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName, singletonObject);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> singletonObject;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>锁加在 <code>singletonObjects</code> 上，整个创建过程串行化——这是 Spring 启动阶段单线程创建单例的由来，也是「不要在 Bean 构造方法里做耗时操作」的原因：它会把整条启动链卡住。</p>
+<p>创建成功后的缓存动作：</p>
+<p><img src="/blog/spring-07-bean-instantiation/4.png" alt="图示"></p>
+<p><img src="/blog/spring-07-bean-instantiation/5.png" alt="图示"></p>
+<p><code>addSingleton</code> 会把对象从二三级缓存摘掉，放进一级缓存，并清理相关集合：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">protected</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> addSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String beanName, Object singletonObject) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    synchronized</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.singletonObjects) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.singletonObjects.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName, singletonObject);</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.singletonFactories.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">remove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName);</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.earlySingletonObjects.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">remove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName);</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.registeredSingletons.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>所以 <code>singletonObjects</code> 就是最终的单例池，一级缓存。完整的三级结构：</p>
+<table>
+<thead>
+<tr>
+<th>缓存</th>
+<th>内容</th>
+<th>写入时机</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>singletonObjects</code></td>
+<td>完整可用的单例</td>
+<td>创建完成后</td>
+</tr>
+<tr>
+<td><code>earlySingletonObjects</code></td>
+<td>提前暴露的早期引用</td>
+<td>循环依赖被他人索取时</td>
+</tr>
+<tr>
+<td><code>singletonFactories</code></td>
+<td>生成早期引用的 ObjectFactory</td>
+<td>实例化后、属性填充前</td>
+</tr>
+</tbody>
+</table>
+<p><img src="/blog/spring-07-bean-instantiation/6.png" alt="图示"></p>
+<p><img src="/blog/spring-07-bean-instantiation/7.png" alt="图示"></p>
+<p><code>getSingleton</code> 传进去的 Lambda 里调的就是 <code>createBean</code>：</p>
+<p><img src="/blog/spring-07-bean-instantiation/8.png" alt="图示"></p>
+<h2 id="四createbean-与-docreatebean">四、createBean 与 doCreateBean</h2>
+<p><code>createBean</code> 有三段：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">protected</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Object </span><span style="color:#6F42C1;--shiki-dark:#B392F0">createBean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String beanName, RootBeanDefinition mbd, @</span><span style="color:#D73A49;--shiki-dark:#F97583">Nullable</span><span style="color:#D73A49;--shiki-dark:#F97583"> Object</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] args) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    RootBeanDefinition mbdToUse </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mbd;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 1. 解析 beanClass，可能是类名字符串，也可能是 SpEL 结果</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Class&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> resolvedClass </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> resolveBeanClass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(mbd, beanName);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (resolvedClass </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> &#x26;&#x26;</span><span style="color:#D73A49;--shiki-dark:#F97583"> !</span><span style="color:#24292E;--shiki-dark:#E1E4E8">mbd.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">hasBeanClass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x26;&#x26;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mbd.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getBeanClassName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        mbdToUse </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> RootBeanDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(mbd);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        mbdToUse.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setBeanClass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(resolvedClass);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        mbdToUse.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">prepareMethodOverrides</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (BeanDefinitionValidationException </span><span style="color:#E36209;--shiki-dark:#FFAB70">ex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BeanDefinitionStoreException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(mbdToUse.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getResourceDescription</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), beanName,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                "Validation of method overrides failed"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, ex);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 2. 给 InstantiationAwareBeanPostProcessor 一次短路机会（AOP 代理就在这里产生早期引用）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Object bean </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> resolveBeforeInstantiation</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName, mbdToUse);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (bean </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> bean;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (Throwable </span><span style="color:#E36209;--shiki-dark:#FFAB70">ex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BeanCreationException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(mbdToUse.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getResourceDescription</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), beanName,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                "BeanPostProcessor before instantiation of bean failed"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, ex);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 3. 真正创建</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Object beanInstance </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> doCreateBean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName, mbdToUse, args);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> beanInstance;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (BeanCreationException | ImplicitlyAppearedSingletonException </span><span style="color:#E36209;--shiki-dark:#FFAB70">ex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        throw</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ex;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (Throwable </span><span style="color:#E36209;--shiki-dark:#FFAB70">ex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BeanCreationException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(mbdToUse.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getResourceDescription</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), beanName,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                "Unexpected exception during bean creation"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, ex);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>第 2 步 <code>resolveBeforeInstantiation</code> 的作用：如果某个 <code>InstantiationAwareBeanPostProcessor</code> 的 <code>postProcessBeforeInstantiation</code> 返回了对象，就直接用它当结果，跳过后续创建流程。<code>AbstractAutoProxyCreator</code> 走的是另一条路（初始化后置处理），所以绝大多数 AOP 不会在这里短路。</p>
+<p><code>doCreateBean</code> 四步：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">protected</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Object </span><span style="color:#6F42C1;--shiki-dark:#B392F0">doCreateBean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String beanName, RootBeanDefinition mbd, @</span><span style="color:#D73A49;--shiki-dark:#F97583">Nullable</span><span style="color:#D73A49;--shiki-dark:#F97583"> Object</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] args) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    BeanWrapper instanceWrapper </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (mbd.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        instanceWrapper </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.factoryBeanInstanceCache.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">remove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 1. 实例化：推断构造方法并反射调用</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (instanceWrapper </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        instanceWrapper </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> createBeanInstance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName, mbd, args);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Object bean </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> instanceWrapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getWrappedInstance</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Class&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> beanType </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> instanceWrapper.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getWrappedClass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 允许 MergedBeanDefinitionPostProcessor 缓存注入点元数据</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    synchronized</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (mbd.postProcessingLock) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#24292E;--shiki-dark:#E1E4E8">mbd.postProcessed) {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            applyMergedBeanDefinitionPostProcessors</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(mbd, beanType, beanName);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            mbd.postProcessed </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 2. 提前暴露：单例且允许循环依赖时，把 ObjectFactory 放进三级缓存</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    boolean</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> earlySingletonExposure </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (mbd.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x26;&#x26;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.allowCircularReferences</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            &#x26;&#x26;</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isSingletonCurrentlyInCreation</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName));</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (earlySingletonExposure) {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        addSingletonFactory</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName, () </span><span style="color:#D73A49;--shiki-dark:#F97583">-></span><span style="color:#6F42C1;--shiki-dark:#B392F0"> getEarlyBeanReference</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName, mbd, bean));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Object exposedObject </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> bean;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 3. 属性填充：@Autowired 在这里生效</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        populateBean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName, mbd, instanceWrapper);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 4. 初始化：Aware、初始化方法、BeanPostProcessor 后置处理</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        exposedObject </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> initializeBean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName, exposedObject, mbd);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (Throwable </span><span style="color:#E36209;--shiki-dark:#FFAB70">ex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BeanCreationException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Initialization of bean failed"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, ex);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 循环依赖场景下校验：早期暴露的引用与最终对象是否一致</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (earlySingletonExposure) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Object earlySingletonReference </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> getSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (earlySingletonReference </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (exposedObject </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> bean) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                exposedObject </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> earlySingletonReference;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#D73A49;--shiki-dark:#F97583"> if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.allowRawInjectionDespiteWrapping </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x26;&#x26;</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> hasDependentBean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName)) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] dependentBeans </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> getDependentBeans</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                Set&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> actualDependentBeans </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> LinkedHashSet&#x3C;>(dependentBeans.length);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (String dependentBean </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> dependentBeans) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#6F42C1;--shiki-dark:#B392F0">removeSingletonIfCreatedForTypeCheckOnly</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(dependentBean)) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                        actualDependentBeans.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(dependentBean);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#24292E;--shiki-dark:#E1E4E8">actualDependentBeans.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isEmpty</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                    throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BeanCurrentlyInCreationException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                            "Bean with name '"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> beanName </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "' has been injected into other beans [...] in its raw version "</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                            +</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "as part of a circular reference, but has eventually been wrapped."</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 注册销毁逻辑</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        registerDisposableBeanIfNecessary</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName, bean, mbd);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (BeanDefinitionValidationException </span><span style="color:#E36209;--shiki-dark:#FFAB70">ex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BeanCreationException</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(beanName, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Invalid destruction signature"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, ex);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> exposedObject;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>这段代码把整个生命周期串了起来：</p>
+<table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>方法</th>
+<th>此时对象状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>实例化</td>
+<td><code>createBeanInstance</code></td>
+<td>对象已分配，字段全是默认值</td>
+</tr>
+<tr>
+<td>元数据后置</td>
+<td><code>applyMergedBeanDefinitionPostProcessors</code></td>
+<td>仍是空对象，这里缓存注入点信息</td>
+</tr>
+<tr>
+<td>提前暴露</td>
+<td><code>addSingletonFactory</code></td>
+<td>空对象可通过 <code>ObjectFactory</code> 被索取</td>
+</tr>
+<tr>
+<td>属性填充</td>
+<td><code>populateBean</code></td>
+<td>依赖注入完成</td>
+</tr>
+<tr>
+<td>初始化</td>
+<td><code>initializeBean</code></td>
+<td>Aware 回调、<code>@PostConstruct</code>、<code>InitializingBean</code>、BPP 后置处理</td>
+</tr>
+<tr>
+<td>销毁注册</td>
+<td><code>registerDisposableBeanIfNecessary</code></td>
+<td>登记到 <code>disposableBeans</code></td>
+</tr>
+</tbody>
+</table>
+<p>那个 <code>BeanCurrentlyInCreationException</code> 抛出的场景值得记住：Bean 在循环依赖中被注入了「原始版本」，结果它后来被 AOP 包装成代理，导致注入方拿到的和容器里实际存的不一致。报错信息里 <code>in its raw version as part of a circular reference, but has eventually been wrapped</code> 就是源头。</p>
+<h2 id="五单例的销毁">五、单例的销毁</h2>
+<p>定义一个带销毁方法的 Bean：</p>
+<p><img src="/blog/spring-07-bean-instantiation/9.png" alt="图示"></p>
+<p>显式调用 <code>close</code>：</p>
+<p><img src="/blog/spring-07-bean-instantiation/10.png" alt="图示"></p>
+<p>能看到销毁日志被执行：</p>
+<p><img src="/blog/spring-07-bean-instantiation/11.png" alt="图示"></p>
+<p><code>close</code> 的核心在 <code>doClose</code>：</p>
+<p><img src="/blog/spring-07-bean-instantiation/12.png" alt="图示"></p>
+<p><code>doClose</code> 里做了四件事：</p>
+<ol>
+<li>发布 <code>ContextClosedEvent</code></li>
+<li><code>lifecycleProcessor.onClose()</code>，停掉生命周期组件</li>
+<li><code>destroyBeans()</code>，销毁所有单例</li>
+<li>关闭内部 BeanFactory，清空缓存</li>
+</ol>
+<p>销毁顺序与创建顺序相反：依赖方先销毁，被依赖方后销毁。</p>
+<h3 id="51-注册-shutdown-hook">5.1 注册 shutdown hook</h3>
+<p><code>doClose</code> 里还有一个提示：<code>registerShutdownHook</code>。</p>
+<p><img src="/blog/spring-07-bean-instantiation/13.png" alt="图示"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> registerShutdownHook</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.shutdownHook </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.shutdownHook </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Thread</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(SHUTDOWN_HOOK_THREAD_NAME) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> run</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                synchronized</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (startupShutdownMonitor) {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                    doClose</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        };</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Runtime.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getRuntime</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addShutdownHook</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.shutdownHook);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>不显式 <code>close</code> 时，JVM 退出会触发这个钩子，销毁逻辑照样执行。Web 项目里由 <code>ContextLoaderListener</code> 的 <code>contextDestroyed</code> 负责调用：</p>
+<p><img src="/blog/spring-07-bean-instantiation/14.png" alt="图示"></p>
+<h3 id="52-三种销毁方式">5.2 三种销毁方式</h3>
+<table>
+<thead>
+<tr>
+<th>方式</th>
+<th>触发点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@PreDestroy</code></td>
+<td><code>CommonAnnotationBeanPostProcessor</code> 注册的销毁回调</td>
+</tr>
+<tr>
+<td><code>DisposableBean.destroy()</code></td>
+<td><code>DisposableBeanAdapter</code> 统一调用</td>
+</tr>
+<tr>
+<td><code>destroy-method</code> / <code>@Bean(destroyMethod)</code></td>
+<td>定义里指定的方法名，反射调用</td>
+</tr>
+</tbody>
+</table>
+<p><code>registerDisposableBeanIfNecessary</code> 的判断逻辑：单例才需要注册（原型对象的销毁交给调用方），并且要满足三者之一（<code>DisposableBean</code>、<code>AutoCloseable</code>、有自定义销毁方法）。</p>
+<h2 id="六实例化与初始化的边界">六、实例化与初始化的边界</h2>
+<p>两个词经常被混用，源码里界限很清晰：</p>
+<ul>
+<li><strong>实例化</strong>（instantiation）：<code>createBeanInstance</code>，产出对象，字段是默认值</li>
+<li><strong>初始化</strong>（initialization）：<code>initializeBean</code>，调 Aware、<code>@PostConstruct</code>、<code>InitializingBean</code>、BPP</li>
+</ul>
+<p>中间的 <code>populateBean</code> 是属性填充，既不属于实例化也不属于初始化，但因为依赖注入在这一步，很多「构造方法里读不到配置」的问题都跟它有关：构造方法执行时，字段注入还没发生。</p>
+<p>下一篇专门拆 <code>populateBean</code>，看依赖注入在循环依赖场景下如何完成。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>Bean 的实例化：从 getBean 到 doCreateBean</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/spring-07-bean-instantiation/">https://zhanzhenguan.github.io/blog/spring-07-bean-instantiation/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2024-12-12T00:00:00.000Z">2024-12-12</time> </div> <a class="title" href="/blog/spring-01-handwrite-ioc/">手写 IoC 容器：从 Bean 定义到反射实例化</a> <p>把 Spring 的容器思想落到几百行代码上：BeanDefinition 承载创建信息、BeanFactory 用反射造对象、Map 充当单例池，先跑通一个能 getBean 的最小容器，再补别名与按类型查找，最后对照 Spring 的同名接口看设计为何收敛到这里。</p> </li><li> <div class="meta"> <time datetime="2024-12-12T00:00:00.000Z">2024-12-12</time> </div> <a class="title" href="/blog/spring-02-handwrite-di/">手写 IoC 之二：依赖注入的解析与递归装配</a> <p>容器能造对象之后，构造参数和属性里的依赖谁来填？这篇补上 DI：用 BeanReference 表达 Bean 依赖、推断构造方法时先精确匹配再按可赋值性筛、工厂方法与工厂 Bean 复用同一套参数解析、属性注入靠 PropertyValue 反射赋值，最后给出构造循环依赖的无解结论与属性循环依赖的提前暴露方案。</p> </li><li> <div class="meta"> <time datetime="2024-12-12T00:00:00.000Z">2024-12-12</time> </div> <a class="title" href="/blog/spring-03-handwrite-aop/">手写 AOP：通知体系、切入点表达式与代理织入</a> <p>IoC 解决了对象的创建与装配，AOP 解决在不改源码的前提下增强方法。这篇从 Advice、Pointcut、Advisor 三个概念落成接口：五种通知的参数与返回值怎么定、execution 表达式如何描述一类方法、AspectJ 解析器怎么接进来自定义 Pointcut，最后用 BeanPostProcessor 在初始化后织入代理，避开把逻辑堆进 BeanFactory。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/spring-06-refresh-init/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">refresh() 十二步：容器启动的完整链路</div> </a> <a class="next" href="/blog/spring-08-di-process/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">依赖注入全过程：createBeanInstance 与 populateBean</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Bean 的实例化：从 getBean 到 doCreateBean","description":"定义躺在 beanDefinitionMap 里，对象是怎么造出来的：getBean 走 doGetBean 的多级缓存查找、getSingleton 用回调保证单例、createBean 先试 InstantiationAwareBeanPostProcessor 短路、doCreateBean 按 createBeanInstance、addSingletonFactory、populateBean、initializeBean 四步推进，最后讲销毁链路 close、doClose 与 shutdown hook，把实例化与初始化的边界划清楚。","datePublished":"2024-12-12T00:00:00.000Z","dateModified":"2024-12-12T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/spring-07-bean-instantiation/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

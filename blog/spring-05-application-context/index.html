@@ -1,0 +1,299 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="BeanFactory 只管造 Bean，ApplicationContext 还要管资源、事件、国际化、环境。这篇拆开两者关系：Context 扩展了哪四类能力、内部 BeanFactory 为什么是 DefaultListableBeanFactory、XML 与注解两条路如何分别得到 BeanDefinition，以及 AnnotationConfigApplicationContext 构造器里注册 ConfigurationClassPostProcessor 的意义；最后梳理 BeanDefinition 的元数据、属性访问器与继承体系。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="ApplicationContext：容器之上的那层壳"><meta property="og:description" content="BeanFactory 只管造 Bean，ApplicationContext 还要管资源、事件、国际化、环境。这篇拆开两者关系：Context 扩展了哪四类能力、内部 BeanFactory 为什么是 DefaultListableBeanFactory、XML 与注解两条路如何分别得到 BeanDefinition，以及 AnnotationConfigApplicationContext 构造器里注册 ConfigurationClassPostProcessor 的意义；最后梳理 BeanDefinition 的元数据、属性访问器与继承体系。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/spring-05-application-context/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>ApplicationContext：容器之上的那层壳</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/spring/">Spring源码分析</a>  <span class="sep">/</span> <span class="current">ApplicationContext：容器之上的那层壳</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>ApplicationContext：容器之上的那层壳</h1> <div class="meta"> <time datetime="2024-12-12T00:00:00.000Z">2024年12月12日</time>  <span>· 约 4 分钟</span> <span>· 1374 字</span> <span class="meta-tags"> <a class="tag" href="/tags/spring/">#Spring</a><a class="tag" href="/tags/8ce750bd/">#源码分析</a><a class="tag" href="/tags/ioc/">#IoC</a><a class="tag" href="/tags/beandefinition/">#BeanDefinition</a><a class="tag" href="/tags/java/">#Java</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Spring 源码分析 </div> <ol> <li><a href="/blog/spring-01-handwrite-ioc/">手写 IoC 容器：从 Bean 定义到反射实例化</a></li><li><a href="/blog/spring-02-handwrite-di/">手写 IoC 之二：依赖注入的解析与递归装配</a></li><li><a href="/blog/spring-03-handwrite-aop/">手写 AOP：通知体系、切入点表达式与代理织入</a></li><li><a href="/blog/spring-04-handwrite-bean-config/">手写 IoC 之三：把 Bean 定义搬到 XML 与注解</a></li><li class="current">ApplicationContext：容器之上的那层壳（本文）</li><li><a href="/blog/spring-06-refresh-init/">refresh() 十二步：容器启动的完整链路</a></li><li><a href="/blog/spring-07-bean-instantiation/">Bean 的实例化：从 getBean 到 doCreateBean</a></li><li><a href="/blog/spring-08-di-process/">依赖注入全过程：createBeanInstance 与 populateBean</a></li><li><a href="/blog/spring-09-aop-source/">AOP 源码：注解解析、代理选择与拦截器链</a></li><li><a href="/blog/spring-10-tx-source/">事务源码：@Transactional 从代理到提交回滚</a></li> </ol> </div> <p>手写的容器走到 ApplicationContext 门面就算闭环了。从这篇开始，换成读 Spring 自己的实现：它的接口为什么这么分层、BeanDefinition 为什么有这么多实现类。</p>
+<h2 id="一applicationcontext-是什么">一、ApplicationContext 是什么</h2>
+<p>字面是「应用的上下文」，具体结构得看接口本身。</p>
+<p><img src="/blog/spring-05-application-context/1.png" alt="图示"></p>
+<p>从它继承的接口能看出扩展点：除了 BeanFactory 的全部能力，还多了应用事件发布、资源加载、环境参数、国际化四块。</p>
+<p><img src="/blog/spring-05-application-context/2.png" alt="图示"></p>
+<p>实现类分成两条主线：</p>
+<ul>
+<li><code>AbstractRefreshableApplicationContext</code>：支持多次 <code>refresh()</code>，每次重建内部 BeanFactory，XML 体系（<code>ClassPathXmlApplicationContext</code>）走这条</li>
+<li><code>GenericApplicationContext</code>：内部持有一个 <code>DefaultListableBeanFactory</code>，只允许 refresh 一次，注解体系与其派生类走这条</li>
+</ul>
+<p><img src="/blog/spring-05-application-context/3.png" alt="图示"></p>
+<p>这个差别在排查问题时很实用：<code>ClassPathXmlApplicationContext</code> 重启上下文会丢掉之前的单例，<code>AnnotationConfigApplicationContext</code> 重复 refresh 会直接抛 <code>IllegalStateException</code>。</p>
+<h2 id="二内部的-beanfactory">二、内部的 BeanFactory</h2>
+<p><img src="/blog/spring-05-application-context/4.png" alt="图示"></p>
+<p><img src="/blog/spring-05-application-context/5.png" alt="图示"></p>
+<p>具体类型是 <code>DefaultListableBeanFactory</code>，它是整个 IoC 容器的最终实现：</p>
+<p><img src="/blog/spring-05-application-context/6.png" alt="图示"></p>
+<p>完整继承体系：</p>
+<p><img src="/blog/spring-05-application-context/7.png" alt="图示"></p>
+<p>逐层看职责：</p>
+<table>
+<thead>
+<tr>
+<th>层级</th>
+<th>类/接口</th>
+<th>职责</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>最上</td>
+<td><code>AliasRegistry</code></td>
+<td>别名注册与解析</td>
+</tr>
+<tr>
+<td></td>
+<td><code>BeanDefinitionRegistry</code></td>
+<td>Bean 定义的增删查</td>
+</tr>
+<tr>
+<td></td>
+<td><code>SingletonBeanRegistry</code></td>
+<td>单例对象缓存</td>
+</tr>
+<tr>
+<td>中间</td>
+<td><code>BeanFactory</code></td>
+<td>按名/按类型取 Bean</td>
+</tr>
+<tr>
+<td></td>
+<td><code>ListableBeanFactory</code></td>
+<td>批量获取 Bean 名与实例</td>
+</tr>
+<tr>
+<td></td>
+<td><code>ConfigurableBeanFactory</code></td>
+<td>注册后置处理器、类加载器、类型转换</td>
+</tr>
+<tr>
+<td></td>
+<td><code>AutowireCapableBeanFactory</code></td>
+<td>对既有对象执行创建、装配、初始化</td>
+</tr>
+<tr>
+<td>底层</td>
+<td><code>DefaultSingletonBeanRegistry</code></td>
+<td>三级缓存、循环依赖</td>
+</tr>
+<tr>
+<td></td>
+<td><code>FactoryBeanRegistrySupport</code></td>
+<td>FactoryBean 的取产物逻辑</td>
+</tr>
+<tr>
+<td></td>
+<td><code>AbstractBeanFactory</code></td>
+<td>getBean 主流程与缓存查找</td>
+</tr>
+<tr>
+<td></td>
+<td><code>AbstractAutowireCapableBeanFactory</code></td>
+<td>createBean、属性填充、初始化</td>
+</tr>
+<tr>
+<td></td>
+<td><code>DefaultListableBeanFactory</code></td>
+<td>定义注册表 + 全部能力的合体</td>
+</tr>
+</tbody>
+</table>
+<p>这也是为什么 <code>ApplicationContext</code> 能直接当 BeanFactory 用：它内部就是这一个对象，只是外面又套了事件、资源这些能力。</p>
+<h2 id="三beandefinition-是怎么加载进来的">三、BeanDefinition 是怎么加载进来的</h2>
+<p>两条路，终点一致，起点不同。</p>
+<h3 id="31-xml-方式">3.1 XML 方式</h3>
+<p>先有配置文件：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="xml"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;?</span><span style="color:#22863A;--shiki-dark:#85E89D">xml</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> version</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"1.0"</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> encoding</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"UTF-8"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">?></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">beans</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> xmlns</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"http://www.springframework.org/schema/beans"</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    xmlns:xsi</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"http://www.w3.org/2001/XMLSchema-instance"</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    xmlns:context</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"http://www.springframework.org/schema/context"</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    xmlns:aop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"http://www.springframework.org/schema/aop"</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    xsi:schemaLocation</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"http://www.springframework.org/schema/beans</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        http://www.springframework.org/schema/beans/spring-beans.xsd</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        http://www.springframework.org/schema/context</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        http://www.springframework.org/schema/context/spring-context.xsd</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        http://www.springframework.org/schema/aop</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">        http://www.springframework.org/schema/aop/spring-aop.xsd"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">bean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> id</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"beanE"</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> class</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"com.study.spring.sample.config.BeanE"</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> /></span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">bean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> id</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"beanF"</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> class</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"com.study.spring.sample.config.BeanF"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">bean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">context:annotation-config</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> /></span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">context:component-scan</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> base-package</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"com.study.spring.sample.config"</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> /></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">beans</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span></code></pre>
+<p>启动：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> XMLConfigMain</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> main</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] </span><span style="color:#E36209;--shiki-dark:#FFAB70">args</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        ApplicationContext context </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> GenericXmlApplicationContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">                "classpath:com/study/spring/sample/config/application.xml"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        BeanF bf </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> context.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getBean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(BeanF.class);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        bf.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">do1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>链路是：解析 XML → BeanDefinition → BeanDefinitionRegistry → BeanFactory。</p>
+<p><img src="/blog/spring-05-application-context/8.png" alt="图示"></p>
+<p><code>context:annotation-config</code> 注册的是 <code>AutowiredAnnotationBeanPostProcessor</code>、<code>CommonAnnotationBeanPostProcessor</code> 等注解处理器；<code>context:component-scan</code> 才会真的去扫包。两者常一起用，但职责不同——只写前者，<code>@Component</code> 的类不会被发现。</p>
+<h3 id="32-注解方式">3.2 注解方式</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Configuration</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">ComponentScan</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"com.study.spring.sample.config"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> JavaBasedMain</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Bean</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> BeanH </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getBeanH</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BeanH</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> main</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] </span><span style="color:#E36209;--shiki-dark:#FFAB70">args</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        ApplicationContext context </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AnnotationConfigApplicationContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(JavaBasedMain.class);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        BeanH bh </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> context.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getBean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(BeanH.class);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        bh.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">doH</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>也可以直接给包名：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AnnotationMain</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> static</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> main</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] </span><span style="color:#E36209;--shiki-dark:#FFAB70">args</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        ApplicationContext context </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AnnotationConfigApplicationContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"com.study.spring.sample.config"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        BeanG bg </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> context.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getBean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(BeanG.class);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        bg.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">dog</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>两种入口对应两种构造器：传 <code>Class</code> 走「注册配置类」，传 <code>String</code> 走「扫描包」。</p>
+<h4 id="321-构造器里干了什么">3.2.1 构造器里干了什么</h4>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AnnotationConfigApplicationContext</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.reader </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AnnotatedBeanDefinitionReader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.scanner </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ClassPathBeanDefinitionScanner</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>AnnotatedBeanDefinitionReader</code> 在初始化时会注册一批基础设施 Bean，其中最关键的注解处理链条由 <code>ConfigurationClassPostProcessor</code> 承担——它负责解析 <code>@Configuration</code>、<code>@ComponentScan</code>、<code>@Bean</code>、<code>@Import</code>、<code>@PropertySource</code>。</p>
+<p><img src="/blog/spring-05-application-context/9.png" alt="图示"></p>
+<p><code>ClassPathBeanDefinitionScanner</code> 只是建好了扫描器，真正的扫描在 <code>scan()</code> 里发生。</p>
+<p><img src="/blog/spring-05-application-context/10.png" alt="图示"></p>
+<h4 id="322-扫描过程">3.2.2 扫描过程</h4>
+<p><img src="/blog/spring-05-application-context/11.png" alt="图示"></p>
+<p><img src="/blog/spring-05-application-context/12.png" alt="图示"></p>
+<p><img src="/blog/spring-05-application-context/13.png" alt="图示"></p>
+<p>扫描到候选类后逐个注册：</p>
+<p><img src="/blog/spring-05-application-context/14.png" alt="图示"></p>
+<p>判断是否为候选组件的逻辑在 <code>isCandidateComponent</code>：带 <code>@Component</code>（或被其元注解标注的自定义注解）、是独立类（非内部类、非接口、非抽象类）。</p>
+<h4 id="323-configuration-的解析时机">3.2.3 @Configuration 的解析时机</h4>
+<p><code>@Configuration</code> 的解析不在构造器里，而发生在 <code>refresh()</code> 的 <code>invokeBeanFactoryPostProcessors</code> 阶段——<code>ConfigurationClassPostProcessor</code> 作为一个 <code>BeanDefinitionRegistryPostProcessor</code> 被调用，此时才有机会把 <code>@Bean</code> 方法对应的定义补进去。</p>
+<p><img src="/blog/spring-05-application-context/15.png" alt="图示"></p>
+<p>这也解释了一个常见顺序问题：<code>@Bean</code> 方法里引用的其他 Bean 在解析阶段还不存在，只能写成方法参数由容器注入，不能在方法体里 <code>getBean</code> 拿一个「还没注册」的对象。</p>
+<h3 id="33-三条注册路径">3.3 三条注册路径</h3>
+<ol>
+<li><code>XmlBeanDefinitionReader</code> 解析 XML，得到基于标签的 Bean 定义</li>
+<li><code>ClassPathBeanDefinitionScanner</code> 扫描指定包，把带 <code>@Component</code> 的类注册成定义</li>
+<li><code>ConfigurationClassPostProcessor</code> 处理 <code>@Configuration</code> 类，解析其上的注解与 <code>@Bean</code> 方法，补充定义</li>
+</ol>
+<p>三条路的产物都是 <code>BeanDefinition</code>，最终都进同一个注册表。</p>
+<h3 id="34-beandefinition-的继承结构">3.4 BeanDefinition 的继承结构</h3>
+<p><img src="/blog/spring-05-application-context/16.png" alt="图示"></p>
+<p>顶层做了两件事：继承属性访问器与元数据接口，实现「数据」与「操作」解耦。</p>
+<h4 id="341-beanmetadataelement">3.4.1 BeanMetadataElement</h4>
+<p>提供获取配置来源的能力，即这个 Bean 定义来自哪个类或哪个资源：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BeanMetadataElement</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 返回该元数据元素的配置来源（可能为 null）</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Nullable</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    default</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Object </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getSource</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h4 id="342-beanmetadataattribute">3.4.2 BeanMetadataAttribute</h4>
+<p>在元数据之上补上属性名与值：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BeanMetadataAttribute</span><span style="color:#D73A49;--shiki-dark:#F97583"> implements</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BeanMetadataElement</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String name;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Nullable</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Object value;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Nullable</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Object source;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h4 id="343-attributeaccessor">3.4.3 AttributeAccessor</h4>
+<p>属性访问器，给 Bean 定义提供属性的增删改查：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AttributeAccessor</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> setAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, @</span><span style="color:#D73A49;--shiki-dark:#F97583">Nullable</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Object </span><span style="color:#E36209;--shiki-dark:#FFAB70">value</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Nullable</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Object </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Nullable</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Object </span><span style="color:#6F42C1;--shiki-dark:#B392F0">removeAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> hasAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] </span><span style="color:#6F42C1;--shiki-dark:#B392F0">attributeNames</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h4 id="344-attributeaccessorsupport">3.4.4 AttributeAccessorSupport</h4>
+<p>抽象实现，内部用一个 <code>LinkedHashMap</code> 承载属性，保持注册顺序：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> abstract</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AttributeAccessorSupport</span><span style="color:#D73A49;--shiki-dark:#F97583"> implements</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AttributeAccessor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#6F42C1;--shiki-dark:#B392F0">Serializable</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Map&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">Object</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> attributes </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> LinkedHashMap&#x3C;>();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Override</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> setAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, @</span><span style="color:#D73A49;--shiki-dark:#F97583">Nullable</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Object </span><span style="color:#E36209;--shiki-dark:#FFAB70">value</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Assert.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">notNull</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(name, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"Name must not be null"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (value </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">            this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.attributes.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">put</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(name, value);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            removeAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(name);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // ...</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>属性值为 <code>null</code> 等价于删除，这个语义让「清空某个属性」不需要单独的 API。</p>
+<h4 id="345-beanmetadataattributeaccessor">3.4.5 BeanMetadataAttributeAccessor</h4>
+<p>既继承属性访问能力，又实现元数据访问能力。<strong><code>AbstractBeanDefinition</code> 就继承自它</strong>，因此同时具备两类能力。</p>
+<p><img src="/blog/spring-05-application-context/17.png" alt="图示"></p>
+<p>与 <code>AbstractBeanDefinition</code> 放在一起看：</p>
+<p><img src="/blog/spring-05-application-context/18.png" alt="图示"></p>
+<h3 id="35-各实现类的分工">3.5 各实现类的分工</h3>
+<h4 id="351-annotatedbeandefinition">3.5.1 AnnotatedBeanDefinition</h4>
+<p>在原接口上增加两个方法，用于取类上的注解元数据与工厂方法元数据：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AnnotatedBeanDefinition</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BeanDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    AnnotationMetadata </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getMetadata</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Nullable</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    MethodMetadata </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getFactoryMethodMetadata</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>三个实现：</p>
+<ul>
+<li><code>ScannedGenericBeanDefinition</code>：<code>@ComponentScan</code> 扫描到的类</li>
+<li><code>AnnotatedGenericBeanDefinition</code>：直接 <code>register(Class)</code> 注册的类，如 <code>AnnotationConfigApplicationContext</code> 传入的配置类</li>
+<li><code>ConfigurationClassBeanDefinition</code>：<code>@Configuration</code> 类中 <code>@Bean</code> 方法对应的定义</li>
+</ul>
+<p><img src="/blog/spring-05-application-context/19.png" alt="图示"></p>
+<h4 id="352-abstractbeandefinition">3.5.2 AbstractBeanDefinition</h4>
+<p>可以理解为 BeanDefinition 的模板类，把所有实现类的公共字段与方法收拢在一起：类信息、Scope、是否懒加载、是否 Primary、构造参数值、属性值、初始化/销毁方法名等。</p>
+<p><img src="/blog/spring-05-application-context/20.png" alt="图示"></p>
+<p><img src="/blog/spring-05-application-context/21.png" alt="图示"></p>
+<p><code>getMergedLocalBeanDefinition</code> 返回的 <code>RootBeanDefinition</code> 就是它的子类——合并父子定义时，Spring 会把 Child 定义叠加到 Parent 上，产出这个不可再被继承的对象，后续所有创建流程只认它。</p>
+<h4 id="353-其余实现">3.5.3 其余实现</h4>
+<ul>
+<li><code>RootBeanDefinition</code>：Spring 内部使用的定义，父子合并的产物；不实现 <code>setParentName</code>，因此不能再作为子定义</li>
+<li><code>ConfigurationClassBeanDefinition</code>：<code>ConfigurationClassPostProcessor</code> 解析 <code>@Bean</code> 方法时封装的定义，会记录工厂方法信息</li>
+<li><code>GenericBeanDefinition</code>：通用定义，可设置父名，XML 与编程式注册都常用</li>
+<li><code>ScannedGenericBeanDefinition</code>：扫描产物，携带类的注解元数据</li>
+<li><code>AnnotatedGenericBeanDefinition</code>：注解方式注册的类，如配置类本身</li>
+</ul>
+<p>区分这些实现的实际意义在于调试：从 <code>getBeanDefinition</code> 拿到对象的类型，就能反推这个 Bean 是从 XML、扫描还是 <code>@Bean</code> 方法来的，排查「为什么这个 Bean 没生效」时省很多时间。</p>
+<p>下一篇进入 <code>refresh()</code> 的十二步。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>ApplicationContext：容器之上的那层壳</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/spring-05-application-context/">https://zhanzhenguan.github.io/blog/spring-05-application-context/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2024-12-12T00:00:00.000Z">2024-12-12</time> </div> <a class="title" href="/blog/spring-01-handwrite-ioc/">手写 IoC 容器：从 Bean 定义到反射实例化</a> <p>把 Spring 的容器思想落到几百行代码上：BeanDefinition 承载创建信息、BeanFactory 用反射造对象、Map 充当单例池，先跑通一个能 getBean 的最小容器，再补别名与按类型查找，最后对照 Spring 的同名接口看设计为何收敛到这里。</p> </li><li> <div class="meta"> <time datetime="2024-12-12T00:00:00.000Z">2024-12-12</time> </div> <a class="title" href="/blog/spring-02-handwrite-di/">手写 IoC 之二：依赖注入的解析与递归装配</a> <p>容器能造对象之后，构造参数和属性里的依赖谁来填？这篇补上 DI：用 BeanReference 表达 Bean 依赖、推断构造方法时先精确匹配再按可赋值性筛、工厂方法与工厂 Bean 复用同一套参数解析、属性注入靠 PropertyValue 反射赋值，最后给出构造循环依赖的无解结论与属性循环依赖的提前暴露方案。</p> </li><li> <div class="meta"> <time datetime="2024-12-12T00:00:00.000Z">2024-12-12</time> </div> <a class="title" href="/blog/spring-04-handwrite-bean-config/">手写 IoC 之三：把 Bean 定义搬到 XML 与注解</a> <p>每次用容器都要手写 registerBeanDefinition，样板代码劝退使用者。这篇把定义外置：XML 侧定规范、用解析器把 bean 标签翻成 BeanDefinition；注解侧定 @Component/@Scope/@Primary/@Bean 一套注解，递归扫描 .class、反射解析、按规则生成 beanName 并注册；最后用外观模式包一层 ApplicationContext，把两者的差异挡在框架内部。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/spring-04-handwrite-bean-config/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">手写 IoC 之三：把 Bean 定义搬到 XML 与注解</div> </a> <a class="next" href="/blog/spring-06-refresh-init/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">refresh() 十二步：容器启动的完整链路</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"ApplicationContext：容器之上的那层壳","description":"BeanFactory 只管造 Bean，ApplicationContext 还要管资源、事件、国际化、环境。这篇拆开两者关系：Context 扩展了哪四类能力、内部 BeanFactory 为什么是 DefaultListableBeanFactory、XML 与注解两条路如何分别得到 BeanDefinition，以及 AnnotationConfigApplicationContext 构造器里注册 ConfigurationClassPostProcessor 的意义；最后梳理 BeanDefinition 的元数据、属性访问器与继承体系。","datePublished":"2024-12-12T00:00:00.000Z","dateModified":"2024-12-12T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/spring-05-application-context/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

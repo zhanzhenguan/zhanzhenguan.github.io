@@ -1,0 +1,232 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="把 Spring 的容器思想落到几百行代码上：BeanDefinition 承载创建信息、BeanFactory 用反射造对象、Map 充当单例池，先跑通一个能 getBean 的最小容器，再补别名与按类型查找，最后对照 Spring 的同名接口看设计为何收敛到这里。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="手写 IoC 容器：从 Bean 定义到反射实例化"><meta property="og:description" content="把 Spring 的容器思想落到几百行代码上：BeanDefinition 承载创建信息、BeanFactory 用反射造对象、Map 充当单例池，先跑通一个能 getBean 的最小容器，再补别名与按类型查找，最后对照 Spring 的同名接口看设计为何收敛到这里。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/spring-01-handwrite-ioc/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>手写 IoC 容器：从 Bean 定义到反射实例化</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/spring/">Spring源码分析</a>  <span class="sep">/</span> <span class="current">手写 IoC 容器：从 Bean 定义到反射实例化</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>手写 IoC 容器：从 Bean 定义到反射实例化</h1> <div class="meta"> <time datetime="2024-12-12T00:00:00.000Z">2024年12月12日</time>  <span>· 约 5 分钟</span> <span>· 1833 字</span> <span class="meta-tags"> <a class="tag" href="/tags/spring/">#Spring</a><a class="tag" href="/tags/8ce750bd/">#源码分析</a><a class="tag" href="/tags/ioc/">#IoC</a><a class="tag" href="/tags/aop/">#AOP</a><a class="tag" href="/tags/java/">#Java</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Spring 源码分析 </div> <ol> <li class="current">手写 IoC 容器：从 Bean 定义到反射实例化（本文）</li><li><a href="/blog/spring-02-handwrite-di/">手写 IoC 之二：依赖注入的解析与递归装配</a></li><li><a href="/blog/spring-03-handwrite-aop/">手写 AOP：通知体系、切入点表达式与代理织入</a></li><li><a href="/blog/spring-04-handwrite-bean-config/">手写 IoC 之三：把 Bean 定义搬到 XML 与注解</a></li><li><a href="/blog/spring-05-application-context/">ApplicationContext：容器之上的那层壳</a></li><li><a href="/blog/spring-06-refresh-init/">refresh() 十二步：容器启动的完整链路</a></li><li><a href="/blog/spring-07-bean-instantiation/">Bean 的实例化：从 getBean 到 doCreateBean</a></li><li><a href="/blog/spring-08-di-process/">依赖注入全过程：createBeanInstance 与 populateBean</a></li><li><a href="/blog/spring-09-aop-source/">AOP 源码：注解解析、代理选择与拦截器链</a></li><li><a href="/blog/spring-10-tx-source/">事务源码：@Transactional 从代理到提交回滚</a></li> </ol> </div> <p>读 Spring 源码最容易卡住的地方，是接口套接口、抽象类压着抽象类，翻几层就忘了自己在找什么。反过来先自己造一个能跑的容器，再回去看 Spring 的实现，几十个接口的职责会突然清楚：它们解决的都是同一个问题——如何在不知道类名的情况下，把对象造出来并交给调用方。</p>
+<p>这个系列从手写开始，一路走到 refresh()、createBean、事务代理。第一篇只做 IoC 的最小闭环。</p>
+<h2 id="一ioc-翻转了哪一半">一、IoC 翻转了哪一半</h2>
+<h3 id="11-spring-的两个核心">1.1 Spring 的两个核心</h3>
+<p>Spring 里最核心的两块是 <code>IoC</code> 和 <code>AOP</code>。前者管对象的生老病死，后者管在方法调用前后插逻辑。</p>
+<p><img src="/blog/spring-01-handwrite-ioc/1.png" alt="图示"></p>
+<h3 id="12-ioc-是什么">1.2 IoC 是什么</h3>
+<p>IoC 是 Inversion of Control，控制反转。翻的是「获取依赖对象」这个动作的控制权：原来由使用方 <code>new</code>，现在交给容器，使用方只管要。</p>
+<p><img src="/blog/spring-01-handwrite-ioc/2.png" alt="图示"></p>
+<h3 id="13-ioc-带来什么">1.3 IoC 带来什么</h3>
+<ol>
+<li>代码更简洁，不用自己 <code>new</code> 要用的对象</li>
+<li>面向接口编程，使用方与具体实现解耦，换实现不用改调用方</li>
+<li>有了统一的对象管理入口，AOP 才有地方下手</li>
+</ol>
+<p><img src="/blog/spring-01-handwrite-ioc/3.png" alt="图示"></p>
+<h3 id="14-容器做了什么">1.4 容器做了什么</h3>
+<p>三件事：创建实例、管理实例、向使用者提供实例。创建与提供好理解，「管理」指的是生命周期——什么时候初始化、什么时候销毁、是不是单例。</p>
+<p><img src="/blog/spring-01-handwrite-ioc/4.png" alt="图示"></p>
+<h3 id="15-容器就是-bean-工厂">1.5 容器就是 Bean 工厂</h3>
+<p>IoC 容器本质是工厂模式的一个实例：负责创建类实例，调用方从容器里 <code>get</code>。所以容器也叫 Bean 工厂。</p>
+<p><img src="/blog/spring-01-handwrite-ioc/5.png" alt="图示"></p>
+<p>至于 Bean，指的就是容器管理的那些对象，没有更神秘的含义。</p>
+<h2 id="二从需求倒推-beanfactory-的设计">二、从需求倒推 BeanFactory 的设计</h2>
+<p>核心既然是 Bean 工厂，那这个工厂该怎么设计。先把职责列清楚，再倒推接口，比直接抄 Spring 的接口快得多。</p>
+<h3 id="21-工厂的职责">2.1 工厂的职责</h3>
+<p>创建 Bean、管理 Bean、对外提供 Bean 实例。</p>
+<p><img src="/blog/spring-01-handwrite-ioc/6.png" alt="图示"></p>
+<h3 id="22-初步设计一个-getbean">2.2 初步设计：一个 getBean</h3>
+<p>既然要对外提供实例，就得有 <code>getBean()</code>。工厂还需要知道要造哪个类，所以方法要带参数；返回类型可能是任意类型，参数的形态也有多种，先用 <code>Object</code> 兜住。</p>
+<p><img src="/blog/spring-01-handwrite-ioc/7.png" alt="图示"></p>
+<p><img src="/blog/spring-01-handwrite-ioc/8.png" alt="图示"></p>
+<h3 id="23-剩下两个问题">2.3 剩下两个问题</h3>
+<p>只有 <code>getBean()</code> 还不够，工厂得知道「造什么、怎么造」。这就引出两件事：</p>
+<ol>
+<li>需要一个模型来描述创建 Bean 所需的信息，也就是 Bean 定义</li>
+<li>工厂需要提供入口，接收这些定义信息</li>
+</ol>
+<p><img src="/blog/spring-01-handwrite-ioc/9.png" alt="图示"></p>
+<h2 id="三beandefinition创建-bean-的说明书">三、BeanDefinition：创建 Bean 的说明书</h2>
+<p>Bean 定义的作用很单一：告诉工厂如何创建某个类的实例。</p>
+<h3 id="31-获取实例的方式">3.1 获取实例的方式</h3>
+<p>除了最常见的 <code>new</code>（反射调用构造方法），还有工厂 Bean 和静态工厂方法两条路，三种方式决定了 BeanDefinition 里必须留出对应字段。</p>
+<p><img src="/blog/spring-01-handwrite-ioc/10.png" alt="图示"></p>
+<h3 id="32-需要提供哪些信息">3.2 需要提供哪些信息</h3>
+<p>类信息、Scope、是否单例、工厂 Bean 名、工厂方法名、初始化方法、销毁方法、是否 Primary。</p>
+<p><img src="/blog/spring-01-handwrite-ioc/11.png" alt="图示"></p>
+<p><img src="/blog/spring-01-handwrite-ioc/12.png" alt="图示"></p>
+<h3 id="33-增强单例初始化与销毁">3.3 增强：单例、初始化与销毁</h3>
+<p>在基本字段之外补上三点：对象默认单例、可以指定初始化方法、可以指定销毁方法。再配一个通用实现 <code>GenericBeanDefinition</code>。</p>
+<p><img src="/blog/spring-01-handwrite-ioc/13.png" alt="图示"></p>
+<p><img src="/blog/spring-01-handwrite-ioc/14.png" alt="图示"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> * Bean 定义接口</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"> */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BeanDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    String SCOPE_SINGLETON </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "singleton"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    String SCOPE_PROTOTYPE </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "prototype"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 类</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Class&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getBeanClass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * Scope</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getScope</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 是否单例</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isSingleton</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 是否原型</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isPrototype</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 工厂 Bean 名</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getFactoryBeanName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 工厂方法名</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getFactoryMethodName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 初始化方法</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getInitMethodName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 销毁方法</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getDestroyMethodName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isPrimary</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 校验 Bean 定义的合法性</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    default</span><span style="color:#D73A49;--shiki-dark:#F97583"> boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> validate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 没定义 class，工厂 Bean 或工厂方法也没指定，则不合法</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getBeanClass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (StringUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isBlank</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getFactoryBeanName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) </span><span style="color:#D73A49;--shiki-dark:#F97583">||</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> StringUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isBlank</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getFactoryMethodName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">())) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 既定义了类，又定义了工厂 Bean，不合法</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getBeanClass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">!=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#D73A49;--shiki-dark:#F97583"> &#x26;&#x26;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> StringUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isNotBlank</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getFactoryBeanName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">())) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>StringUtils</code> 用 Apache Commons Lang 的实现，<code>validate()</code> 里的两条规则其实就是 Spring <code>AbstractBeanDefinition.validate()</code> 的简化版：Bean 必须能确定「怎么造」，且不能同时给两条互相矛盾的路径。</p>
+<h2 id="四beandefinitionregistry定义与工厂的桥">四、BeanDefinitionRegistry：定义与工厂的桥</h2>
+<p>BeanDefinition 定义好了，还得有个地方存。单独抽出 <code>BeanDefinitionRegistry</code> 承担注册职责，工厂只负责造对象，注册表只负责存说明书，职责分开。</p>
+<p><img src="/blog/spring-01-handwrite-ioc/15.png" alt="图示"></p>
+<p><img src="/blog/spring-01-handwrite-ioc/16.png" alt="图示"></p>
+<p>这个接口只需要两个核心能力：注册、获取；再补一个判断存在性的方法，方便重复注册时给提示。</p>
+<p>同一类型可能有多个实例，所以每个 Bean 定义必须有一个唯一名称。</p>
+<p><img src="/blog/spring-01-handwrite-ioc/17.png" alt="图示"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> BeanDefinitionRegistry</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> registerBeanDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">beanName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, BeanDefinition </span><span style="color:#E36209;--shiki-dark:#FFAB70">beanDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">throws</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> BeanDefinitionRegistException;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    BeanDefinition </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getBeanDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">beanName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    boolean</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> containsBeanDefinition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">beanName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>BeanDefinitionRegistException</code> 是自定义异常，Spring 对应 <code>BeanDefinitionStoreException</code>。注册被拒绝通常只有两种原因：名称重复、定义为空。</p>
+<h2 id="五defaultbeanfactory">五、DefaultBeanFactory</h2>
+<p>到这一步，设计层面的零件齐了：</p>
+<p><img src="/blog/spring-01-handwrite-ioc/18.png" alt="图示"></p>
+<p><code>DefaultBeanFactory</code> 要实现五件事：</p>
+<ol>
+<li>接收并保存 Bean 定义</li>
+<li>实现 <code>getBean</code></li>
+<li>执行初始化方法</li>
+<li>满足单例要求</li>
+<li>容器关闭时执行单例的销毁方法</li>
+</ol>
+<p><img src="/blog/spring-01-handwrite-ioc/19.png" alt="图示"></p>
+<p>实现思路与 Spring 的 <code>DefaultSingletonBeanRegistry</code> 一致：用 <code>Map&#x3C;String, BeanDefinition></code> 存定义，用 <code>Map&#x3C;String, Object></code> 存单例，取 Bean 时先查单例池，没有就按定义造一个再放回去。造对象这一动作收敛成一个 <code>createBean</code> 方法，内部按「构造方法 / 工厂 Bean / 工厂方法」三分支处理。</p>
+<p>单例有个绕不开的问题：<strong>要不要在容器启动时就把所有单例造出来？</strong></p>
+<p><img src="/blog/spring-01-handwrite-ioc/20.png" alt="图示"></p>
+<p>提前实例化把创建成本挪到启动阶段，好处是运行期 <code>getBean</code> 更快、配置错误能早暴露；坏处是启动变慢、暂时用不到的对象也占内存。Spring 的选择是默认提前实例化（<code>refresh()</code> 里的 <code>finishBeanFactoryInitialization</code>），并允许用 <code>lazy-init</code> 关掉。手写版先保留懒加载，后面讲到 <code>refresh()</code> 再补这个开关。</p>
+<h2 id="六两处增强">六、两处增强</h2>
+<p>最小容器能跑了，再补两块日常最常用的能力。</p>
+<h3 id="61-bean-别名">6.1 Bean 别名</h3>
+<p>Bean 除了唯一名称，还可以挂任意个别名。别名同样是唯一的，且别名可以指向别名。</p>
+<p>实现要定两件事：数据结构（<code>Map&#x3C;String, String></code> 别名到正式名的映射即可，也可支持别名指向别名后做一次解析）、功能点（注册别名、按别名取 Bean、按别名判断是否存在）。</p>
+<p><img src="/blog/spring-01-handwrite-ioc/21.png" alt="图示"></p>
+<p>Spring 对应的是 <code>SimpleAliasRegistry</code>，<code>registerAlias</code> 里有一段循环检测，防止 A→B→A 这种别名环把解析拖死。手写时补一个 visited 集合就够。</p>
+<h3 id="62-按类型获取">6.2 按类型获取</h3>
+<p>只按名称取不够用，还要支持 <code>getBean(Class&#x3C;T>)</code>。</p>
+<p><img src="/blog/spring-01-handwrite-ioc/22.png" alt="图示"></p>
+<p>最直觉的实现是遍历所有 Bean 定义，逐个判断类型是否匹配：</p>
+<p><img src="/blog/spring-01-handwrite-ioc/23.png" alt="图示"></p>
+<p>这在 Bean 数量多时开销明显。更好的做法是提前把「类型 → Bean 名集合」建好缓存起来：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Map&#x3C;Class&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>, Set&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">String</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>> typeMap </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ConcurrentHashMap&#x3C;>(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">256</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p><code>DefaultBeanFactory</code> 里加一个 <code>buildTypeMap()</code>，在注册 Bean 定义时增量维护这个映射。要回答三个问题：</p>
+<ol>
+<li>值用 <code>Set&#x3C;String></code> 而不是单个 <code>String</code>——同一类型可以有多个 Bean</li>
+<li>类型与 Bean 不是一对一，接口、父类的维度都要覆盖</li>
+<li>关系在注册时建立最稳，容器启动后不再变动</li>
+</ol>
+<p><img src="/blog/spring-01-handwrite-ioc/24.png" alt="图示"></p>
+<p><img src="/blog/spring-01-handwrite-ioc/25.png" alt="图示"></p>
+<p><code>buildTypeMap()</code> 的流程是：取 Bean 定义里的 <code>beanClass</code>，沿继承链把当前类、所有接口、父类都放进 <code>typeMap</code>，每个键对应一个 Bean 名集合。</p>
+<p>按类型取到多个候选时，靠 <code>isPrimary</code> 决定选谁；一个 primary 都没有，Spring 抛 <code>NoUniqueBeanDefinitionException</code>，手写版至少要给出明确异常，而不是随便返回第一个。</p>
+<p><img src="/blog/spring-01-handwrite-ioc/26.png" alt="图示"></p>
+<p>最后是整体类图，Bean 定义、注册表、工厂三者的关系一目了然：</p>
+<p><img src="/blog/spring-01-handwrite-ioc/27.png" alt="图示"></p>
+<h2 id="七和-spring-对照">七、和 Spring 对照</h2>
+<p>手写版的四个角色，在 Spring 里都有同名或近似的接口：</p>
+<table>
+<thead>
+<tr>
+<th>手写版</th>
+<th>Spring 对应</th>
+<th>差异</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>BeanDefinition</code></td>
+<td><code>BeanDefinition</code></td>
+<td>Spring 拆成接口 + <code>AbstractBeanDefinition</code> + <code>GenericBeanDefinition</code>/<code>RootBeanDefinition</code>/<code>ChildBeanDefinition</code>，多出属性值、构造参数、自动装配模式等字段</td>
+</tr>
+<tr>
+<td><code>BeanDefinitionRegistry</code></td>
+<td><code>BeanDefinitionRegistry</code></td>
+<td>Spring 多了 <code>removeBeanDefinition</code>、<code>getBeanDefinitionNames</code>、<code>getBeanDefinitionCount</code></td>
+</tr>
+<tr>
+<td><code>DefaultBeanFactory</code></td>
+<td><code>DefaultListableBeanFactory</code></td>
+<td>Spring 的实现叠加了 <code>BeanPostProcessor</code>、<code>Aware</code>、依赖解析、循环依赖处理，这些正是后面几篇要拆的</td>
+</tr>
+<tr>
+<td>别名表</td>
+<td><code>SimpleAliasRegistry</code></td>
+<td>多了别名环检测与 <code>canonicalName</code> 解析</td>
+</tr>
+</tbody>
+</table>
+<p>有了这个骨架，下一篇解决容器的另一半：对象造出来了，属性里的依赖谁来填。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>手写 IoC 容器：从 Bean 定义到反射实例化</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/spring-01-handwrite-ioc/">https://zhanzhenguan.github.io/blog/spring-01-handwrite-ioc/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2024-12-12T00:00:00.000Z">2024-12-12</time> </div> <a class="title" href="/blog/spring-02-handwrite-di/">手写 IoC 之二：依赖注入的解析与递归装配</a> <p>容器能造对象之后，构造参数和属性里的依赖谁来填？这篇补上 DI：用 BeanReference 表达 Bean 依赖、推断构造方法时先精确匹配再按可赋值性筛、工厂方法与工厂 Bean 复用同一套参数解析、属性注入靠 PropertyValue 反射赋值，最后给出构造循环依赖的无解结论与属性循环依赖的提前暴露方案。</p> </li><li> <div class="meta"> <time datetime="2024-12-12T00:00:00.000Z">2024-12-12</time> </div> <a class="title" href="/blog/spring-03-handwrite-aop/">手写 AOP：通知体系、切入点表达式与代理织入</a> <p>IoC 解决了对象的创建与装配，AOP 解决在不改源码的前提下增强方法。这篇从 Advice、Pointcut、Advisor 三个概念落成接口：五种通知的参数与返回值怎么定、execution 表达式如何描述一类方法、AspectJ 解析器怎么接进来自定义 Pointcut，最后用 BeanPostProcessor 在初始化后织入代理，避开把逻辑堆进 BeanFactory。</p> </li><li> <div class="meta"> <time datetime="2024-12-12T00:00:00.000Z">2024-12-12</time> </div> <a class="title" href="/blog/spring-04-handwrite-bean-config/">手写 IoC 之三：把 Bean 定义搬到 XML 与注解</a> <p>每次用容器都要手写 registerBeanDefinition，样板代码劝退使用者。这篇把定义外置：XML 侧定规范、用解析器把 bean 标签翻成 BeanDefinition；注解侧定 @Component/@Scope/@Primary/@Bean 一套注解，递归扫描 .class、反射解析、按规则生成 beanName 并注册；最后用外观模式包一层 ApplicationContext，把两者的差异挡在框架内部。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/mysql-8-internals/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">MySQL 七个底层机制：优化器成本、索引下推、覆盖索引、filesort、深分页、MVCC 与在线 DDL</div> </a> <a class="next" href="/blog/spring-02-handwrite-di/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">手写 IoC 之二：依赖注入的解析与递归装配</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"手写 IoC 容器：从 Bean 定义到反射实例化","description":"把 Spring 的容器思想落到几百行代码上：BeanDefinition 承载创建信息、BeanFactory 用反射造对象、Map 充当单例池，先跑通一个能 getBean 的最小容器，再补别名与按类型查找，最后对照 Spring 的同名接口看设计为何收敛到这里。","datePublished":"2024-12-12T00:00:00.000Z","dateModified":"2024-12-12T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/spring-01-handwrite-ioc/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

@@ -1,0 +1,180 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="在 CentOS 7 上用官方 yum 源装 PostgreSQL 12：加仓库、装 server、initdb、开服务；然后解决两个必修配置项——pg_hba.conf 决定谁能从哪连、postgresql.conf 的 listen_addresses 决定服务监听在哪；最后配上日志轮转与 pgAdmin 图形客户端。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="安装与配置：yum 源、pg_hba、监听地址与日志"><meta property="og:description" content="在 CentOS 7 上用官方 yum 源装 PostgreSQL 12：加仓库、装 server、initdb、开服务；然后解决两个必修配置项——pg_hba.conf 决定谁能从哪连、postgresql.conf 的 listen_addresses 决定服务监听在哪；最后配上日志轮转与 pgAdmin 图形客户端。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/pg-02-install-and-config/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>安装与配置：yum 源、pg_hba、监听地址与日志</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/postgresql/">PostgreSQL</a>  <span class="sep">/</span> <span class="current">安装与配置：yum 源、pg_hba、监听地址与日志</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>安装与配置：yum 源、pg_hba、监听地址与日志</h1> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026年12月11日</time>  <span>· 约 4 分钟</span> <span>· 1260 字</span> <span class="meta-tags"> <a class="tag" href="/tags/postgresql/">#PostgreSQL</a><a class="tag" href="/tags/68051bf4/">#数据库</a><a class="tag" href="/tags/85fcb75a/">#安装配置</a><a class="tag" href="/tags/linux/">#Linux</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：PostgreSQL 学习笔记 </div> <ol> <li><a href="/blog/pg-01-overview-and-vs-mysql/">PostgreSQL 是什么：能力边界与选型对比</a></li><li class="current">安装与配置：yum 源、pg_hba、监听地址与日志（本文）</li><li><a href="/blog/pg-03-users-and-permissions/">用户、数据库、schema 与权限授予</a></li><li><a href="/blog/pg-04-data-types/">数据类型：从布尔到 jsonb、数组与复合类型</a></li><li><a href="/blog/pg-05-tables-and-triggers/">表、约束与触发器</a></li><li><a href="/blog/pg-06-tablespace-view-index/">表空间、视图、索引与物化视图</a></li><li><a href="/blog/pg-07-transaction-mvcc-lock/">事务、MVCC 与锁</a></li><li><a href="/blog/pg-08-backup-and-restore/">备份与恢复</a></li><li><a href="/blog/pg-09-migration-and-replication/">从 MySQL 迁移与主从复制</a></li> </ol> </div> <p>Linux 上装 PG 的路径很清楚：官方仓库 → 装 server 包 → 初始化数据目录 → 起服务。真正花时间的是后面两步配置：让别的机器能连进来，让日志能留下来。</p>
+<h2 id="一官方-yum-源安装">一、官方 yum 源安装</h2>
+<h3 id="11-找安装命令">1.1 找安装命令</h3>
+<p>PG 官网的下载页会按「操作系统 + 发行版 + 版本」生成一段可直接粘贴的命令：</p>
+<p><img src="/blog/pg-02-install-and-config/1.png" alt="图示"></p>
+<p>选好 PG 版本与 Linux 发行版：</p>
+<p><img src="/blog/pg-02-install-and-config/2.png" alt="图示"></p>
+<p>拿到命令直接执行：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sh"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 装 PG 的 yum 源仓库</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">sudo</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> yum</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> install</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -y</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> https://download.postgresql.org/pub/repos/yum/reporpms/EL-7-x86_64/pgdg-redhat-repo-latest.noarch.rpm</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 装 PG 12 服务端</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">sudo</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> yum</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> install</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -y</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> postgresql12-server</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 初始化数据目录</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">sudo</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> /usr/pgsql-12/bin/postgresql-12-setup</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> initdb</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 设置开机自启</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">sudo</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> systemctl</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> enable</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> postgresql-12</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 启动</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">sudo</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> systemctl</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> start</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> postgresql-12</span></span></code></pre>
+<p>四步各自的作用：</p>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>装 <code>pgdg-redhat-repo</code></td>
+<td>把官方仓库写进 <code>/etc/yum.repos.d/</code>，之后能按版本号装包</td>
+</tr>
+<tr>
+<td>装 <code>postgresql12-server</code></td>
+<td>装二进制、扩展、initdb 脚本、systemd unit</td>
+</tr>
+<tr>
+<td><code>postgresql-12-setup initdb</code></td>
+<td>在 <code>/var/lib/pgsql/12/data</code> 生成数据目录与初始配置</td>
+</tr>
+<tr>
+<td><code>systemctl enable/start</code></td>
+<td>注册为系统服务并启动</td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>initdb</code> 这一步不能跳。</strong> 很多人只装包就 <code>systemctl start</code>，结果服务起不来——因为数据目录是空的，PG 需要 <code>PG_VERSION</code>、<code>pg_hba.conf</code> 这些文件才知道怎么启动。</p>
+<h3 id="12-安装失败的三种常见原因">1.2 安装失败的三种常见原因</h3>
+<ul>
+<li><strong>最小化安装缺依赖</strong>：<code>readline</code>、<code>zlib</code> 缺失会导致 <code>initdb</code> 报错，装 <code>postgresql12-libs</code> 时会一并处理，但如果用了 <code>--nodeps</code> 就会缺</li>
+<li><strong>连不上外网</strong>：内网环境需要配代理或搭本地镜像</li>
+<li><strong>5432 端口被占用</strong>：检查 <code>ss -lntp | grep 5432</code>，容器环境里装过 PG 的镜像很容易撞上</li>
+</ul>
+<h3 id="13-为什么不用-root-管-pg">1.3 为什么不用 root 管 PG</h3>
+<p>装完之后 PG 会建一个系统用户 <code>postgres</code>，数据目录与所有文件都归它所有：</p>
+<p><img src="/blog/pg-02-install-and-config/3.png" alt="图示"></p>
+<p>用 root 去改 <code>postgresql.conf</code> 会把文件所有者改成 root，之后 PG 启动时读不了配置，报 <code>Permission denied</code>。<strong>任何配置改动都先 <code>su postgres</code> 或 <code>sudo -u postgres</code>。</strong></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sh"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">su</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> postgres</span></span></code></pre>
+<p>切过去之后直接敲 <code>psql</code> 就能进客户端，因为本地 <code>peer</code> 认证会自动用当前系统用户名匹配数据库用户。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sh"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 进入交互式客户端</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">psql</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 列出所有数据库，新装的会有 postgres、template0、template1</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">\l</span></span></code></pre>
+<p><code>template0</code> 与 <code>template1</code> 是模板库：<code>CREATE DATABASE</code> 默认复制 <code>template1</code>，<code>template0</code> 是「纯净版」，只在需要指定不同字符集或排序规则时才用。</p>
+<h2 id="二两个配置文件">二、两个配置文件</h2>
+<p>PG 的配置全在数据目录 <code>/var/lib/pgsql/12/data</code> 下，核心是三个文件：</p>
+<table>
+<thead>
+<tr>
+<th>文件</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>postgresql.conf</code></td>
+<td>服务级参数：监听地址、端口、内存、日志、WAL</td>
+</tr>
+<tr>
+<td><code>pg_hba.conf</code></td>
+<td>客户端认证：谁能从哪个 IP、用哪种认证方式连哪个库</td>
+</tr>
+<tr>
+<td><code>pg_ident.conf</code></td>
+<td>系统用户与数据库用户的映射（用 <code>peer</code>/<code>ident</code> 认证时才需要）</td>
+</tr>
+</tbody>
+</table>
+<p>改完 <code>postgresql.conf</code> 与 <code>pg_hba.conf</code> 都要重启或 reload 才生效，区别是 <code>pg_hba.conf</code> 支持 reload（<code>SELECT pg_reload_conf()</code>），而 <code>listen_addresses</code>、<code>shared_buffers</code> 这类必须重启。</p>
+<h3 id="21-远程连接pg_hbaconf">2.1 远程连接：pg_hba.conf</h3>
+<p>默认装完只能本机连，这个行为和 MySQL 早期版本一样：MySQL 靠 <code>mysql.user</code> 表里的 <code>host</code> 字段控制，PG 靠配置文件控制。</p>
+<p><code>pg_hba.conf</code> 每行五个字段：</p>
+<p><img src="/blog/pg-02-install-and-config/4.png" alt="图示"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span># TYPE    DATABASE    USER    ADDRESS         METHOD</span></span>
+<span class="line"><span># 连接类型  数据库名    用户名   IP 范围          认证方式</span></span></code></pre>
+<p>逐字段解释：</p>
+<ul>
+<li><strong>TYPE</strong>：<code>local</code> 表示 Unix socket 本地连接，<code>host</code> 表示 TCP（含 SSL）、<code>hostssl</code> 只允许 SSL、<code>hostnossl</code> 只允许明文</li>
+<li><strong>DATABASE</strong>：具体库名，或 <code>all</code>、<code>sameuser</code>（库名与用户名相同才允许）</li>
+<li><strong>USER</strong>：具体用户名，或 <code>all</code>、<code>+角色名</code>（含该角色的成员）</li>
+<li><strong>ADDRESS</strong>：CIDR 网段，<code>0.0.0.0/0</code> 是所有 IPv4，<code>::0/0</code> 是所有 IPv6</li>
+<li><strong>METHOD</strong>：<code>peer</code>（用系统用户匹配）、<code>md5</code>（密码 MD5 挑战，需 <code>password_encryption=md5</code>）、<code>scram-sha-256</code>（更安全，PG 10+ 默认）、<code>trust</code>（不校验，危险）、<code>cert</code>（客户端证书）</li>
+</ul>
+<p>想放开所有地址的所有用户：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>host    all             all             0.0.0.0/0               md5</span></span></code></pre>
+<p><img src="/blog/pg-02-install-and-config/5.png" alt="图示"></p>
+<p><strong>匹配规则是「从上往下，命中第一条就停」</strong>，不是「匹配最精确的一条」。所以 <code>pg_hba.conf</code> 的行序很重要，通用的放行规则要写在具体规则之后，否则会被前面的宽松规则短路。</p>
+<h3 id="22-远程连接listen_addresses">2.2 远程连接：listen_addresses</h3>
+<p>只改 <code>pg_hba.conf</code> 还不够，服务本身默认只监听 <code>localhost</code>：</p>
+<p><img src="/blog/pg-02-install-and-config/6.png" alt="图示"></p>
+<p>改成 <code>*</code> 表示监听所有网卡：</p>
+<p><img src="/blog/pg-02-install-and-config/7.png" alt="图示"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="properties"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">listen_addresses</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'*'</span></span></code></pre>
+<p>也可以写具体 IP 列表 <code>listen_addresses = '192.168.11.32,localhost'</code>，比 <code>*</code> 更安全。</p>
+<p>改完必须重启：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sh"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">sudo</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> systemctl</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> restart</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> postgresql-12</span></span></code></pre>
+<p>这两个配置是一对：<code>listen_addresses</code> 决定「服务开不开这个门」，<code>pg_hba.conf</code> 决定「谁能进这个门」。只开一个都会连不上，报错信息也不同——监听没开是 <code>Connection refused</code>，认证没配是 <code>no pg_hba.conf entry for host</code>。</p>
+<h3 id="23-日志配置">2.3 日志配置</h3>
+<p>默认 PG 只保留 7 天日志，按星期循环覆盖：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="properties"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 开启日志收集（PG 10 起必须由 collector 统一收集）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">logging_collector</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = on</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 日志目录，相对 $PGDATA</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">log_directory</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'log'</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 文件名：postgresql-星期.log，一周循环</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">log_filename</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'postgresql-%a.log'</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 轮转时覆盖同名文件</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">log_truncate_on_rotation</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = on</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 一天一轮转</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">log_rotation_age</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = 1d</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># 不按大小轮转（0 表示不限制）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">log_rotation_size</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = 0</span></span></code></pre>
+<p><img src="/blog/pg-02-install-and-config/8.png" alt="图示"></p>
+<p>这套配置的问题很明显：一周只有 7 个文件，出问题想翻上周的日志已经没了。生产上一般改成按日期命名并保留更久：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="properties"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">log_filename</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'postgresql-%Y-%m-%d_%H%M%S.log'</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">log_rotation_age</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = 1d</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">log_rotation_size</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = 100MB</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">log_truncate_on_rotation</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = off</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">log_min_duration_statement</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = 1000   </span><span style="color:#6A737D;--shiki-dark:#6A737D"># 记录超过 1 秒的慢查询</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">log_line_prefix</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'%m [%p] %u@%d '</span><span style="color:#6A737D;--shiki-dark:#6A737D">   # 时间、进程号、用户@库</span></span></code></pre>
+<p><code>log_min_duration_statement</code> 是最该配的一项：不配就永远不知道哪条 SQL 慢。配了之后慢查询自动进日志，配合 <code>pg_stat_statements</code> 扩展能直接看到 SQL 的累计耗时排序。</p>
+<h2 id="三图形客户端">三、图形客户端</h2>
+<p>Navicat 收费，PG 官方提供的 pgAdmin 完全免费。</p>
+<p>装完打开界面：</p>
+<p><img src="/blog/pg-02-install-and-config/9.png" alt="图示"></p>
+<p>添加一个连接：</p>
+<p><img src="/blog/pg-02-install-and-config/10.png" alt="图示"></p>
+<p>填好主机、端口、库名、用户名密码，Save 之后就能看到服务器结构：</p>
+<p><img src="/blog/pg-02-install-and-config/11.png" alt="图示"></p>
+<p>界面语言可以切换成中文：</p>
+<p><img src="/blog/pg-02-install-and-config/12.png" alt="图示"></p>
+<p>pgAdmin 4 有个使用细节：它是 <strong>Web 应用打包成桌面壳</strong>，所以第一次启动慢（要起 Python 后端），关掉窗口不等于退出进程，任务管理器里会留一个 <code>pgAdmin4.exe</code>。用久了内存占用会爬到几百兆，定期重启一下。</p>
+<h2 id="四装完之后该做的五件事">四、装完之后该做的五件事</h2>
+<ol>
+<li><code>su postgres</code> 进去，<code>\l</code> 确认三个默认库都在</li>
+<li>改 <code>pg_hba.conf</code> 加上远程规则，改 <code>postgresql.conf</code> 的 <code>listen_addresses</code>，重启</li>
+<li>从另一台机器 <code>psql -h &#x3C;ip> -U postgres -W</code> 验证能连</li>
+<li>把日志改成按日期命名 + 记录慢查询，reload 生效</li>
+<li>装 <code>pg_stat_statements</code> 扩展（<code>shared_preload_libraries</code> 里加上，重启后 <code>CREATE EXTENSION</code>）</li>
+</ol>
+<p>下一篇讲用户、数据库、schema 与权限，把「谁能干什么」这套四层模型理清楚。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>安装与配置：yum 源、pg_hba、监听地址与日志</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/pg-02-install-and-config/">https://zhanzhenguan.github.io/blog/pg-02-install-and-config/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-01-overview-and-vs-mysql/">PostgreSQL 是什么：能力边界与选型对比</a> <p>PostgreSQL 从 Ingres 一路演进到今天的对象-关系型数据库，协议宽松、扩展性强、数据类型远超 MySQL。看清它的几个关键差异：真正的序列对象、同步复制、行级多版本 MVCC、DDL 可进事务；也看清代价：32 位事务 ID 回卷、默认不自动清理膨胀、生态与国内使用率。</p> </li><li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-03-users-and-permissions/">用户、数据库、schema 与权限授予</a> <p>PG 的权限模型是四层：实例、数据库、schema、对象。CREATE USER 与 CREATE ROLE 的差别、用户登录必须有一个同名库的原因、切换库的两种方式；再往下把「建库 → 建 schema → 改属主 → 授权」走一遍，顺便解释 peer 认证为什么会把本地登录挡住。</p> </li><li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-04-data-types/">数据类型：从布尔到 jsonb、数组与复合类型</a> <p>PG 的类型系统是它相对 MySQL 最直观的优势：真正的 boolean、可信的 numeric、序列与 serial、枚举、IP、jsonb、复合类型、多维数组。逐个过一遍用法与陷阱——引号语义、类型转换三种写法、序列缓存、jsonb 的索引与重复 key 行为、数组下标从 1 开始。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/pg-01-overview-and-vs-mysql/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">PostgreSQL 是什么：能力边界与选型对比</div> </a> <a class="next" href="/blog/pg-03-users-and-permissions/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">用户、数据库、schema 与权限授予</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"安装与配置：yum 源、pg_hba、监听地址与日志","description":"在 CentOS 7 上用官方 yum 源装 PostgreSQL 12：加仓库、装 server、initdb、开服务；然后解决两个必修配置项——pg_hba.conf 决定谁能从哪连、postgresql.conf 的 listen_addresses 决定服务监听在哪；最后配上日志轮转与 pgAdmin 图形客户端。","datePublished":"2026-12-11T00:00:00.000Z","dateModified":"2026-12-11T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/pg-02-install-and-config/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

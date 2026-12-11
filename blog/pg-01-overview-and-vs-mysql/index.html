@@ -1,0 +1,154 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="PostgreSQL 从 Ingres 一路演进到今天的对象-关系型数据库，协议宽松、扩展性强、数据类型远超 MySQL。看清它的几个关键差异：真正的序列对象、同步复制、行级多版本 MVCC、DDL 可进事务；也看清代价：32 位事务 ID 回卷、默认不自动清理膨胀、生态与国内使用率。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="PostgreSQL 是什么：能力边界与选型对比"><meta property="og:description" content="PostgreSQL 从 Ingres 一路演进到今天的对象-关系型数据库，协议宽松、扩展性强、数据类型远超 MySQL。看清它的几个关键差异：真正的序列对象、同步复制、行级多版本 MVCC、DDL 可进事务；也看清代价：32 位事务 ID 回卷、默认不自动清理膨胀、生态与国内使用率。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/pg-01-overview-and-vs-mysql/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>PostgreSQL 是什么：能力边界与选型对比</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/postgresql/">PostgreSQL</a>  <span class="sep">/</span> <span class="current">PostgreSQL 是什么：能力边界与选型对比</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>PostgreSQL 是什么：能力边界与选型对比</h1> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026年12月11日</time>  <span>· 约 6 分钟</span> <span>· 2010 字</span> <span class="meta-tags"> <a class="tag" href="/tags/postgresql/">#PostgreSQL</a><a class="tag" href="/tags/68051bf4/">#数据库</a><a class="tag" href="/tags/d4dcecc7/">#选型</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：PostgreSQL 学习笔记 </div> <ol> <li class="current">PostgreSQL 是什么：能力边界与选型对比（本文）</li><li><a href="/blog/pg-02-install-and-config/">安装与配置：yum 源、pg_hba、监听地址与日志</a></li><li><a href="/blog/pg-03-users-and-permissions/">用户、数据库、schema 与权限授予</a></li><li><a href="/blog/pg-04-data-types/">数据类型：从布尔到 jsonb、数组与复合类型</a></li><li><a href="/blog/pg-05-tables-and-triggers/">表、约束与触发器</a></li><li><a href="/blog/pg-06-tablespace-view-index/">表空间、视图、索引与物化视图</a></li><li><a href="/blog/pg-07-transaction-mvcc-lock/">事务、MVCC 与锁</a></li><li><a href="/blog/pg-08-backup-and-restore/">备份与恢复</a></li><li><a href="/blog/pg-09-migration-and-replication/">从 MySQL 迁移与主从复制</a></li> </ol> </div> <p>PostgreSQL 是一个功能完整的开源对象-关系型数据库，底层用 C 实现。它的定位和 MySQL 不太一样：MySQL 追求「够用、简单、快」，PostgreSQL 追求「标准、可扩展、什么都能做」。理解这个取向差异，比记住功能清单更有用。</p>
+<h2 id="一从-ingres-到-postgresql">一、从 Ingres 到 PostgreSQL</h2>
+<p>名字的演变能说明它的血统：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart LR</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[Ingres&#x3C;br/>1970s 伯克利] --> B[Postgres&#x3C;br/>1986 接续 Ingres]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C[PostgreSQL&#x3C;br/>1996 加入 SQL 支持]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D[今天&#x3C;br/>年度大版本]</span></span></code></pre>
+<p>Postgres 最初是作为 Ingres 的后继项目立项的，名字就是「post-Ingres」。后来加入了对 SQL 的支持，才改成 PostgreSQL。这个渊源解释了它为什么在 SQL 标准兼容性上比 MySQL 更彻底——它的设计起点是学术界的「关系模型该怎么实现」，不是互联网公司的「业务该怎么跑得快」。</p>
+<h3 id="11-开源协议">1.1 开源协议</h3>
+<p>PostgreSQL 使用 PostgreSQL License，性质和 BSD、MIT 属于一类：可以自由使用、修改、分发，<strong>可以封装后商业化收费，没有传染性要求</strong>。</p>
+<p>这一点和 GPL 有本质区别。国内不少商业数据库直接基于 PG 内核封装，法律上没有任何障碍，这也是 PG 生态里商业发行版特别多的原因。</p>
+<h3 id="12-版本与发行节奏">1.2 版本与发行节奏</h3>
+<p>两个不同的节奏要分清：</p>
+<ul>
+<li><strong>大版本</strong>：每年一次，带新特性，升级时可能需要处理不兼容变更（如索引格式、系统表字段）</li>
+<li><strong>小版本</strong>：每季度一次，只修 bug 与安全问题，可以放心原地升级</li>
+</ul>
+<p>选型时的两种典型取舍：</p>
+<ul>
+<li>求稳：选已经迭代了几个小版本的上一代大版本，社区里踩坑记录最全</li>
+<li>求新：选最新大版本，能拿到分区、并行、逻辑复制这些改进</li>
+</ul>
+<p>PG 支持跨大版本升级，但有两条路：<code>pg_upgrade</code>（原地升级，快，要求二进制兼容）和「导出导入」（慢，但能顺带做字符集、排序规则调整）。生产环境的跨版本升级一般会先在从库上演练一遍。</p>
+<p>社区活跃度是 PG 的强项，论坛与邮件列表响应快，常见的坑基本都能搜到结论。</p>
+<h3 id="13-国内的使用格局">1.3 国内的使用格局</h3>
+<p>整体上 MySQL 仍然占主导，PG 在几个场景里渗透率更高：</p>
+<ul>
+<li><strong>金融、电信</strong>：从 Oracle 迁过来的多，PG 的 SQL 兼容度、事务语义、窗口函数、CTE 更接近 Oracle</li>
+<li><strong>地理信息</strong>：PostGIS 几乎是行业标准，MySQL 的 GIS 能力差一截</li>
+<li><strong>数据分析</strong>：<code>jsonb</code>、数组、窗口函数、并行查询让它在轻量 OLAP 上有优势</li>
+</ul>
+<p>国产数据库里基于 PG 二次开发的不在少数，华为 GaussDB、腾讯 TBase、openGauss 都属这一系。云厂商的托管 PG 也已经很成熟。</p>
+<p>迁移工具方面，<code>pgloader</code> 是最好用的一个，支持从 MySQL、SQL Server、SQLite、CSV 直接灌进 PG，能自动做类型映射。</p>
+<h2 id="二和-mysql-的关键差异">二、和 MySQL 的关键差异</h2>
+<p>技术选型不看「谁更强」，只看「是否匹配业务」。下面几条是实际会影响到架构决策的差异。</p>
+<h3 id="21-mysql-相对欠缺的几处">2.1 MySQL 相对欠缺的几处</h3>
+<ul>
+<li>数据类型少：没有数组、没有 <code>jsonb</code> 这种可索引的二进制 JSON、没有原生的 IP 类型、没有范围类型</li>
+<li>没有序列（Sequence）对象：自增靠 <code>AUTO_INCREMENT</code>，跨表共享一个序列做不到</li>
+<li>插件生态弱：PG 的扩展体系（<code>CREATE EXTENSION</code>）是编译级能力，MySQL 的插件更多是存储引擎级</li>
+<li>主从同步默认为异步：半同步要额外装插件，做到「零丢失」需要组复制，配置复杂</li>
+<li>监控与性能诊断工具相对少：<code>EXPLAIN</code> 的信息量、统计视图的完整度不如 PG</li>
+<li>开源彻底性：MySQL 的某些功能（如企业版备份、审计）只在商业版</li>
+</ul>
+<h3 id="22-pg-对应的能力">2.2 PG 对应的能力</h3>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>PostgreSQL 的做法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数据类型</td>
+<td>数值、字符串、日期、布尔、枚举、数组、复合、范围、几何、网络地址、<code>json</code>/<code>jsonb</code>、<code>uuid</code>、<code>bytea</code></td>
+</tr>
+<tr>
+<td>自增</td>
+<td>序列对象 <code>SEQUENCE</code>，可跨表共享，可缓存，可循环；<code>serial</code>/<code>bigserial</code> 是语法糖</td>
+</tr>
+<tr>
+<td>扩展</td>
+<td><code>CREATE EXTENSION postgis</code> 这类编译级扩展，能力可以做到「换一个数据库」</td>
+</tr>
+<tr>
+<td>复制</td>
+<td>流复制原生支持同步模式，<code>synchronous_commit</code> 可配到 <code>remote_apply</code>，做到提交即落从库</td>
+</tr>
+<tr>
+<td>MVCC</td>
+<td>行级多版本，读写互不阻塞，旧版本留在表文件里由 <code>VACUUM</code> 回收</td>
+</tr>
+<tr>
+<td>DDL</td>
+<td>可以放在事务里，建表失败自动回滚，不会留下半成品</td>
+</tr>
+</tbody>
+</table>
+<p>最后一条经常被低估。MySQL 的 DDL 是隐式提交的，一个包含「建表 + 建索引 + 建外键」的迁移脚本中途失败，前面成功的部分不会回滚，只能手工清理。PG 里 <code>BEGIN; ...; COMMIT;</code> 包起来，失败就是干净失败。</p>
+<h3 id="23-mvcc-的实现差异">2.3 MVCC 的实现差异</h3>
+<p>两边都是多版本并发控制，但版本存在哪儿完全不同：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>MySQL（InnoDB）</th>
+<th>PostgreSQL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>旧版本位置</td>
+<td>undo log（回滚段）</td>
+<td>表文件本身</td>
+</tr>
+<tr>
+<td>清理方式</td>
+<td>purge 线程</td>
+<td><code>VACUUM</code> 进程</td>
+</tr>
+<tr>
+<td>事务 ID</td>
+<td>6 字节，回卷风险低</td>
+<td>32 位，约 42 亿后回卷</td>
+</tr>
+<tr>
+<td>读操作</td>
+<td>快照读走 undo 构造</td>
+<td>按 <code>xmin</code>/<code>xmax</code> 可见性判断</td>
+</tr>
+</tbody>
+</table>
+<p>PG 把每个版本都当成一行真实数据存在表里，更新一条记录实际是「插入新行 + 旧行标记失效」，所以<strong>更新频繁的表会持续膨胀</strong>，必须靠 <code>autovacuum</code> 回收。这是 PG 运维里最核心的一件事，也是它和 MySQL 使用体感上最大的差别。</p>
+<h3 id="24-32-位事务-id-的回卷">2.4 32 位事务 ID 的回卷</h3>
+<p>PG 的事务 ID 是 32 位无符号整数，约 42.9 亿个。用完之后会从头开始，旧数据的「事务 ID 更大所以更新」这个判断就会失效，表现为数据凭空消失。</p>
+<p>PG 的解法是 <code>VACUUM FREEZE</code>：把足够老的行标记成「冻结」，视为永远可见，不再参与比较。所以：</p>
+<ul>
+<li><code>autovacuum</code> 不只是清空间，还承担防回卷职责</li>
+<li>长期不 VACUUM 的库，会出现 <code>database is not accepting commands to avoid wraparound data loss</code> 这种停机级告警</li>
+<li>监控 <code>age(datfrozenxid)</code> 是 PG 运维的必备项，超过 15 亿就该关注，20 亿是红线</li>
+</ul>
+<p>原文说「最多可以存储 40 亿个事务版本」，指的正是这个上限。它不是「能存 40 亿行」，而是「事务号只能用 40 多亿个就得循环」。</p>
+<h3 id="25-其他差异">2.5 其他差异</h3>
+<p><strong>大小写敏感。</strong> PG 把未加引号的标识符一律折叠成小写，<code>CREATE TABLE User</code> 实际建的是 <code>user</code>。加了双引号 <code>"User"</code> 才保留大小写，但之后每次引用都必须带双引号。MySQL 的行为取决于 <code>lower_case_table_names</code> 配置，跨库迁移时这是第一大坑。</p>
+<p><strong>权限模型更细。</strong> PG 是「实例 → 数据库 → schema → 表」四层，MySQL 只有「实例 → 数据库 → 表」三层。schema 这一层让同一个库里可以做逻辑隔离，权限授予的粒度也更细。</p>
+<p><strong>没有跨库查询。</strong> MySQL 里 <code>db1.table</code> 直接 join <code>db2.table</code> 是可以的，PG 不行——必须先连到某个库，跨库要么用 <code>dblink</code>/<code>postgres_fdw</code> 扩展，要么在应用层拼。这是从 MySQL 迁过来最不适应的一点。</p>
+<h2 id="三什么场景该选-pg">三、什么场景该选 PG</h2>
+<p>几个明确的适配信号：</p>
+<p><strong>需要复杂查询。</strong> 窗口函数、CTE、递归查询、<code>LATERAL</code>、聚合过滤，PG 的实现更完整、优化器更成熟。</p>
+<p><strong>数据结构不规整。</strong> 半结构化数据用 <code>jsonb</code> 存，还能建 GIN 索引；一对多用数组存，避免额外的关联表。</p>
+<p><strong>需要严格的事务语义。</strong> DDL 可回滚、同步复制可配、<code>SERIALIZABLE</code> 是真正的串行化快照隔离（SSI），不会像 MySQL 那样退化成锁。</p>
+<p><strong>地理、时序、向量等垂直场景。</strong> PostGIS、TimescaleDB、pgvector 都是原生扩展，不需要引入额外的存储系统。</p>
+<p>反过来，什么时候 MySQL 更合适：</p>
+<p><strong>团队只熟悉 MySQL。</strong> 运维习惯、监控体系、慢查询分析工具链都是现成的，换库的学习成本被低估得厉害。</p>
+<p><strong>纯高并发点查。</strong> 单行主键查询、简单 KV 型的负载，MySQL 的连接模型和代理生态更成熟。</p>
+<p><strong>依赖特定中间件。</strong> 分库分表中间件、binlog 订阅（Canal）、云厂商的读写分离代理，MySQL 的周边更全。</p>
+<p>下一篇从零装一个 PG 12，把远程连接、日志、pgAdmin 配通。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>PostgreSQL 是什么：能力边界与选型对比</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/pg-01-overview-and-vs-mysql/">https://zhanzhenguan.github.io/blog/pg-01-overview-and-vs-mysql/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-02-install-and-config/">安装与配置：yum 源、pg_hba、监听地址与日志</a> <p>在 CentOS 7 上用官方 yum 源装 PostgreSQL 12：加仓库、装 server、initdb、开服务；然后解决两个必修配置项——pg_hba.conf 决定谁能从哪连、postgresql.conf 的 listen_addresses 决定服务监听在哪；最后配上日志轮转与 pgAdmin 图形客户端。</p> </li><li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-03-users-and-permissions/">用户、数据库、schema 与权限授予</a> <p>PG 的权限模型是四层：实例、数据库、schema、对象。CREATE USER 与 CREATE ROLE 的差别、用户登录必须有一个同名库的原因、切换库的两种方式；再往下把「建库 → 建 schema → 改属主 → 授权」走一遍，顺便解释 peer 认证为什么会把本地登录挡住。</p> </li><li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-04-data-types/">数据类型：从布尔到 jsonb、数组与复合类型</a> <p>PG 的类型系统是它相对 MySQL 最直观的优势：真正的 boolean、可信的 numeric、序列与 serial、枚举、IP、jsonb、复合类型、多维数组。逐个过一遍用法与陷阱——引号语义、类型转换三种写法、序列缓存、jsonb 的索引与重复 key 行为、数组下标从 1 开始。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/mp-05-pagination-and-generator/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">分页插件与代码生成器</div> </a> <a class="next" href="/blog/pg-02-install-and-config/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">安装与配置：yum 源、pg_hba、监听地址与日志</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"PostgreSQL 是什么：能力边界与选型对比","description":"PostgreSQL 从 Ingres 一路演进到今天的对象-关系型数据库，协议宽松、扩展性强、数据类型远超 MySQL。看清它的几个关键差异：真正的序列对象、同步复制、行级多版本 MVCC、DDL 可进事务；也看清代价：32 位事务 ID 回卷、默认不自动清理膨胀、生态与国内使用率。","datePublished":"2026-12-11T00:00:00.000Z","dateModified":"2026-12-11T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/pg-01-overview-and-vs-mysql/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

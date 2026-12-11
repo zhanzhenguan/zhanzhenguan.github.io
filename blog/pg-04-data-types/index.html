@@ -1,0 +1,548 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="PG 的类型系统是它相对 MySQL 最直观的优势：真正的 boolean、可信的 numeric、序列与 serial、枚举、IP、jsonb、复合类型、多维数组。逐个过一遍用法与陷阱——引号语义、类型转换三种写法、序列缓存、jsonb 的索引与重复 key 行为、数组下标从 1 开始。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="数据类型：从布尔到 jsonb、数组与复合类型"><meta property="og:description" content="PG 的类型系统是它相对 MySQL 最直观的优势：真正的 boolean、可信的 numeric、序列与 serial、枚举、IP、jsonb、复合类型、多维数组。逐个过一遍用法与陷阱——引号语义、类型转换三种写法、序列缓存、jsonb 的索引与重复 key 行为、数组下标从 1 开始。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/pg-04-data-types/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>数据类型：从布尔到 jsonb、数组与复合类型</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/postgresql/">PostgreSQL</a>  <span class="sep">/</span> <span class="current">数据类型：从布尔到 jsonb、数组与复合类型</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>数据类型：从布尔到 jsonb、数组与复合类型</h1> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026年12月11日</time>  <span>· 约 6 分钟</span> <span>· 1892 字</span> <span class="meta-tags"> <a class="tag" href="/tags/postgresql/">#PostgreSQL</a><a class="tag" href="/tags/68051bf4/">#数据库</a><a class="tag" href="/tags/185f7bf6/">#数据类型</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：PostgreSQL 学习笔记 </div> <ol> <li><a href="/blog/pg-01-overview-and-vs-mysql/">PostgreSQL 是什么：能力边界与选型对比</a></li><li><a href="/blog/pg-02-install-and-config/">安装与配置：yum 源、pg_hba、监听地址与日志</a></li><li><a href="/blog/pg-03-users-and-permissions/">用户、数据库、schema 与权限授予</a></li><li class="current">数据类型：从布尔到 jsonb、数组与复合类型（本文）</li><li><a href="/blog/pg-05-tables-and-triggers/">表、约束与触发器</a></li><li><a href="/blog/pg-06-tablespace-view-index/">表空间、视图、索引与物化视图</a></li><li><a href="/blog/pg-07-transaction-mvcc-lock/">事务、MVCC 与锁</a></li><li><a href="/blog/pg-08-backup-and-restore/">备份与恢复</a></li><li><a href="/blog/pg-09-migration-and-replication/">从 MySQL 迁移与主从复制</a></li> </ol> </div> <p>PG 的类型系统能直接对应到 Java 的类型，这是它用起来的顺手之处：<code>boolean</code> 就是 <code>boolean</code>，<code>numeric</code> 就是 <code>BigDecimal</code>，数组就是数组。MySQL 里的很多将就（<code>tinyint(1)</code> 表示布尔、<code>text</code> 存 JSON）在这里不需要。</p>
+<h2 id="一类型总览">一、类型总览</h2>
+<p>先看和 MySQL 的对应关系：</p>
+<table>
+<thead>
+<tr>
+<th>类别</th>
+<th>PostgreSQL</th>
+<th>MySQL 对比</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>布尔</td>
+<td><code>boolean</code>，只存 <code>true</code>/<code>false</code>/<code>null</code></td>
+<td>无原生布尔，一般用 <code>tinyint(1)</code></td>
+</tr>
+<tr>
+<td>整型</td>
+<td><code>smallint</code>(2B)、<code>integer</code>(4B)、<code>bigint</code>(8B)</td>
+<td>基本一致</td>
+</tr>
+<tr>
+<td>浮点</td>
+<td><code>decimal</code>、<code>numeric</code>（精确）、<code>real</code>、<code>double precision</code>、<code>money</code></td>
+<td>MySQL 有 <code>float</code>/<code>double</code>/<code>decimal</code>，无 <code>money</code></td>
+</tr>
+<tr>
+<td>字符串</td>
+<td><code>char(n)</code>、<code>varchar(n)</code>、<code>text</code></td>
+<td>基本一致，PG 的 <code>varchar</code> 上限约 1GB</td>
+</tr>
+<tr>
+<td>日期</td>
+<td><code>date</code>、<code>time</code>、<code>timestamp</code>、<code>timestamptz</code></td>
+<td>MySQL 有 <code>datetime</code>，无时区类型</td>
+</tr>
+<tr>
+<td>二进制</td>
+<td><code>bytea</code></td>
+<td>MySQL 是 <code>blob</code></td>
+</tr>
+<tr>
+<td>位串</td>
+<td><code>bit(n)</code>、<code>bit varying(n)</code></td>
+<td>MySQL 也有，用得少</td>
+</tr>
+<tr>
+<td>枚举</td>
+<td><code>enum</code>（需先 <code>CREATE TYPE</code>）</td>
+<td>MySQL 内联定义</td>
+</tr>
+<tr>
+<td>几何</td>
+<td>点、线、段、圆、多边形、路径</td>
+<td>无</td>
+</tr>
+<tr>
+<td>数组</td>
+<td>类型后加 <code>[]</code>，支持多维</td>
+<td>无</td>
+</tr>
+<tr>
+<td>JSON</td>
+<td><code>json</code>（文本）、<code>jsonb</code>（二进制）</td>
+<td>8.0 起有 <code>json</code></td>
+</tr>
+<tr>
+<td>网络</td>
+<td><code>inet</code>、<code>cidr</code>、<code>macaddr</code></td>
+<td>无</td>
+</tr>
+</tbody>
+</table>
+<p>三个「MySQL 没有」值得单独讲：数组、<code>jsonb</code>、网络地址类型，它们能省掉不少关联表。</p>
+<h2 id="二引号语义单引号与双引号">二、引号语义：单引号与双引号</h2>
+<p>这是从 MySQL 过来第一个要改的习惯：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 单引号：字面值</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 双引号：标识符（表名、列名），作用类似 MySQL 的反引号</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 下面这句会报错："葡萄牙" 不是已存在的列</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">414</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'卡塔尔'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"葡萄牙"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<ul>
+<li><strong>单引号</strong> 包的是值，<code>'abc'</code> 就是字符串 abc</li>
+<li><strong>双引号</strong> 包的是名字，<code>"user"</code> 表示一个叫 user 的表或列</li>
+<li><strong>不加引号</strong> 的标识符会被折叠成小写，<code>SELECT * FROM User</code> 实际查的是 <code>user</code></li>
+</ul>
+<p>MySQL 里双引号默认也能当字符串引号用（除非开了 <code>ANSI_QUOTES</code>），这个惯性带过来会直接报错。</p>
+<h2 id="三类型转换">三、类型转换</h2>
+<p>三种写法，各有用途：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 1. 类型在前，值在后（标准 SQL 写法）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> bit</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '010101010101001'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 2. 值在前，::类型（PG 特有简写，最常用）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '2011-11-11'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::</span><span style="color:#D73A49;--shiki-dark:#F97583">date</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '101010101001'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::</span><span style="color:#D73A49;--shiki-dark:#F97583">bit</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">20</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '13'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 3. CAST 函数</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> CAST</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">varchar</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '100'</span><span style="color:#D73A49;--shiki-dark:#F97583"> as</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p><code>::</code> 最常用，因为短、可读、能链式。<code>CAST</code> 更标准，跨库移植时用它。</p>
+<p>转换失败会抛错而不是静默变 0，这点和 MySQL 的宽松模式不同：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'abc'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::</span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- ERROR: invalid input syntax for type integer: "abc"</span></span></code></pre>
+<h2 id="四布尔">四、布尔</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- true/false 大小写不敏感，yes/no 也能识别</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> true, false, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'yes'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::</span><span style="color:#D73A49;--shiki-dark:#F97583">boolean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">boolean</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'no'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, True, FaLse, </span><span style="color:#D73A49;--shiki-dark:#F97583">NULL</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::</span><span style="color:#D73A49;--shiki-dark:#F97583">boolean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>值只有三个，但输出格式受 <code>psql</code> 的显示设置影响（<code>\pset null</code> 决定 NULL 怎么显示）。</p>
+<p>三值逻辑的运算结果：</p>
+<table>
+<thead>
+<tr>
+<th>A</th>
+<th>B</th>
+<th>A AND B</th>
+<th>A OR B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>true</td>
+<td>true</td>
+<td>true</td>
+<td>true</td>
+</tr>
+<tr>
+<td>true</td>
+<td>false</td>
+<td>false</td>
+<td>true</td>
+</tr>
+<tr>
+<td>true</td>
+<td>NULL</td>
+<td><strong>NULL</strong></td>
+<td>true</td>
+</tr>
+<tr>
+<td>false</td>
+<td>false</td>
+<td>false</td>
+<td>false</td>
+</tr>
+<tr>
+<td>false</td>
+<td>NULL</td>
+<td>false</td>
+<td><strong>NULL</strong></td>
+</tr>
+<tr>
+<td>NULL</td>
+<td>NULL</td>
+<td>NULL</td>
+<td>NULL</td>
+</tr>
+</tbody>
+</table>
+<p>这个表解释了为什么 <code>where col &#x3C;> 'x'</code> 会漏掉 <code>col is null</code> 的行：<code>NULL &#x3C;> 'x'</code> 的结果是 <code>NULL</code>，不是 <code>true</code>，<code>WHERE</code> 只接受 <code>true</code>。写条件时要么显式 <code>IS NULL</code>，要么用 <code>IS DISTINCT FROM</code>（把 NULL 当成一个普通值比较）。</p>
+<h2 id="五数值">五、数值</h2>
+<h3 id="51-整型">5.1 整型</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>smallint / int2   2 字节   -32768 ~ 32767</span></span>
+<span class="line"><span>integer  / int4   4 字节   ±21 亿</span></span>
+<span class="line"><span>bigint   / int8   8 字节   ±9.2e18</span></span></code></pre>
+<p>选型口径：普通字段用 <code>integer</code>；主键如果可能用雪花 ID 或自增到十亿级，直接 <code>bigint</code>；<code>smallint</code> 只在字段量极大（几亿行）且值域很小时才考虑，省下的空间有限，收益不明显。</p>
+<h3 id="52-精确小数">5.2 精确小数</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>decimal(n,m)   -- 本质就是 numeric，PG 内部会转</span></span>
+<span class="line"><span>numeric(n,m)   -- PG 的原生高精度类型</span></span></code></pre>
+<p><strong>金额一律用 <code>numeric</code>。</strong> <code>real</code>/<code>double precision</code> 是二进制浮点，0.1 + 0.2 不等于 0.3；<code>numeric</code> 是十进制存储，精确到指定位数，行为等价于 Java 的 <code>BigDecimal</code>。</p>
+<p><code>money</code> 类型虽然存在，但不推荐：它的精度依赖 <code>lc_monetary</code> 本地化设置，跨环境迁移会出现诡异结果。</p>
+<h3 id="53-序列">5.3 序列</h3>
+<p>这是 PG 与 MySQL 的显著差异：<strong>PG 没有 <code>AUTO_INCREMENT</code>，自增靠 <code>SEQUENCE</code> 对象实现。</strong></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 建一个序列</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> sequence</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> laozheng</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.table_id_seq;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 取下一个值（会推进序列）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> nextval(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'laozheng.table_id_seq'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 取当前值（必须先在同一会话里调过 nextval）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> currval(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'laozheng.table_id_seq'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p>默认起始值 1、步长 1、最大值 9223372036854775807。序列还支持 <code>CACHE n</code>：一次预分配 n 个值到会话内存，之后 <code>nextval</code> 不再访问磁盘。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> sequence</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> laozheng</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.seq_cache cache </span><span style="color:#005CC5;--shiki-dark:#79B8FF">20</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>缓存的代价是<strong>会话断开会丢掉未用完的缓存</strong>，序列出现空洞。自增主键本来就不保证连续，这个代价可以接受；但如果有「编号必须连续」的业务要求，就得自己用表加锁实现，不能靠序列。</p>
+<p>用法一：列默认值引用序列。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> table</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> laozheng</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.xxx(</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    id int8 </span><span style="color:#D73A49;--shiki-dark:#F97583">default</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> nextval(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'laozheng.table_id_seq'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">),</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    name</span><span style="color:#D73A49;--shiki-dark:#F97583"> varchar</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">16</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">insert into</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> laozheng</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">xxx</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">values</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'xxx'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p>用法二：直接用 <code>serial</code> 系列，它是语法糖，建表时自动建序列并设默认值。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> table</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> laozheng</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.yyy(</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    id </span><span style="color:#D73A49;--shiki-dark:#F97583">bigserial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    name</span><span style="color:#D73A49;--shiki-dark:#F97583"> varchar</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">16</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">insert into</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> laozheng</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">yyy</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">values</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'yyy'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>smallserial → smallint + 序列</span></span>
+<span class="line"><span>serial      → integer  + 序列</span></span>
+<span class="line"><span>bigserial   → bigint   + 序列</span></span></code></pre>
+<p>一个容易忽略的行为：<code>DROP TABLE</code> 之后序列<strong>不会</strong>被删掉，而是留在库里变成孤儿。因为序列是独立对象，<code>serial</code> 只是把默认值指向它。要用「表删序列也删」，得写成 <code>bigserial</code> 的等价形式并自己加 <code>OWNED BY</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> sequence</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> yyy_id_seq</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> owned </span><span style="color:#D73A49;--shiki-dark:#F97583">by</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> yyy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">id</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<h3 id="54-数值运算">5.4 数值运算</h3>
+<p>除了 <code>+ - * / %</code>，还有几个 PG 特有的操作符：</p>
+<table>
+<thead>
+<tr>
+<th>操作符</th>
+<th>含义</th>
+<th>示例</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>^</code></td>
+<td>幂</td>
+<td><code>2 ^ 3</code></td>
+<td>8</td>
+</tr>
+<tr>
+<td><code>|/</code></td>
+<td>平方根</td>
+<td><code>|/ 36</code></td>
+<td>6</td>
+</tr>
+<tr>
+<td><code>@</code></td>
+<td>绝对值</td>
+<td><code>@ -5</code></td>
+<td>5</td>
+</tr>
+<tr>
+<td><code>&#x26;</code></td>
+<td>按位与</td>
+<td><code>31 &#x26; 16</code></td>
+<td>16</td>
+</tr>
+<tr>
+<td><code>|</code></td>
+<td>按位或</td>
+<td><code>31 | 32</code></td>
+<td>63</td>
+</tr>
+<tr>
+<td><code>&#x3C;&#x3C;</code></td>
+<td>左移</td>
+<td><code>1 &#x3C;&#x3C; 1</code></td>
+<td>2</td>
+</tr>
+<tr>
+<td><code>>></code></td>
+<td>右移</td>
+<td><code>16 >> 1</code></td>
+<td>8</td>
+</tr>
+</tbody>
+</table>
+<p>常用函数：<code>pi()</code>、<code>round(数值, 位数)</code>（PG 的 <code>round</code> 支持第二个参数，MySQL 也支持）、<code>floor()</code>、<code>ceil()</code>、<code>trunc()</code>、<code>power(a,b)</code>。</p>
+<h2 id="六字符串">六、字符串</h2>
+<p>三种类型：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>character(n)         定长，不足补空格（MySQL 的 char）</span></span>
+<span class="line"><span>character varying(n) 变长，有长度校验（MySQL 的 varchar）</span></span>
+<span class="line"><span>text                 变长，无长度校验</span></span></code></pre>
+<p>三者存储上限都在 1GB 量级，所以「<code>varchar</code> 和 <code>text</code> 性能有差」在 PG 里不成立——底层是同一个 varlena 结构，超长值自动 TOAST 压缩。选型只看语义：要校验长度用 <code>varchar(n)</code>，不校验用 <code>text</code>。</p>
+<p>拼接用 <code>||</code>，不是 <code>CONCAT</code>（虽然也支持）：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'hello'</span><span style="color:#D73A49;--shiki-dark:#F97583"> ||</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> ' '</span><span style="color:#D73A49;--shiki-dark:#F97583"> ||</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'world'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p><code>||</code> 与 NULL 相遇的结果是 NULL，这是排查「拼接后字段整条变空」的原因：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'a'</span><span style="color:#D73A49;--shiki-dark:#F97583"> ||</span><span style="color:#D73A49;--shiki-dark:#F97583"> NULL</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">-- NULL</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> concat</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'a'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">NULL</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);  </span><span style="color:#6A737D;--shiki-dark:#6A737D">-- 'a'（concat 会忽略 NULL）</span></span></code></pre>
+<p>常用函数：<code>length</code>、<code>lower</code>/<code>upper</code>、<code>trim</code>/<code>ltrim</code>/<code>rtrim</code>、<code>substring</code>、<code>replace</code>、<code>position</code>、<code>split_part</code>、<code>regexp_replace</code>。</p>
+<h2 id="七日期与时间">七、日期与时间</h2>
+<p>三个核心类型加一个时区版本：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>date         年月日</span></span>
+<span class="line"><span>time         时分秒</span></span>
+<span class="line"><span>timestamp    年月日时分秒（无时区）</span></span>
+<span class="line"><span>timestamptz  年月日时分秒（带时区，实际存 UTC）</span></span></code></pre>
+<p>字符串直接就能转成日期，只要格式是 <code>yyyy-MM-dd HH:mm:ss</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '2011-11-11'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::</span><span style="color:#D73A49;--shiki-dark:#F97583">timestamp</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>当前时间两种取法：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 无时区含义，取的是服务器本地时间</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> timestamp</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'now'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 推荐：带时区语义，按会话时区换算</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> current_timestamp;</span></span></code></pre>
+<p><code>now()</code> 与 <code>current_timestamp</code> 等价，都是「事务开始时间」——<strong>同一事务内多次调用返回同一个值</strong>。要拿真实的当前时刻，用 <code>clock_timestamp()</code>。</p>
+<p>日期运算：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- date ± 整数，单位是天</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> date</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '2011-11-11'</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- date + time = timestamp</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> date</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '2011-11-11'</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#D73A49;--shiki-dark:#F97583"> time</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '12:12:12'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- interval 可以做复合运算</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> timestamp</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '2011-11-11 12:12:12'</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> interval </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'1 day'</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> interval </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'1 minute'</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> interval </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'1 month'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p><code>interval</code> 是范围查询的标准写法：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 最近七天</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> orders </span><span style="color:#D73A49;--shiki-dark:#F97583">where</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> created_at </span><span style="color:#D73A49;--shiki-dark:#F97583">>=</span><span style="color:#D73A49;--shiki-dark:#F97583"> now</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> interval </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'7 days'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>比 <code>now() - 604800</code> 可读得多，也不怕月份天数不一致。</p>
+<h2 id="八枚举">八、枚举</h2>
+<p>枚举需要先建类型，再当列类型用：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 声明枚举类型，值只有三个</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> type</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> week</span><span style="color:#D73A49;--shiki-dark:#F97583"> as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> enum (</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'Mon'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'Tues'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'Sun'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> table</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> test</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    id </span><span style="color:#D73A49;--shiki-dark:#F97583">bigserial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    weekday</span><span style="color:#D73A49;--shiki-dark:#F97583"> week</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">insert into</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test (</span><span style="color:#D73A49;--shiki-dark:#F97583">weekday</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">values</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'Mon'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">insert into</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test (</span><span style="color:#D73A49;--shiki-dark:#F97583">weekday</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">values</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'Fri'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">-- 报错：invalid input value for enum</span></span></code></pre>
+<p><img src="/blog/pg-04-data-types/1.png" alt="图示"></p>
+<p>枚举的好处是数据库层面就挡住了非法值，不用靠应用校验。坏处是<strong>加值要 <code>ALTER TYPE ... ADD VALUE</code></strong>，而且在 PG 12 之前这个操作不能在事务块里执行。枚举值多、变动频繁的字段（如订单状态）不如用 <code>varchar</code> + <code>CHECK</code> 约束灵活。</p>
+<h2 id="九网络地址类型">九、网络地址类型</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>inet     IP 地址（可带掩码）</span></span>
+<span class="line"><span>cidr     IP 网段</span></span>
+<span class="line"><span>macaddr  MAC 地址</span></span></code></pre>
+<p>存 IP 的最大价值是<strong>格式校验 + 范围查询</strong>：</p>
+<p><img src="/blog/pg-04-data-types/2.png" alt="图示"></p>
+<p>范围查询可以直接用网段包含判断：</p>
+<p><img src="/blog/pg-04-data-types/3.png" alt="图示"></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 查某个网段内的所有记录</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> access_log </span><span style="color:#D73A49;--shiki-dark:#F97583">where</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ip </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;&#x3C;</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '192.168.1.0/24'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>用 <code>varchar</code> 存 IP 就得自己写正则校验、自己做字符串前缀匹配，还容易踩「192.168.1.10 排在 192.168.1.9 前面」的排序错误。</p>
+<h2 id="十json-与-jsonb">十、JSON 与 JSONB</h2>
+<p>两者语法几乎一样，内部表示完全不同：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>json</code></th>
+<th><code>jsonb</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>存储</td>
+<td>原始文本</td>
+<td>解析后的二进制</td>
+</tr>
+<tr>
+<td>空格</td>
+<td>原样保留</td>
+<td>规范化去掉</td>
+</tr>
+<tr>
+<td>重复 key</td>
+<td>保留，取最后一个</td>
+<td>只保留最后一个</td>
+</tr>
+<tr>
+<td>key 顺序</td>
+<td>保留</td>
+<td>不保留</td>
+</tr>
+<tr>
+<td>索引</td>
+<td><strong>不支持</strong></td>
+<td>支持 GIN</td>
+</tr>
+<tr>
+<td>写入速度</td>
+<td>快（不解析）</td>
+<td>慢（要解析）</td>
+</tr>
+<tr>
+<td>查询速度</td>
+<td>慢（每次解析）</td>
+<td>快</td>
+</tr>
+</tbody>
+</table>
+<p><strong>结论：除非要原样保留 JSON 文本（如存第三方签名报文），一律用 <code>jsonb</code>。</strong></p>
+<p>JSON 里的值映射到 PG 类型：</p>
+<table>
+<thead>
+<tr>
+<th>JSON</th>
+<th>PostgreSQL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>string</td>
+<td><code>text</code></td>
+</tr>
+<tr>
+<td>number</td>
+<td><code>numeric</code></td>
+</tr>
+<tr>
+<td>boolean</td>
+<td><code>boolean</code></td>
+</tr>
+<tr>
+<td>null</td>
+<td>SQL NULL（<code>->></code> 取出来是 NULL）</td>
+</tr>
+</tbody>
+</table>
+<p>基本操作：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 四种标量</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '9'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::</span><span style="color:#D73A49;--shiki-dark:#F97583">json</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'null'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::</span><span style="color:#D73A49;--shiki-dark:#F97583">json</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'"laozheng"'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::</span><span style="color:#D73A49;--shiki-dark:#F97583">json</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'true'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::</span><span style="color:#D73A49;--shiki-dark:#F97583">json</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 数组</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '[9,true,null,"我是字符串"]'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::</span><span style="color:#D73A49;--shiki-dark:#F97583">json</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 对象，注意 json 保留了多余空格，jsonb 没有</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '{"name": "张三","age": 23,"birthday": "2011-11-11","gender": null}'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::</span><span style="color:#D73A49;--shiki-dark:#F97583">json</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '{"name": "张三","age": 23,"birthday": "2011-11-11","gender": null}'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::jsonb;</span></span></code></pre>
+<p><img src="/blog/pg-04-data-types/4.png" alt="图示"></p>
+<p>建表存 JSON：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> table</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> test</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    id </span><span style="color:#D73A49;--shiki-dark:#F97583">bigserial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    info </span><span style="color:#D73A49;--shiki-dark:#F97583">json</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    infob jsonb</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">insert into</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test (info, infob) </span><span style="color:#D73A49;--shiki-dark:#F97583">values</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">  '{"name":            "张三"      ,"age": 23,"birthday": "2011-11-11","gender": null}'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">  '{"name":            "张三"      ,"age": 23,"birthday": "2011-11-11","gender": null}'</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test;</span></span></code></pre>
+<p><code>info</code> 列会把那些空格原样存下来，<code>infob</code> 列已经被规范化。</p>
+<p>索引上的差别很直接：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- json 列建索引直接报错</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> index</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> json_index</span><span style="color:#D73A49;--shiki-dark:#F97583"> on</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test(info);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- ERROR: data type json has no default operator class for access method "btree"</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- jsonb 可以建 GIN 索引</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> index</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> jsonb_index</span><span style="color:#D73A49;--shiki-dark:#F97583"> on</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test(infob);</span></span></code></pre>
+<p><img src="/blog/pg-04-data-types/5.png" alt="图示"></p>
+<p>取值操作符：</p>
+<table>
+<thead>
+<tr>
+<th>操作符</th>
+<th>返回</th>
+<th>示例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-></code></td>
+<td>JSON 片段</td>
+<td><code>info -> 'name'</code></td>
+</tr>
+<tr>
+<td><code>->></code></td>
+<td>文本</td>
+<td><code>info ->> 'name'</code></td>
+</tr>
+<tr>
+<td><code>#></code></td>
+<td>按路径取 JSON</td>
+<td><code>info #> '{a,b}'</code></td>
+</tr>
+<tr>
+<td><code>#>></code></td>
+<td>按路径取文本</td>
+<td><code>info #>> '{a,b}'</code></td>
+</tr>
+<tr>
+<td><code>@></code></td>
+<td>包含判断</td>
+<td><code>info @> '{"age":23}'</code></td>
+</tr>
+<tr>
+<td><code>?</code></td>
+<td>key 是否存在</td>
+<td><code>info ? 'name'</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>@></code> 配合 GIN 索引是 <code>jsonb</code> 最常见的高效查询形式：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> index</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> idx_info_gin</span><span style="color:#D73A49;--shiki-dark:#F97583"> on</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test </span><span style="color:#D73A49;--shiki-dark:#F97583">using</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> gin (infob jsonb_path_ops);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test </span><span style="color:#D73A49;--shiki-dark:#F97583">where</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> infob @</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '{"name":"张三"}'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p><code>jsonb_path_ops</code> 比默认的 <code>jsonb_ops</code> 索引小、查 <code>@></code> 更快，代价是不支持 <code>?</code> 这类「key 存在」判断。</p>
+<h2 id="十一复合类型">十一、复合类型</h2>
+<p>把一组字段打包成一个类型，相当于 Java 里的嵌套对象：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 定义复合类型</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> type</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> info_type</span><span style="color:#D73A49;--shiki-dark:#F97583"> as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">name</span><span style="color:#D73A49;--shiki-dark:#F97583"> varchar</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">32</span><span style="color:#24292E;--shiki-dark:#E1E4E8">), age </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 表里直接用</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> table</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> tb_user</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    id </span><span style="color:#D73A49;--shiki-dark:#F97583">serial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    info info_type</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">insert into</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> tb_user (info) </span><span style="color:#D73A49;--shiki-dark:#F97583">values</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'张三'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">23</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">insert into</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> tb_user (info) </span><span style="color:#D73A49;--shiki-dark:#F97583">values</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'露丝'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">233</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">insert into</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> tb_user (info) </span><span style="color:#D73A49;--shiki-dark:#F97583">values</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'jack'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">33</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> tb_user;</span></span></code></pre>
+<p>取值用括号加字段名：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> id, (info).</span><span style="color:#D73A49;--shiki-dark:#F97583">name</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, (info).age </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> tb_user;</span></span></code></pre>
+<p>复合类型适合「一组字段天然绑定、总是整体读写」的场景（如地址、坐标）。字段要单独查询、单独建索引时，还是拆成独立列更好。</p>
+<h2 id="十二数组">十二、数组</h2>
+<p>声明方式是在类型后加 <code>[]</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> table</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> test</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    id </span><span style="color:#D73A49;--shiki-dark:#F97583">serial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    col1 </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[],</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    col2 </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[2],</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    col3 </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[][]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p>三个容易误会的点：</p>
+<ol>
+<li><strong><code>int[2]</code> 不限制长度。</strong> 它只是「声明时写了个维度」，插入 3 个、6 个元素都不报错</li>
+<li><strong>维度也不强制。</strong> 往 <code>int[]</code> 里插二维数组同样可以</li>
+<li><strong>下标从 1 开始。</strong> 写 <code>arr[0]</code> 会返回 NULL，不是报错</li>
+</ol>
+<p>三种写法构造数组：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '{{how,are},{are,you}}'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::</span><span style="color:#D73A49;--shiki-dark:#F97583">varchar</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[];</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> array</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[[1,2],[3,4]];</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">insert into</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test (col1,col2,col3) </span><span style="color:#D73A49;--shiki-dark:#F97583">values</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'{1,2,3}'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'{4,5,6}'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'{{1,2},{3,4}}'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p>元素里含特殊字符时要转义：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 值里有单引号：用两个单引号</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '{''how''}'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::</span><span style="color:#D73A49;--shiki-dark:#F97583">varchar</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[];</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 值里有逗号：整个元素用双引号包起来</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'{"how,are"}'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::</span><span style="color:#D73A49;--shiki-dark:#F97583">varchar</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[])[2];</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 值里有双引号：双引号内部转义</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'{"\"how\",are"}'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">::</span><span style="color:#D73A49;--shiki-dark:#F97583">varchar</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[])[1];</span></span></code></pre>
+<p>数组的三种比较操作：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 包含</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> array</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[1,2] @</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#D73A49;--shiki-dark:#F97583"> array</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[1];        </span><span style="color:#6A737D;--shiki-dark:#6A737D">-- true</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 被包含</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> array</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[1,2] </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8">@ </span><span style="color:#D73A49;--shiki-dark:#F97583">array</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[1,2,4];    </span><span style="color:#6A737D;--shiki-dark:#6A737D">-- true</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 有交集</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> array</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[2,4,4,45,1] &#x26;&#x26; </span><span style="color:#D73A49;--shiki-dark:#F97583">array</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[1]; </span><span style="color:#6A737D;--shiki-dark:#6A737D">-- true</span></span></code></pre>
+<p><code>@></code>、<code>&#x26;&#x26;</code> 配合 GIN 索引就能把数组当倒排索引用，这是「多标签、多分类」场景最省事的建模方式——不需要额外的关联表。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> index</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> idx_tags</span><span style="color:#D73A49;--shiki-dark:#F97583"> on</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> articles </span><span style="color:#D73A49;--shiki-dark:#F97583">using</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> gin (tags);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> articles </span><span style="color:#D73A49;--shiki-dark:#F97583">where</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> tags @</span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#D73A49;--shiki-dark:#F97583"> array</span><span style="color:#24292E;--shiki-dark:#E1E4E8">['PostgreSQL'];</span></span></code></pre>
+<p>一篇专题下来，PG 的类型系统基本上能覆盖「MySQL 里靠多个字段、关联表、JSON 字符串硬撑」的所有场景。下一篇进表结构与约束，顺便把触发器写通。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>数据类型：从布尔到 jsonb、数组与复合类型</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/pg-04-data-types/">https://zhanzhenguan.github.io/blog/pg-04-data-types/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-01-overview-and-vs-mysql/">PostgreSQL 是什么：能力边界与选型对比</a> <p>PostgreSQL 从 Ingres 一路演进到今天的对象-关系型数据库，协议宽松、扩展性强、数据类型远超 MySQL。看清它的几个关键差异：真正的序列对象、同步复制、行级多版本 MVCC、DDL 可进事务；也看清代价：32 位事务 ID 回卷、默认不自动清理膨胀、生态与国内使用率。</p> </li><li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-02-install-and-config/">安装与配置：yum 源、pg_hba、监听地址与日志</a> <p>在 CentOS 7 上用官方 yum 源装 PostgreSQL 12：加仓库、装 server、initdb、开服务；然后解决两个必修配置项——pg_hba.conf 决定谁能从哪连、postgresql.conf 的 listen_addresses 决定服务监听在哪；最后配上日志轮转与 pgAdmin 图形客户端。</p> </li><li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-03-users-and-permissions/">用户、数据库、schema 与权限授予</a> <p>PG 的权限模型是四层：实例、数据库、schema、对象。CREATE USER 与 CREATE ROLE 的差别、用户登录必须有一个同名库的原因、切换库的两种方式；再往下把「建库 → 建 schema → 改属主 → 授权」走一遍，顺便解释 peer 认证为什么会把本地登录挡住。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/pg-03-users-and-permissions/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">用户、数据库、schema 与权限授予</div> </a> <a class="next" href="/blog/pg-05-tables-and-triggers/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">表、约束与触发器</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"数据类型：从布尔到 jsonb、数组与复合类型","description":"PG 的类型系统是它相对 MySQL 最直观的优势：真正的 boolean、可信的 numeric、序列与 serial、枚举、IP、jsonb、复合类型、多维数组。逐个过一遍用法与陷阱——引号语义、类型转换三种写法、序列缓存、jsonb 的索引与重复 key 行为、数组下标从 1 开始。","datePublished":"2026-12-11T00:00:00.000Z","dateModified":"2026-12-11T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/pg-04-data-types/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

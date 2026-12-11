@@ -1,0 +1,352 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="PG 的默认隔离级别是读已提交，比 MySQL 的可重复读低一档，所以「同一事务两次查询结果不同」在 PG 里是正常行为。用两个会话实测 xmin/xmax 的变化过程，解释行级多版本的可见性判断；再落到锁：表锁八种模式的冲突矩阵、行锁 for update 与 for share 的差别，以及为什么 PG 不用间隙锁也能防幻读（靠 SSI）。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="事务、MVCC 与锁"><meta property="og:description" content="PG 的默认隔离级别是读已提交，比 MySQL 的可重复读低一档，所以「同一事务两次查询结果不同」在 PG 里是正常行为。用两个会话实测 xmin/xmax 的变化过程，解释行级多版本的可见性判断；再落到锁：表锁八种模式的冲突矩阵、行锁 for update 与 for share 的差别，以及为什么 PG 不用间隙锁也能防幻读（靠 SSI）。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/pg-07-transaction-mvcc-lock/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>事务、MVCC 与锁</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/postgresql/">PostgreSQL</a>  <span class="sep">/</span> <span class="current">事务、MVCC 与锁</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>事务、MVCC 与锁</h1> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026年12月11日</time>  <span>· 约 5 分钟</span> <span>· 1835 字</span> <span class="meta-tags"> <a class="tag" href="/tags/postgresql/">#PostgreSQL</a><a class="tag" href="/tags/68051bf4/">#数据库</a><a class="tag" href="/tags/9f82401d/">#事务</a><a class="tag" href="/tags/mvcc/">#MVCC</a><a class="tag" href="/tags/75580fe8/">#锁</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：PostgreSQL 学习笔记 </div> <ol> <li><a href="/blog/pg-01-overview-and-vs-mysql/">PostgreSQL 是什么：能力边界与选型对比</a></li><li><a href="/blog/pg-02-install-and-config/">安装与配置：yum 源、pg_hba、监听地址与日志</a></li><li><a href="/blog/pg-03-users-and-permissions/">用户、数据库、schema 与权限授予</a></li><li><a href="/blog/pg-04-data-types/">数据类型：从布尔到 jsonb、数组与复合类型</a></li><li><a href="/blog/pg-05-tables-and-triggers/">表、约束与触发器</a></li><li><a href="/blog/pg-06-tablespace-view-index/">表空间、视图、索引与物化视图</a></li><li class="current">事务、MVCC 与锁（本文）</li><li><a href="/blog/pg-08-backup-and-restore/">备份与恢复</a></li><li><a href="/blog/pg-09-migration-and-replication/">从 MySQL 迁移与主从复制</a></li> </ol> </div> <p>事务的 ACID 是常识，PG 的特别之处在于它怎么实现隔离：<strong>行级多版本 + 快照，读永不阻塞写</strong>。理解这一点，很多「PG 和 MySQL 行为不一致」的疑惑都能自己推出来。</p>
+<h2 id="一acid-与-pg-的额外能力">一、ACID 与 PG 的额外能力</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>原子性 A  事务内的操作要么全成要么全败</span></span>
+<span class="line"><span>一致性 C  事务结束后数据满足所有约束</span></span>
+<span class="line"><span>隔离性 I  并发事务之间互不干扰（按隔离级别定）</span></span>
+<span class="line"><span>持久性 D  提交后的数据落盘，宕机不丢</span></span></code></pre>
+<p>PG 在隔离性上用的是 MVCC：每个事务读的是一个<strong>快照</strong>，写操作生成新版本，读操作看旧版本，所以读写不冲突。写写冲突仍然要靠锁解决。</p>
+<p>PG 有一个别的数据库少有的能力：<strong>DDL 可以放进事务</strong>。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">begin</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> table</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> t1</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (id </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">create</span><span style="color:#D73A49;--shiki-dark:#F97583"> table</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> t2</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (id </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 第二个建表失败</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">rollback</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- t1 也不存在了</span></span></code></pre>
+<p>MySQL 的 DDL 是隐式提交的，同样场景会留下一个建好的 <code>t1</code>。这个差异在迁移脚本、批量建分区表时非常重要。</p>
+<h2 id="二事务的基本用法">二、事务的基本用法</h2>
+<p>PG 默认自动提交，每条语句自成一个事务。关掉自动提交：</p>
+<p><img src="/blog/pg-07-transaction-mvcc-lock/1.png" alt="图示"></p>
+<p>更常用的是显式开启：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">begin</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">insert into</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test </span><span style="color:#D73A49;--shiki-dark:#F97583">values</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">7</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'bbb'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#005CC5;--shiki-dark:#79B8FF">12</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">commit</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>三个命令：<code>begin</code>（别名 <code>start transaction</code>）、<code>commit</code>、<code>rollback</code>。</p>
+<p><code>psql</code> 里还有个 <code>\set AUTOCOMMIT off</code>，效果等同关闭自动提交，但容易忘，不建议长期开着。</p>
+<h2 id="三保存点">三、保存点</h2>
+<p>大事务的痛点是「一步失败，前面全白做」。保存点（savepoint）让它能部分回滚：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">begin</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">insert into</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test </span><span style="color:#D73A49;--shiki-dark:#F97583">values</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'铃铛'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#005CC5;--shiki-dark:#79B8FF">55</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#005CC5;--shiki-dark:#79B8FF">11</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 打个点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">savepoint ok1;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">insert into</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test </span><span style="color:#D73A49;--shiki-dark:#F97583">values</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">9</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'大唐官府'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#005CC5;--shiki-dark:#79B8FF">66</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span><span style="color:#005CC5;--shiki-dark:#79B8FF">22</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 回滚到点，前面 insert 8 保留</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">rollback</span><span style="color:#D73A49;--shiki-dark:#F97583"> to</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> savepoint ok1;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 继续重试，成功后提交</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">commit</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>保存点的实际价值在长流程业务：下单 → 扣库存 → 建订单 → 删购物车 → 加积分 → 通知商家。把「扣库存 + 建订单」做完打个点，后面通知失败可以只重试通知部分，不用重头再来。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[begin] --> B[扣库存]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C[建订单]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D[savepoint core_done]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E[删购物车]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> F[加积分]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F --> G[通知失败]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G --> H[rollback to core_done]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    H --> F</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F --> I[commit]</span></span></code></pre>
+<p>但要注意：保存点不是「部分提交」，<code>rollback to</code> 之后事务仍未结束，最终还是要 <code>commit</code> 或 <code>rollback</code>。它只减少重试成本，不改变原子性。</p>
+<h2 id="四并发问题与隔离级别">四、并发问题与隔离级别</h2>
+<p>四种异常现象：</p>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>描述</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>脏读</td>
+<td>读到别的事务未提交的数据</td>
+</tr>
+<tr>
+<td>不可重复读</td>
+<td>同一事务两次读同一行，结果不同</td>
+</tr>
+<tr>
+<td>幻读</td>
+<td>同一事务两次查同一条件，行数不同</td>
+</tr>
+<tr>
+<td>序列化异常</td>
+<td>并发事务的结果无法对应任何串行执行顺序</td>
+</tr>
+</tbody>
+</table>
+<p>四个隔离级别：</p>
+<table>
+<thead>
+<tr>
+<th>级别</th>
+<th>脏读</th>
+<th>不可重复读</th>
+<th>幻读</th>
+<th>PG 默认</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>READ UNCOMMITTED</code></td>
+<td>允许</td>
+<td>允许</td>
+<td>允许</td>
+<td><strong>PG 内部等同 READ COMMITTED</strong></td>
+</tr>
+<tr>
+<td><code>READ COMMITTED</code></td>
+<td>禁止</td>
+<td>允许</td>
+<td>允许</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><code>REPEATABLE READ</code></td>
+<td>禁止</td>
+<td>禁止</td>
+<td>允许（标准）/ PG 实际禁止</td>
+<td></td>
+</tr>
+<tr>
+<td><code>SERIALIZABLE</code></td>
+<td>禁止</td>
+<td>禁止</td>
+<td>禁止</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>两个关键差异：</p>
+<p><strong>PG 没有真正的读未提交。</strong> 把隔离级别设成 <code>READ UNCOMMITTED</code> 不会报错，但行为与 <code>READ COMMITTED</code> 一致——MVCC 架构下没有「读到未提交版本」的路径。所以 PG 里根本不存在脏读。</p>
+<p><strong>PG 的可重复读比标准更严格。</strong> 标准允许幻读，PG 的 <code>REPEATABLE READ</code> 是快照隔离（Snapshot Isolation），整个事务用同一个快照，幻读也不会出现。但代价是更新冲突时会抛 <code>could not serialize access due to concurrent update</code>，需要应用层重试。</p>
+<p><strong>PG 的串行化是 SSI。</strong> 可串行化快照隔离（Serializable Snapshot Isolation），靠跟踪读写依赖关系检测冲突，冲突时让一个事务失败回滚。它不加锁、不阻塞，实现方式是「乐观检测 + 失败重试」。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 设置隔离级别</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">begin</span><span style="color:#D73A49;--shiki-dark:#F97583"> isolation</span><span style="color:#D73A49;--shiki-dark:#F97583"> level</span><span style="color:#D73A49;--shiki-dark:#F97583"> repeatable</span><span style="color:#D73A49;--shiki-dark:#F97583"> read</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 或者</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">set</span><span style="color:#D73A49;--shiki-dark:#F97583"> transaction</span><span style="color:#D73A49;--shiki-dark:#F97583"> isolation</span><span style="color:#D73A49;--shiki-dark:#F97583"> level</span><span style="color:#D73A49;--shiki-dark:#F97583"> serializable</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>从 MySQL 迁过来最不适应的一条：<strong>PG 默认 <code>READ COMMITTED</code>，同一条 SQL 在同一个事务里执行两次可能拿到不同结果</strong>。如果有「先查再改」的业务逻辑，必须显式提升到 <code>REPEATABLE READ</code> 或用 <code>SELECT ... FOR UPDATE</code>。</p>
+<h2 id="五mvcc-的实现">五、MVCC 的实现</h2>
+<h3 id="51-每行都有两个隐藏字段">5.1 每行都有两个隐藏字段</h3>
+<p>PG 的每一行（元组）都带两个系统字段：</p>
+<ul>
+<li><strong>xmin</strong>：创建这一行的事务 ID</li>
+<li><strong>xmax</strong>：删除（或更新）这一行的事务 ID，没有则为 0</li>
+</ul>
+<p><code>UPDATE</code> 不是原地修改，而是「插入新行（新 xmin）+ 旧行标记 xmax」。所以更新一条记录实际占了两份空间，直到 <code>VACUUM</code> 回收。</p>
+<p><img src="/blog/pg-07-transaction-mvcc-lock/2.png" alt="图示"></p>
+<p>可见性判断的简化逻辑：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[读取一行] --> B{xmin 已提交?}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -->|否| C[不可见]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -->|是| D{xmax = 0?}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D -->|是| E[可见]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D -->|否| F{xmax 已提交?}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F -->|否| E</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F -->|是| G[不可见]</span></span></code></pre>
+<p>这张图能解释两个常见现象：更新未提交时别的会话看到的还是旧版本（xmax 未提交 → 旧版本仍可见）；更新提交后旧版本立刻不可见（xmax 已提交）。</p>
+<h3 id="52-两个会话实测">5.2 两个会话实测</h3>
+<p>准备一条数据（id=1，name=‘张三’），事务 1 修改，事务 2 观察。整个过程的六个步骤就是配图的顺序。</p>
+<p>事务 1：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">begin</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 1. 查询：xmin = 100, xmax = 0</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> xmin, xmax, </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test </span><span style="color:#D73A49;--shiki-dark:#F97583">where</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> id </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> txid_current();   </span><span style="color:#6A737D;--shiki-dark:#6A737D">-- 本事务 id = 101</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 3. 修改</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">update</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test </span><span style="color:#D73A49;--shiki-dark:#F97583">set</span><span style="color:#D73A49;--shiki-dark:#F97583"> name</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '李四'</span><span style="color:#D73A49;--shiki-dark:#F97583"> where</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> id </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 本事务内可见：xmin = 101, xmax = 0</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> xmin, xmax, </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test </span><span style="color:#D73A49;--shiki-dark:#F97583">where</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> id </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 5. 提交</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">commit</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>事务 2：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">begin</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 2. 查询：xmin = 100, xmax = 0，看到张三</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> xmin, xmax, </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test </span><span style="color:#D73A49;--shiki-dark:#F97583">where</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> id </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> txid_current();   </span><span style="color:#6A737D;--shiki-dark:#6A737D">-- 102</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 4. 再次查询：xmin = 100, xmax = 101，仍是张三</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 旧版本对 102 的快照还有效，因为 101 还没提交</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> xmin, xmax, </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test </span><span style="color:#D73A49;--shiki-dark:#F97583">where</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> id </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 6. 事务 1 提交后：xmin = 101, xmax = 0，变成李四</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> xmin, xmax, </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test </span><span style="color:#D73A49;--shiki-dark:#F97583">where</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> id </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>关键的一步在第 4 步：事务 1 改完但没提交时，事务 2 看到的是 <code>xmin=100, xmax=101</code> 的<strong>旧行</strong>——<code>xmax</code> 有值代表这一行被标记为删除，但标记它的 101 还没提交，所以对 102 的快照来说旧行依然有效。第 6 步事务 1 提交后，旧行的 <code>xmax</code> 生效、新行的 <code>xmin</code> 生效，读到的就换成了李四。</p>
+<p>这就是「读不阻塞写」的实现：事务 2 从头到尾没有等事务 1 的锁，它只按快照判断可见性。</p>
+<h3 id="53-表膨胀与-autovacuum">5.3 表膨胀与 autovacuum</h3>
+<p>旧版本不会自己消失，要等 <code>VACUUM</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 手动清理</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">vacuum test;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 清理 + 更新统计信息</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">vacuum analyze test;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 查看表的膨胀情况</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> relname, n_live_tup, n_dead_tup,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">       pg_size_pretty(pg_relation_size(relid))</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_stat_user_tables </span><span style="color:#D73A49;--shiki-dark:#F97583">order by</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> n_dead_tup </span><span style="color:#D73A49;--shiki-dark:#F97583">desc</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p><code>n_dead_tup</code> 就是「已删除但对某些快照仍可见」的行数。持续偏高说明 <code>autovacuum</code> 跟不上写入速度，需要调参：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="properties"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">autovacuum_vacuum_scale_factor</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = 0.05   </span><span style="color:#6A737D;--shiki-dark:#6A737D"># 默认 0.2，调到 0.05 更积极</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">autovacuum_vacuum_cost_delay</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = 2ms      </span><span style="color:#6A737D;--shiki-dark:#6A737D"># 默认 2ms，SSD 上可以降到 0</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">autovacuum_max_workers</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> = 5              </span><span style="color:#6A737D;--shiki-dark:#6A737D"># 默认 3</span></span></code></pre>
+<p>高写入表可以按表单独设：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">alter</span><span style="color:#D73A49;--shiki-dark:#F97583"> table</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hot_table </span><span style="color:#D73A49;--shiki-dark:#F97583">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (autovacuum_vacuum_scale_factor </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">01</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<h2 id="六锁">六、锁</h2>
+<h3 id="61-表锁的八种模式">6.1 表锁的八种模式</h3>
+<p>PG 的表锁模式比 MySQL 多，按冲突程度从弱到强：</p>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>用途</th>
+<th>与谁冲突</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ACCESS SHARE</code></td>
+<td><code>SELECT</code></td>
+<td>仅 <code>ACCESS EXCLUSIVE</code></td>
+</tr>
+<tr>
+<td><code>ROW SHARE</code></td>
+<td><code>SELECT FOR UPDATE</code></td>
+<td><code>EXCLUSIVE</code>、<code>ACCESS EXCLUSIVE</code></td>
+</tr>
+<tr>
+<td><code>ROW EXCLUSIVE</code></td>
+<td><code>INSERT</code>/<code>UPDATE</code>/<code>DELETE</code></td>
+<td>上面三种的排他版本</td>
+</tr>
+<tr>
+<td><code>SHARE UPDATE EXCLUSIVE</code></td>
+<td><code>VACUUM</code>、<code>CREATE INDEX CONCURRENTLY</code></td>
+<td>同类、<code>SHARE</code>、<code>SHARE ROW EXCLUSIVE</code>、<code>EXCLUSIVE</code>、<code>ACCESS EXCLUSIVE</code></td>
+</tr>
+<tr>
+<td><code>SHARE</code></td>
+<td><code>CREATE INDEX</code></td>
+<td><code>ROW EXCLUSIVE</code> 及以上</td>
+</tr>
+<tr>
+<td><code>SHARE ROW EXCLUSIVE</code></td>
+<td>少用</td>
+<td>除 <code>ACCESS SHARE</code> 外全部</td>
+</tr>
+<tr>
+<td><code>EXCLUSIVE</code></td>
+<td>阻塞 <code>ROW SHARE</code> 及以上</td>
+<td>除 <code>ACCESS SHARE</code> 外全部</td>
+</tr>
+<tr>
+<td><code>ACCESS EXCLUSIVE</code></td>
+<td><code>DROP</code>、<code>TRUNCATE</code>、<code>ALTER TABLE</code>、<code>VACUUM FULL</code></td>
+<td><strong>全部</strong></td>
+</tr>
+</tbody>
+</table>
+<p>实际只需要记住两条：</p>
+<ul>
+<li><code>ACCESS SHARE</code>（读）：读读不阻塞，但要等 <code>ACCESS EXCLUSIVE</code> 释放</li>
+<li><code>ACCESS EXCLUSIVE</code>（写/改结构）：挡住一切</li>
+</ul>
+<p><strong><code>ALTER TABLE</code> 拿到的是 <code>ACCESS EXCLUSIVE</code></strong>，这就是「线上加字段导致查询全卡住」的根源——它不是慢，是在等锁队列。</p>
+<p>显式加锁：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">begin</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 共享锁，允许其它会话读，阻塞写</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">lock test </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> access share mode;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">commit</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p><img src="/blog/pg-07-transaction-mvcc-lock/3.png" alt="图示"></p>
+<p><code>lock</code> 的完整语法里还有 <code>NOWAIT</code>（拿不到锁立刻报错，不排队）和超时设置：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">set</span><span style="color:#D73A49;--shiki-dark:#F97583"> lock_timeout</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '3s'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">lock </span><span style="color:#D73A49;--shiki-dark:#F97583">table</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test </span><span style="color:#D73A49;--shiki-dark:#F97583">in</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> access exclusive mode </span><span style="color:#D73A49;--shiki-dark:#F97583">nowait</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>生产上给 DDL 都加个 <code>lock_timeout</code>，避免一条 DDL 把整张表堵死。</p>
+<h3 id="62-行锁">6.2 行锁</h3>
+<p>行锁只有两个入口：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">begin</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 排他行锁，别的事务改不了这一行，也 for update 不了</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test </span><span style="color:#D73A49;--shiki-dark:#F97583">where</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> id </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 3</span><span style="color:#D73A49;--shiki-dark:#F97583"> for</span><span style="color:#D73A49;--shiki-dark:#F97583"> update</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">update</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test </span><span style="color:#D73A49;--shiki-dark:#F97583">set</span><span style="color:#D73A49;--shiki-dark:#F97583"> name</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'v1'</span><span style="color:#D73A49;--shiki-dark:#F97583"> where</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> id </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">commit</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 共享行锁，别人可以读、也可以加共享锁，但不能改</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test </span><span style="color:#D73A49;--shiki-dark:#F97583">where</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> id </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 3</span><span style="color:#D73A49;--shiki-dark:#F97583"> for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> share;</span></span></code></pre>
+<p>三个语法补充：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 跳过已被锁定的行（队列消费场景）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> task </span><span style="color:#D73A49;--shiki-dark:#F97583">where</span><span style="color:#D73A49;--shiki-dark:#F97583"> status</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#D73A49;--shiki-dark:#F97583"> order by</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> id </span><span style="color:#D73A49;--shiki-dark:#F97583">limit</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#D73A49;--shiki-dark:#F97583"> for</span><span style="color:#D73A49;--shiki-dark:#F97583"> update</span><span style="color:#D73A49;--shiki-dark:#F97583"> skip</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> locked;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 已被锁定的行也返回，只是不等待</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> test </span><span style="color:#D73A49;--shiki-dark:#F97583">where</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> id </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 3</span><span style="color:#D73A49;--shiki-dark:#F97583"> for</span><span style="color:#D73A49;--shiki-dark:#F97583"> update</span><span style="color:#D73A49;--shiki-dark:#F97583"> nowait</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 只锁某张表，不锁 join 的其它表</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> a </span><span style="color:#D73A49;--shiki-dark:#F97583">join</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> b </span><span style="color:#D73A49;--shiki-dark:#F97583">on</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> a</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">id</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> b</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">aid</span><span style="color:#D73A49;--shiki-dark:#F97583"> for</span><span style="color:#D73A49;--shiki-dark:#F97583"> update</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> of a;</span></span></code></pre>
+<p><code>skip locked</code> 是做「多消费者抢任务」的关键：多个 worker 同时 <code>select ... for update skip locked</code>，天然不会互相阻塞，也不会有惊群。</p>
+<h3 id="63-和-mysql-行锁的差异">6.3 和 MySQL 行锁的差异</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>MySQL InnoDB</th>
+<th>PostgreSQL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>行锁实现</td>
+<td>索引项上加锁</td>
+<td>在行头写 <code>xmax</code>，锁信息放在元组上</td>
+</tr>
+<tr>
+<td>无索引时的 <code>for update</code></td>
+<td>可能升级为表锁/锁全表扫描的行</td>
+<td>只锁命中的行，即使全表扫描</td>
+</tr>
+<tr>
+<td>间隙锁</td>
+<td>有（<code>REPEATABLE READ</code> 下防幻读）</td>
+<td><strong>没有间隙锁</strong></td>
+</tr>
+<tr>
+<td>幻读防护</td>
+<td>间隙锁 + 临键锁</td>
+<td>SSI（<code>SERIALIZABLE</code> 下检测冲突）</td>
+</tr>
+</tbody>
+</table>
+<p>没有间隙锁是 PG 的一个特点：<code>select * from t where id between 1 and 10 for update</code> 只锁现有行，不会阻止别人插入 <code>id=5</code>。要防幻读，只有两个办法——提升到 <code>SERIALIZABLE</code> 让 SSI 检测，或者用显式的表级锁/咨询锁（<code>pg_advisory_lock</code>）。</p>
+<h3 id="64-死锁">6.4 死锁</h3>
+<p>PG 有死锁检测，默认 1 秒扫描一次，发现环就杀掉其中一个事务：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 查看死锁检测间隔</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">show deadlock_timeout;</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">-- 看最近的死锁记录（需开 log_lock_waits）</span></span></code></pre>
+<p>应用侧的处理原则：<strong>捕获 <code>40P01</code>（deadlock_detected）后重试整个事务</strong>，不要在事务中间重试某条语句。同时保证所有事务以相同顺序访问资源，能从根上避免大部分死锁。</p>
+<h2 id="七实践口径">七、实践口径</h2>
+<p><strong>事务要短。</strong> 事务里不要做远程调用、不要等用户输入。长事务会让 <code>xmin</code> 一直不推进，<code>VACUUM</code> 无法回收它之后的所有死行，表膨胀速度翻倍。</p>
+<p><strong>监控长事务：</strong></p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="sql"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">select</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pid, </span><span style="color:#D73A49;--shiki-dark:#F97583">now</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> xact_start </span><span style="color:#D73A49;--shiki-dark:#F97583">as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> duration, </span><span style="color:#D73A49;--shiki-dark:#F97583">state</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, query</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pg_stat_activity</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">where</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> xact_start </span><span style="color:#D73A49;--shiki-dark:#F97583">is not null</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">order by</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> duration </span><span style="color:#D73A49;--shiki-dark:#F97583">desc</span><span style="color:#D73A49;--shiki-dark:#F97583"> limit</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p><strong>能不用 <code>SERIALIZABLE</code> 就别用。</strong> 它靠失败重试保证正确性，冲突率高时吞吐会断崖式下跌。多数业务用 <code>READ COMMITTED</code> + 精确的 <code>FOR UPDATE</code> 就够。</p>
+<p><strong><code>for update</code> 一定要命中索引。</strong> 没索引时虽然不会锁表，但要扫描全部行并在每行上做锁检查，性能极差，还容易与其它事务形成大面积冲突。</p>
+<p>下一篇进备份与恢复，从 <code>pg_dump</code> 到 <code>pg_basebackup</code> 再到 PITR 时间点恢复。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>事务、MVCC 与锁</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/pg-07-transaction-mvcc-lock/">https://zhanzhenguan.github.io/blog/pg-07-transaction-mvcc-lock/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-01-overview-and-vs-mysql/">PostgreSQL 是什么：能力边界与选型对比</a> <p>PostgreSQL 从 Ingres 一路演进到今天的对象-关系型数据库，协议宽松、扩展性强、数据类型远超 MySQL。看清它的几个关键差异：真正的序列对象、同步复制、行级多版本 MVCC、DDL 可进事务；也看清代价：32 位事务 ID 回卷、默认不自动清理膨胀、生态与国内使用率。</p> </li><li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-02-install-and-config/">安装与配置：yum 源、pg_hba、监听地址与日志</a> <p>在 CentOS 7 上用官方 yum 源装 PostgreSQL 12：加仓库、装 server、initdb、开服务；然后解决两个必修配置项——pg_hba.conf 决定谁能从哪连、postgresql.conf 的 listen_addresses 决定服务监听在哪；最后配上日志轮转与 pgAdmin 图形客户端。</p> </li><li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/pg-03-users-and-permissions/">用户、数据库、schema 与权限授予</a> <p>PG 的权限模型是四层：实例、数据库、schema、对象。CREATE USER 与 CREATE ROLE 的差别、用户登录必须有一个同名库的原因、切换库的两种方式；再往下把「建库 → 建 schema → 改属主 → 授权」走一遍，顺便解释 peer 认证为什么会把本地登录挡住。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/pg-06-tablespace-view-index/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">表空间、视图、索引与物化视图</div> </a> <a class="next" href="/blog/pg-08-backup-and-restore/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">备份与恢复</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"事务、MVCC 与锁","description":"PG 的默认隔离级别是读已提交，比 MySQL 的可重复读低一档，所以「同一事务两次查询结果不同」在 PG 里是正常行为。用两个会话实测 xmin/xmax 的变化过程，解释行级多版本的可见性判断；再落到锁：表锁八种模式的冲突矩阵、行锁 for update 与 for share 的差别，以及为什么 PG 不用间隙锁也能防幻读（靠 SSI）。","datePublished":"2026-12-11T00:00:00.000Z","dateModified":"2026-12-11T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/pg-07-transaction-mvcc-lock/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>
