@@ -1,0 +1,165 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="消费者启动后并不会立刻建立连接，而是先订阅地址、组装调用链、在第一次调用时用 Javassist 生成代理。顺着 DefaultModuleDeployer#startSync 走一遍接口级与应用级两条订阅路径，看智能选择规则怎么在两套地址之间做决策，以及 ReferenceBean#getObject 为什么不在启动时创建代理。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="消费者订阅与代理创建：@DubboReference 注入的到底是个什么对象"><meta property="og:description" content="消费者启动后并不会立刻建立连接，而是先订阅地址、组装调用链、在第一次调用时用 Javassist 生成代理。顺着 DefaultModuleDeployer#startSync 走一遍接口级与应用级两条订阅路径，看智能选择规则怎么在两套地址之间做决策，以及 ReferenceBean#getObject 为什么不在启动时创建代理。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/dubbo-04-subscribe-and-proxy/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>消费者订阅与代理创建：@DubboReference 注入的到底是个什么对象</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/rpc/">RPC</a>  <span class="sep">/</span> <span class="current">消费者订阅与代理创建：@DubboReference 注入的到底是个什么对象</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>消费者订阅与代理创建：@DubboReference 注入的到底是个什么对象</h1> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026年12月10日</time>  <span>· 约 4 分钟</span> <span>· 1395 字</span> <span class="meta-tags"> <a class="tag" href="/tags/dubbo/">#Dubbo</a><a class="tag" href="/tags/rpc/">#RPC</a><a class="tag" href="/tags/8ce750bd/">#源码分析</a><a class="tag" href="/tags/javassist/">#Javassist</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Dubbo 3 学习笔记 </div> <ol> <li><a href="/blog/dubbo-01-overview-and-quickstart/">从零搭一个 Dubbo 3 工程：注册中心、双协议与最小调用闭环</a></li><li><a href="/blog/dubbo-02-architecture-and-registry-model/">Dubbo 3 的架构与地址模型：接口级注册为什么撑不住规模</a></li><li><a href="/blog/dubbo-03-startup-and-export/">提供者启动到服务导出：@DubboService 之后发生的四件事</a></li><li class="current">消费者订阅与代理创建：@DubboReference 注入的到底是个什么对象（本文）</li><li><a href="/blog/dubbo-05-protocol-invoke/">协议层的一次往返：Netty 端口、Handler 链与客户端调用栈</a></li><li><a href="/blog/dubbo-06-triple-protocol/">Triple 协议：为什么要在 HTTP/2 上重造一次 RPC</a></li><li><a href="/blog/dubbo-07-spi-extension/">Dubbo 的 SPI：比 JDK 多出来的那几件事</a></li> </ol> </div> <p>消费者启动时做四件事，顺序不能颠倒：</p>
+<ol>
+<li>订阅地址：从注册中心拿到目标服务所在的实例列表</li>
+<li>建目录：把地址列表包装成 <code>Directory</code>，负责后续地址变更后的刷新</li>
+<li>组装调用链：路由、负载均衡、容错、过滤器逐层包装，最终得到一个 <code>Invoker</code></li>
+<li>建代理：用一个动态代理把 <code>Invoker</code> 包成接口实例，注入到业务字段里</li>
+</ol>
+<p>第 4 步是懒的。字段上写 <code>@DubboReference</code>，容器启动完成时代理并不一定已经生成，第一次真正调用才会触发。这个细节决定了「启动时能不能发现服务不可用」这类问题的答案。</p>
+<h2 id="订阅的入口">订阅的入口</h2>
+<p><code>DefaultModuleDeployer#startSync</code> 是消费者侧的总入口，与提供者导出共用同一个 <code>ModuleDeployer</code>。差别在于它处理的是 <code>ReferenceConfig</code> 集合。</p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/1.jpg" alt="消费者启动入口：DefaultModuleDeployer#startSync"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/2.jpg" alt="startSync 中的三个阶段：导出、引用、完成"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/3.jpg" alt="引用阶段遍历 ReferenceConfig 集合"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/4.jpg" alt="ReferenceConfig#get 触发的初始化流程"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/5.jpg" alt="初始化时按接口类型与配置构造引用模型"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/6.jpg" alt="引用入口最终进入 RegistryProtocol#refer"></p>
+<p>从 <code>RegistryProtocol#refer</code> 开始，事情分成两半：一半是订阅（拿地址），一半是组装（建调用链）。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sequenceDiagram</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    autonumber</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant D as DefaultModuleDeployer</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant RC as ReferenceConfig</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant R as RegistryProtocol</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant Reg as Registry(注册中心)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant Dir as RegistryDirectory</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant C as Cluster</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant P as JavassistProxyFactory</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D->>RC: get() 初始化引用</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    RC->>R: refer(interface)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    R->>Reg: subscribe(url, listener)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Reg-->>Dir: 推送地址列表</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Dir->>Dir: 刷新 Invoker 列表</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Dir->>C: join(directory)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C-->>R: 返回 ClusterInvoker</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    R-->>RC: 返回 Invoker</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    RC->>P: getProxy(invoker)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    P-->>RC: 接口代理</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Note over P: 默认懒创建，首次调用才真正建代理</span></span></code></pre>
+<h2 id="先建一个远程-invoker">先建一个远程 Invoker</h2>
+<p><code>RegistryProtocol#refer</code> 不会直接去连提供者，它先构造一个「能感知地址变化」的 Invoker。这里有两个关键对象：<code>RegistryDirectory</code>（地址目录）和 <code>Cluster</code>（集群容错）。</p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/7.jpg" alt="构造 RegistryDirectory 并注册地址变更监听"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/8.jpg" alt="RegistryDirectory 持有的注册中心与订阅 URL"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/9.jpg" alt="订阅后地址列表进入 directory 的刷新流程"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/10.jpg" alt="地址刷新时按协议与参数生成对应的 Invoker"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/11.jpg" alt="cluster.join 把 directory 组装成 ClusterInvoker"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/12.jpg" alt="ClusterInvoker 内部的 directory 与负载均衡器"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/13.jpg" alt="最终返回给 ReferenceConfig 的 Invoker 结构"></p>
+<p>这一层包装的意义在于：业务代码调用的是「一个 Invoker」，而它背后是「一个会变的地址列表 + 一套容错策略」。地址增加或减少时，<code>RegistryDirectory</code> 刷新自己的 <code>invoker</code> 列表，上层调用方完全无感。</p>
+<h2 id="两条订阅路径">两条订阅路径</h2>
+<p>Dubbo 3 里订阅有两个实现，选哪条由 <code>service-discovery.migration</code> 决定。默认 <code>APPLICATION_FIRST</code>，两条都会订阅。</p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/14.jpg" alt="订阅方式的分支：应用级、接口级、以及两者并存"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/15.jpg" alt="进入双订阅分支，先执行接口级订阅"></p>
+<h3 id="接口级订阅">接口级订阅</h3>
+<p>接口级订阅走的是 <code>FailbackRegistry#subscribe</code>。这个方法名字里的 <code>Failback</code> 指的是失败重试：订阅失败会记进失败列表，由后台线程定时重试，直到成功。</p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/16.jpg" alt="接口级订阅：从 RegistryProtocol 进入注册中心的 subscribe"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/17.jpg" alt="订阅时构造监听器，用于接收子节点变更"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/18.jpg" alt="ZookeeperRegistry 的订阅实现，最终委托给 zkClient"></p>
+<p><code>ZookeeperRegistry#doSubscribe</code> 做三件事，缺一不可：</p>
+<ol>
+<li><strong>建目录</strong>：<code>/dubbo/接口名/providers</code> 不存在就创建，存在就忽略</li>
+<li><strong>挂监听</strong>：对子节点列表注册 watcher，节点增删时回调</li>
+<li><strong>落缓存</strong>：把当前地址列表写进本地缓存，供下次启动或注册中心不可用时兜底</li>
+</ol>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/19.jpg" alt="FailbackRegistry#subscribe 的三段逻辑：建目录、加监听、写缓存"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/20.jpg" alt="创建持久节点，已存在则跳过"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/21.jpg" alt="为 providers 节点注册子节点监听器"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/22.jpg" alt="监听器回调时重新拉取子节点并通知 directory"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/23.jpg" alt="订阅结果写入本地缓存，缓存键是服务 key"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/24.jpg" alt="缓存结构：key 到 URL 列表的映射"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/25.jpg" alt="缓存更新后回调 NotifyListener，驱动 directory 刷新"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/26.jpg" alt="一次地址变更的完整回调链"></p>
+<p>缓存这一层经常被忽略，但它在故障场景里很关键：注册中心整体挂掉时，已经启动的消费者靠本地缓存里的地址继续调用，业务不受影响；只有新启动的消费者才会因为没有缓存而失败。</p>
+<h3 id="应用级订阅">应用级订阅</h3>
+<p>应用级订阅的入口是 <code>ServiceDiscoveryRegistry#doSubscribe</code>。它比接口级多了一跳：不能直接拿实例，得先查「这个接口属于哪个应用」。</p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/27.jpg" alt="应用级订阅的分支判断"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/28.jpg" alt="进入应用级订阅实现"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/29.jpg" alt="ServiceDiscoveryRegistry#doSubscribe 的整体流程"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/30.jpg" alt="订阅时收集接口名，准备查询映射"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/31.jpg" alt="doSubscribe 中的两个关键动作：查映射、取实例"></p>
+<p>第一件事是查映射：接口名 → 应用名。</p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/32.jpg" alt="根据接口名查询 mapping，得到提供该接口的应用名"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/33.jpg" alt="mapping 查询的实现，可能读元数据中心或注册中心的 mapping 节点"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/34.jpg" alt="查到的应用名集合"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/35.jpg" alt="应用名与接口的对应关系被缓存下来"></p>
+<p>第二件事是用应用名取实例列表。<code>subscribedServices</code> 里装的就是上一步拿到的应用名，接下来订阅这些应用下的所有实例。</p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/36.jpg" alt="按应用名订阅实例，拿到实例列表"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/37.jpg" alt="实例变更通过 ServiceInstancesChangedEvent 事件通知"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/38.jpg" alt="ServiceInstancesChangedListener#onEvent 处理实例变更，拉取元数据"></p>
+<p>实例只是「谁在跑」，还缺「这个应用提供什么接口、方法签名是什么」。这部分从元数据取，可能是元数据中心，也可能是提供者本地。</p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/39.jpg" alt="从远端获取元数据的入口"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/40.jpg" alt="元数据拉取：优先元数据中心，回退到提供者本地"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/41.jpg" alt="元数据与实例合并，生成可调用的 Invoker 列表"></p>
+<h3 id="智能选择">智能选择</h3>
+<p>两条路都订阅了，到底用哪一套地址？规则在 <code>RegistryProtocol</code> 的地址合并逻辑里，判断条件只有三条：</p>
+<ul>
+<li>应用级地址为空、接口级不为空 → 用接口级</li>
+<li>接口级地址为空、应用级不为空 → 用应用级</li>
+<li>两者都不为空 → 用应用级</li>
+</ul>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/42.jpg" alt="地址合并时的优先级判断"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/43.jpg" alt="合并逻辑：应用级优先，接口级兜底"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/44.jpg" alt="最终进入 directory 的地址列表来源"></p>
+<p>这条规则解释了迁移期的行为：提供者已经是 <code>all</code> 模式时，消费者会走应用级；提供者还是老版本只写接口级时，消费者自动回退。整个过程不需要改配置。</p>
+<h2 id="创建代理">创建代理</h2>
+<p>调用链组装完成后，最后一步是把 <code>Invoker</code> 变成业务接口的实例。Dubbo 默认用 Javassist 生成字节码，避免反射调用的开销。</p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/45.jpg" alt="回到 JavassistProxyFactory，准备生成代理"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/46.jpg" alt="getProxy 内部用 Wrapper 生成实现类，方法体直接转发到 Invoker#invoke"></p>
+<p>生成的代理类不是 JDK 动态代理那种反射调用，而是为接口的每个方法生成一段直接调 <code>invoker.invoke(new RpcInvocation(...))</code> 的字节码。省掉反射之后，单次调用的固定开销会低不少，这也是 Dubbo 在高 QPS 场景下比反射式 RPC 快的一个原因。</p>
+<h2 id="dubboreference-的注入时机">@DubboReference 的注入时机</h2>
+<p>字段上写了 <code>@DubboReference</code>，谁负责把它填上？答案是 <code>ReferenceAnnotationBeanPostProcessor</code>——上一篇里 <code>DubboComponentScanRegistrar</code> 注册的另一个后置处理器。</p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/47.jpg" alt="@DubboReference 的注入由 ReferenceAnnotationBeanPostProcessor 完成"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/48.jpg" alt="后置处理器扫描到 @DubboReference 字段，准备注册引用 Bean"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/49.jpg" alt="ReferenceAnnotationBeanPostProcessor 的继承关系"></p>
+<p>它实现了 <code>BeanFactoryPostProcessor</code>，因此必然实现 <code>postProcessBeanFactory</code>；同时实现了 <code>BeanDefinitionRegistryPostProcessor</code>，才能在 Bean 定义阶段就把 <code>ReferenceBean</code> 塞进去。</p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/50.jpg" alt="postProcessBeanFactory 中登记引用定义"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/51.jpg" alt="扫描 @DubboReference 注解，生成对应的 Bean 定义"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/52.jpg" alt="为每个引用生成 ReferenceBean 定义"></p>
+<p><code>ReferenceBean</code> 的父类型里有一个关键接口：<code>FactoryBean</code>。想往容器里注入一个「由工厂造出来的对象」，实现 <code>FactoryBean</code> 是最标准的方式，容器注入的其实是 <code>getObject()</code> 的返回值，而不是 <code>ReferenceBean</code> 本身。</p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/53.jpg" alt="ReferenceBean 实现 FactoryBean，注入时取 getObject 的返回值"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/54.jpg" alt="getObject 内部调用 ReferenceConfig#get，首次调用时才初始化"></p>
+<p><img src="/blog/dubbo-04-subscribe-and-proxy/55.jpg" alt="真正发起调用时才走完代理创建，避免启动期阻塞"></p>
+<p>这就回答了这一篇开头的问题：<strong>代理是懒创建的，「服务不可用」不一定会立刻暴露</strong>。Dubbo 的 <code>check</code> 默认为 <code>true</code>，启动时会校验提供者是否存在，找不到就报错；一旦把它关掉（<code>@DubboReference(check = false)</code>），错误就被推迟到第一次业务调用。保留默认值的好处是依赖缺失在启动期就暴露，而不是等线上流量打进来才发现。</p>
+<h2 id="三个断点位置">三个断点位置</h2>
+<table>
+<thead>
+<tr>
+<th>断点</th>
+<th>看什么</th>
+<th>典型问题</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ServiceDiscoveryRegistry#doSubscribe</code></td>
+<td>接口名、mapping 结果、实例列表</td>
+<td>应用级订阅拿不到地址</td>
+</tr>
+<tr>
+<td><code>FailbackRegistry#subscribe</code></td>
+<td>节点路径、watcher 注册、缓存内容</td>
+<td>接口级订阅不生效</td>
+</tr>
+<tr>
+<td><code>ReferenceBean#getObject</code></td>
+<td>代理创建时机</td>
+<td>启动不报错但调用报错</td>
+</tr>
+</tbody>
+</table>
+<p>第三个断点最有意思：断点如果停在第一次业务调用时，说明代理确实是懒创建的；如果启动时就停住，通常是配置了 <code>check=true</code> 或者开启了预连接。下一篇进入协议层，看这条调用链最终怎么变成 Netty 上的字节流。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>消费者订阅与代理创建：@DubboReference 注入的到底是个什么对象</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/dubbo-04-subscribe-and-proxy/">https://zhanzhenguan.github.io/blog/dubbo-04-subscribe-and-proxy/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/dubbo-03-startup-and-export/">提供者启动到服务导出：@DubboService 之后发生的四件事</a> <p>从 @EnableDubbo 的入口进去，看 Dubbo 3 在 Spring 启动过程中做的四件事：注册部署监听器、扫描 @DubboService 生成 ServiceBean 定义、绑定配置、在容器刷新后导出服务；顺带回答两个常见问题——导出发生在哪个事件之后，以及先启动 Netty 还是先写注册中心。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/dubbo-05-protocol-invoke/">协议层的一次往返：Netty 端口、Handler 链与客户端调用栈</a> <p>服务导出时 Netty 在 20883 上监听，请求进来要穿过 MultiMessageHandler、HeartbeatHandler、AllChannelHandler、DecodeHandler、HeaderExchangeHandler、ExchangeHandlerAdapter 六层才到业务方法；客户端方向则从 Javassist 代理一路穿过容错、负载均衡、过滤器，最后用 HeaderExchangeChannel 把请求写出去。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/dubbo-07-spi-extension/">Dubbo 的 SPI：比 JDK 多出来的那几件事</a> <p>JDK 的 ServiceLoader 会把实现类全部实例化，Dubbo 的 ExtensionLoader 按名字懒加载；除此之外还多出自适应扩展、自动激活、包装类 AOP 与依赖注入。从 JDBC 驱动加载讲起，把 Dubbo SPI 的目录约定、@SPI/@Adaptive/@Activate 三个注解和 ExtensionLoader 的缓存结构一次说清。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/dubbo-03-startup-and-export/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">提供者启动到服务导出：@DubboService 之后发生的四件事</div> </a> <a class="next" href="/blog/dubbo-05-protocol-invoke/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">协议层的一次往返：Netty 端口、Handler 链与客户端调用栈</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"消费者订阅与代理创建：@DubboReference 注入的到底是个什么对象","description":"消费者启动后并不会立刻建立连接，而是先订阅地址、组装调用链、在第一次调用时用 Javassist 生成代理。顺着 DefaultModuleDeployer#startSync 走一遍接口级与应用级两条订阅路径，看智能选择规则怎么在两套地址之间做决策，以及 ReferenceBean#getObject 为什么不在启动时创建代理。","datePublished":"2026-12-10T00:00:00.000Z","dateModified":"2026-12-10T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/dubbo-04-subscribe-and-proxy/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

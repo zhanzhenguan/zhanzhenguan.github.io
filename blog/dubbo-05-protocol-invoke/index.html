@@ -1,0 +1,166 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="服务导出时 Netty 在 20883 上监听，请求进来要穿过 MultiMessageHandler、HeartbeatHandler、AllChannelHandler、DecodeHandler、HeaderExchangeHandler、ExchangeHandlerAdapter 六层才到业务方法；客户端方向则从 Javassist 代理一路穿过容错、负载均衡、过滤器，最后用 HeaderExchangeChannel 把请求写出去。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="协议层的一次往返：Netty 端口、Handler 链与客户端调用栈"><meta property="og:description" content="服务导出时 Netty 在 20883 上监听，请求进来要穿过 MultiMessageHandler、HeartbeatHandler、AllChannelHandler、DecodeHandler、HeaderExchangeHandler、ExchangeHandlerAdapter 六层才到业务方法；客户端方向则从 Javassist 代理一路穿过容错、负载均衡、过滤器，最后用 HeaderExchangeChannel 把请求写出去。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/dubbo-05-protocol-invoke/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>协议层的一次往返：Netty 端口、Handler 链与客户端调用栈</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/rpc/">RPC</a>  <span class="sep">/</span> <span class="current">协议层的一次往返：Netty 端口、Handler 链与客户端调用栈</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>协议层的一次往返：Netty 端口、Handler 链与客户端调用栈</h1> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026年12月10日</time>  <span>· 约 3 分钟</span> <span>· 1048 字</span> <span class="meta-tags"> <a class="tag" href="/tags/dubbo/">#Dubbo</a><a class="tag" href="/tags/rpc/">#RPC</a><a class="tag" href="/tags/8ce750bd/">#源码分析</a><a class="tag" href="/tags/netty/">#Netty</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Dubbo 3 学习笔记 </div> <ol> <li><a href="/blog/dubbo-01-overview-and-quickstart/">从零搭一个 Dubbo 3 工程：注册中心、双协议与最小调用闭环</a></li><li><a href="/blog/dubbo-02-architecture-and-registry-model/">Dubbo 3 的架构与地址模型：接口级注册为什么撑不住规模</a></li><li><a href="/blog/dubbo-03-startup-and-export/">提供者启动到服务导出：@DubboService 之后发生的四件事</a></li><li><a href="/blog/dubbo-04-subscribe-and-proxy/">消费者订阅与代理创建：@DubboReference 注入的到底是个什么对象</a></li><li class="current">协议层的一次往返：Netty 端口、Handler 链与客户端调用栈（本文）</li><li><a href="/blog/dubbo-06-triple-protocol/">Triple 协议：为什么要在 HTTP/2 上重造一次 RPC</a></li><li><a href="/blog/dubbo-07-spi-extension/">Dubbo 的 SPI：比 JDK 多出来的那几件事</a></li> </ol> </div> <p>导出阶段最后一步是把服务挂到端口上，调用阶段则完全相反：从端口把请求剥出来，一层层还原成方法调用。两个方向经过的是同一批 Handler，顺序正好镜像。</p>
+<h2 id="本地服务暴露">本地服务暴露</h2>
+<p>用 dubbo 协议时，底层是 Netty 绑定一个端口；用 rest 协议时，底层是 RESTEasy 跑在 Servlet 容器上。协议名决定用哪个 <code>Protocol</code> 实现，<code>Protocol</code> 决定用什么方式监听端口。</p>
+<p><img src="/blog/dubbo-05-protocol-invoke/1.jpg" alt="本地服务暴露：dubbo 协议最终用 Netty 绑定端口"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/2.jpg" alt="导出进入 ProtocolFilterWrapper：先包过滤器，再交给下一个 Protocol"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/3.jpg" alt="DubboProtocol#export 中构造 Exporter 并登记到 exporterMap"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/4.jpg" alt="Exporter 的 key 由接口名、版本、分组、端口拼成"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/5.jpg" alt="openServer 打开服务端，同一端口只开一次"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/6.jpg" alt="服务端复用判断：端口已存在则复用已有的 Server"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/7.jpg" alt="最终调用 NettyServer#doOpen，绑定端口并注册 Handler"></p>
+<p><code>openServer</code> 里有个容易被忽略的复用逻辑：同一个端口上导出的多个服务，共用同一个 Netty Server。所以一个应用导出 20 个接口不会开 20 个端口，只有 <code>20883</code> 一个，靠请求里的服务名分流到不同的 <code>Exporter</code>。</p>
+<h2 id="服务端启动handler-是怎么串起来的">服务端启动：Handler 是怎么串起来的</h2>
+<p>先看整条链路的位置：导出经过 <code>ProtocolFilterWrapper</code>、<code>ProtocolListenerWrapper</code> 两层包装，才进入 <code>DubboProtocol</code>。前两层是 SPI 自动套上去的，不是硬编码。</p>
+<p><img src="/blog/dubbo-05-protocol-invoke/8.jpg" alt="一次导出在协议层的完整链路总览"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/9.jpg" alt="ProtocolFilterWrapper#export：在 Invoker 外面套过滤器链"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/10.jpg" alt="套完过滤器后交给下一个 Protocol，也就是 DubboProtocol"></p>
+<p><code>DubboProtocol#export</code> 里做的事可以拆成四步：生成服务 key、创建 <code>DubboExporter</code>、放进 <code>exporterMap</code>、调 <code>openServer</code>。</p>
+<p><img src="/blog/dubbo-05-protocol-invoke/11.jpg" alt="进入 DubboProtocol#export，查看传入的 Invoker"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/12.jpg" alt="export 内部：拼服务 key、创建 Exporter、登记到 exporterMap"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/13.jpg" alt="创建 Exporter 后立即 openServer，保证地址注册前端口已就绪"></p>
+<p><code>Exporter</code> 的 key 拼法是 <code>分组/接口名:版本:端口</code>，请求进来后靠这个 key 从 <code>exporterMap</code> 里找回对应 <code>Invoker</code>。这也解释了为什么同一个接口的不同版本可以共用一个端口——key 里带了版本。</p>
+<p><img src="/blog/dubbo-05-protocol-invoke/14.jpg" alt="分析服务端 Handler 的构造：谁被放进了 Pipeline"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/15.jpg" alt="Handler 由 ChannelHandlers.wrap 逐层包装"></p>
+<p>回到 <code>export</code> 主流程，接着构造 <code>NettyServer</code>。</p>
+<p><img src="/blog/dubbo-05-protocol-invoke/16.jpg" alt="回到 export 主流程，继续构造 NettyServer"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/17.jpg" alt="NettyServer 构造时把 Handler 交给 Netty 的 ChannelPipeline"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/18.jpg" alt="NettyServer 的初始化参数：端口、Handler、编解码器"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/19.jpg" alt="super 方法里创建 ServerBootstrap 并绑定端口"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/20.jpg" alt="服务端启动完成后开始接收连接"></p>
+<p><code>ChannelHandlers.wrap</code> 是理解整条链的关键。它按固定顺序套六层，每层职责单一。</p>
+<p><img src="/blog/dubbo-05-protocol-invoke/21.jpg" alt="super 创建服务时，Handler 还要经过 ChannelHandlers.wrap 处理"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/22.jpg" alt="进入 ChannelHandlers.wrap"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/23.jpg" alt="wrap 内部按序叠加 Handler，形成责任链"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/24.jpg" alt="super 创建的 ServerBootstrap 与最终绑定的 Handler"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/25.jpg" alt="服务端就绪后，等待客户端连接"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/26.jpg" alt="netty 层的 Channel 与 Dubbo 的 Server 之间的对应关系"></p>
+<p>六层的职责：</p>
+<table>
+<thead>
+<tr>
+<th>Handler</th>
+<th>职责</th>
+<th>出问题时的表现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MultiMessageHandler</code></td>
+<td>处理一次读取多条消息</td>
+<td>批量响应丢失</td>
+</tr>
+<tr>
+<td><code>HeartbeatHandler</code></td>
+<td>心跳请求与响应，超时断连</td>
+<td>连接被莫名断开</td>
+</tr>
+<tr>
+<td><code>AllChannelHandler</code></td>
+<td>把请求派发到业务线程池</td>
+<td>线程池打满后响应变慢</td>
+</tr>
+<tr>
+<td><code>DecodeHandler</code></td>
+<td>按服务 key 反序列化请求内容</td>
+<td>反序列化异常</td>
+</tr>
+<tr>
+<td><code>HeaderExchangeHandler</code></td>
+<td>请求-响应语义与超时控制</td>
+<td>调用超时</td>
+</tr>
+<tr>
+<td><code>ExchangeHandlerAdapter</code></td>
+<td>转成 <code>Invoker#invoke</code></td>
+<td>业务异常</td>
+</tr>
+</tbody>
+</table>
+<p><img src="/blog/dubbo-05-protocol-invoke/27.jpg" alt="服务端调用过程的整体视图：NettyServerHandler 在最外层"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/28.jpg" alt="请求进来后逐层向内传递"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/29.jpg" alt="每一层的 enter 与 exit 都成对出现"></p>
+<p>从 Netty 的视角看，<code>NettyServerHandler</code> 是入口；从 Dubbo 的视角看，它在链路最外层。请求进来先到它，再由它转交给 <code>MultiMessageHandler</code>。</p>
+<p><img src="/blog/dubbo-05-protocol-invoke/30.jpg" alt="NettyServerHandler 的 channelRead 实现"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/31.jpg" alt="MultiMessageHandler：一次读取多条消息时逐条处理"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/32.jpg" alt="HeartbeatHandler：识别心跳事件，不再往下传"></p>
+<p><code>AllChannelHandler</code> 是线程模型的分界点。Netty 的 IO 线程只负责读写，业务逻辑丢进线程池执行，避免慢调用阻塞 IO。Dubbo 提供五种派发策略（<code>all</code>、<code>direct</code>、<code>message</code>、<code>execution</code>、<code>connection</code>），默认 <code>all</code>：请求、响应、连接事件、断开事件全部走线程池。</p>
+<p><img src="/blog/dubbo-05-protocol-invoke/33.jpg" alt="AllChannelHandler 把请求派发到业务线程池"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/34.jpg" alt="DecodeHandler：解码请求体，得到 RpcInvocation"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/35.jpg" alt="HeaderExchangeHandler：处理请求-响应语义与超时"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/36.jpg" alt="ExchangeHandlerAdapter：把 RpcInvocation 转成对 Invoker 的调用"></p>
+<p>到了 <code>ExchangeHandlerAdapter</code>，链路已经离开协议层，进入服务层。此时拿到的 <code>Invoker</code> 被 Filter 链包过，所以服务端过滤器（<code>AccessLogFilter</code>、<code>ExceptionFilter</code>、自定义 Filter）在这里生效。</p>
+<p><img src="/blog/dubbo-05-protocol-invoke/37.jpg" alt="调用目标 Invoker 之前先过服务端 Filter 链"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/38.jpg" alt="过滤器执行完，进入 AbstractProxyInvoker#invoke"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/39.jpg" alt="AbstractProxyInvoker 调用 Wrapper#invokeMethod，落到真实实现类"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/40.jpg" alt="doInvoke 中通过 Wrapper 调用业务方法，异常在这里被包装"></p>
+<p><code>Wrapper</code> 是 Dubbo 生成的字节码包装类，作用是把「按方法名加参数类型查找 Method 再反射调用」这一步预编译掉。服务端每次调用都省一次方法查找，QPS 高时差别明显。</p>
+<h2 id="客户端调用">客户端调用</h2>
+<p>客户端方向从代理开始。<code>JavassistProxyFactory#getProxy</code> 生成的类，每个方法体都长这样：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> User </span><span style="color:#6F42C1;--shiki-dark:#B392F0">getUserById</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Long id) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    Object</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[] args </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#D73A49;--shiki-dark:#F97583"> Object</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[]{id};</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (User) invoker.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">invoke</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> RpcInvocation</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"getUserById"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#D73A49;--shiki-dark:#F97583"> Class</span><span style="color:#24292E;--shiki-dark:#E1E4E8">[]{Long.class}, args));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><img src="/blog/dubbo-05-protocol-invoke/41.jpg" alt="客户端代理由 JavassistProxyFactory#getProxy 生成"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/42.jpg" alt="代理方法体直接构造 RpcInvocation 并调用 invoker.invoke"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/43.jpg" alt="调用进入 InvokerInvocationHandler"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/44.jpg" alt="InvokerInvocationHandler#invoke 组装 RpcInvocation，处理 Object 方法与 default 方法"></p>
+<p><code>invoker.invoke</code> 之后交给集群层。默认容错是 <code>FailoverClusterInvoker</code>：失败重试，次数由 <code>retries</code> 控制（默认 2 次，即总共 3 次）。重试只对幂等操作安全，写操作要显式改成 <code>failfast</code>。</p>
+<p><img src="/blog/dubbo-05-protocol-invoke/45.jpg" alt="进入 ClusterInvoker，开始容错与负载均衡"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/46.jpg" alt="FailoverClusterInvoker#doInvoke 的重试循环"></p>
+<p>选机器靠负载均衡。默认 <code>RandomLoadBalance</code>，按权重随机；权重来自提供者 URL 里的 <code>weight</code>，也支持运行时通过治理平台调整。</p>
+<p><img src="/blog/dubbo-05-protocol-invoke/47.jpg" alt="每轮重试前重新 select，避免反复打到同一台机器"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/48.jpg" alt="加权随机：区间累加后取随机数命中"></p>
+<p>选好 <code>Invoker</code> 之后，经过客户端 Filter 链（<code>ConsumerContextFilter</code>、<code>FutureFilter</code>、<code>MonitorFilter</code> 等），最终进入 <code>DubboInvoker#doInvoke</code>，再由 <code>HeaderExchangeChannel#request</code> 真正写网络：构造 <code>Request</code>、分配自增 ID、把 <code>DefaultFuture</code> 放进 <code>FUTURES</code> 映射，然后 <code>channel.send</code>。</p>
+<p><img src="/blog/dubbo-05-protocol-invoke/49.jpg" alt="HeaderExchangeChannel#request：构造 Request 并登记 Future"></p>
+<p>响应回来时靠这个 ID 找回对应 <code>Future</code> 并唤醒等待的线程。路径与服务端对称，也经过 <code>HeaderExchangeHandler</code>，只是走 <code>handleResponse</code> 分支。</p>
+<p><img src="/blog/dubbo-05-protocol-invoke/50.jpg" alt="HeaderExchangeHandler#received 处理响应"></p>
+<p><img src="/blog/dubbo-05-protocol-invoke/51.jpg" alt="按请求 ID 找到 DefaultFuture，设置结果并唤醒调用线程"></p>
+<p>一次往返到这里结束。把整条链路画成时序图：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sequenceDiagram</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    autonumber</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant B as 业务代码</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant P as 代理(InvokerInvocationHandler)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant C as FailoverClusterInvoker</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant L as LoadBalance</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant F as Filter链</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant D as DubboInvoker</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant N as Netty Channel</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant S as 服务端 Handler链</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant I as AbstractProxyInvoker</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B->>P: getUserById(232)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    P->>C: invoke(RpcInvocation)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C->>L: select 一台 Invoker</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    L-->>C: 选中的 Invoker</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C->>F: 过滤器链</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F->>D: doInvoke</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D->>N: HeaderExchangeChannel#request</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    N->>S: 二进制报文</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    S->>I: ExchangeHandlerAdapter#reply</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    I-->>S: 返回值</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    S-->>N: Response(同一 requestId)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    N-->>D: DefaultFuture 完成</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D-->>B: 返回 User</span></span></code></pre>
+<h2 id="链路上三个容易踩的点">链路上三个容易踩的点</h2>
+<ol>
+<li><strong>线程池打满</strong>：<code>AllChannelHandler</code> 默认 <code>all</code> 派发，慢业务会占满 <code>DubboServerHandler</code> 线程池（默认 200 线程），表现是调用超时而不是报错。排查时先看线程栈里有多少线程卡在业务方法上。</li>
+<li><strong>重试放大写请求</strong>：<code>FailoverClusterInvoker</code> 默认重试 2 次，非幂等的写操作会重复执行。<code>retries=0</code> 或换 <code>failfast</code> 更安全。</li>
+<li><strong>超时配在哪一侧</strong>：<code>timeout</code> 配在提供者是「服务端建议值」，配在消费者才是「客户端实际等待时长」，两边都配时以消费者为准。</li>
+</ol>
+<p>下一篇换一条协议：Triple。同样是一次往返，但它跑在 HTTP/2 上，报文结构与处理链路完全不同。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>协议层的一次往返：Netty 端口、Handler 链与客户端调用栈</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/dubbo-05-protocol-invoke/">https://zhanzhenguan.github.io/blog/dubbo-05-protocol-invoke/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/dubbo-03-startup-and-export/">提供者启动到服务导出：@DubboService 之后发生的四件事</a> <p>从 @EnableDubbo 的入口进去，看 Dubbo 3 在 Spring 启动过程中做的四件事：注册部署监听器、扫描 @DubboService 生成 ServiceBean 定义、绑定配置、在容器刷新后导出服务；顺带回答两个常见问题——导出发生在哪个事件之后，以及先启动 Netty 还是先写注册中心。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/dubbo-04-subscribe-and-proxy/">消费者订阅与代理创建：@DubboReference 注入的到底是个什么对象</a> <p>消费者启动后并不会立刻建立连接，而是先订阅地址、组装调用链、在第一次调用时用 Javassist 生成代理。顺着 DefaultModuleDeployer#startSync 走一遍接口级与应用级两条订阅路径，看智能选择规则怎么在两套地址之间做决策，以及 ReferenceBean#getObject 为什么不在启动时创建代理。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/dubbo-07-spi-extension/">Dubbo 的 SPI：比 JDK 多出来的那几件事</a> <p>JDK 的 ServiceLoader 会把实现类全部实例化，Dubbo 的 ExtensionLoader 按名字懒加载；除此之外还多出自适应扩展、自动激活、包装类 AOP 与依赖注入。从 JDBC 驱动加载讲起，把 Dubbo SPI 的目录约定、@SPI/@Adaptive/@Activate 三个注解和 ExtensionLoader 的缓存结构一次说清。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/dubbo-04-subscribe-and-proxy/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">消费者订阅与代理创建：@DubboReference 注入的到底是个什么对象</div> </a> <a class="next" href="/blog/dubbo-06-triple-protocol/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">Triple 协议：为什么要在 HTTP/2 上重造一次 RPC</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"协议层的一次往返：Netty 端口、Handler 链与客户端调用栈","description":"服务导出时 Netty 在 20883 上监听，请求进来要穿过 MultiMessageHandler、HeartbeatHandler、AllChannelHandler、DecodeHandler、HeaderExchangeHandler、ExchangeHandlerAdapter 六层才到业务方法；客户端方向则从 Javassist 代理一路穿过容错、负载均衡、过滤器，最后用 HeaderExchangeChannel 把请求写出去。","datePublished":"2026-12-10T00:00:00.000Z","dateModified":"2026-12-10T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/dubbo-05-protocol-invoke/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

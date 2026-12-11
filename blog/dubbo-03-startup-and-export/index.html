@@ -1,0 +1,180 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="从 @EnableDubbo 的入口进去，看 Dubbo 3 在 Spring 启动过程中做的四件事：注册部署监听器、扫描 @DubboService 生成 ServiceBean 定义、绑定配置、在容器刷新后导出服务；顺带回答两个常见问题——导出发生在哪个事件之后，以及先启动 Netty 还是先写注册中心。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="提供者启动到服务导出：@DubboService 之后发生的四件事"><meta property="og:description" content="从 @EnableDubbo 的入口进去，看 Dubbo 3 在 Spring 启动过程中做的四件事：注册部署监听器、扫描 @DubboService 生成 ServiceBean 定义、绑定配置、在容器刷新后导出服务；顺带回答两个常见问题——导出发生在哪个事件之后，以及先启动 Netty 还是先写注册中心。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/dubbo-03-startup-and-export/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>提供者启动到服务导出：@DubboService 之后发生的四件事</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/rpc/">RPC</a>  <span class="sep">/</span> <span class="current">提供者启动到服务导出：@DubboService 之后发生的四件事</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>提供者启动到服务导出：@DubboService 之后发生的四件事</h1> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026年12月10日</time>  <span>· 约 6 分钟</span> <span>· 1986 字</span> <span class="meta-tags"> <a class="tag" href="/tags/dubbo/">#Dubbo</a><a class="tag" href="/tags/rpc/">#RPC</a><a class="tag" href="/tags/8ce750bd/">#源码分析</a><a class="tag" href="/tags/zookeeper/">#Zookeeper</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Dubbo 3 学习笔记 </div> <ol> <li><a href="/blog/dubbo-01-overview-and-quickstart/">从零搭一个 Dubbo 3 工程：注册中心、双协议与最小调用闭环</a></li><li><a href="/blog/dubbo-02-architecture-and-registry-model/">Dubbo 3 的架构与地址模型：接口级注册为什么撑不住规模</a></li><li class="current">提供者启动到服务导出：@DubboService 之后发生的四件事（本文）</li><li><a href="/blog/dubbo-04-subscribe-and-proxy/">消费者订阅与代理创建：@DubboReference 注入的到底是个什么对象</a></li><li><a href="/blog/dubbo-05-protocol-invoke/">协议层的一次往返：Netty 端口、Handler 链与客户端调用栈</a></li><li><a href="/blog/dubbo-06-triple-protocol/">Triple 协议：为什么要在 HTTP/2 上重造一次 RPC</a></li><li><a href="/blog/dubbo-07-spi-extension/">Dubbo 的 SPI：比 JDK 多出来的那几件事</a></li> </ol> </div> <p>提供者执行 <code>java -jar</code> 之后，一个 <code>@DubboService</code> 标注的类要变成「注册中心里能查到的地址 + 一个正在监听的 Netty 端口」，中间经历四个阶段：</p>
+<ol>
+<li>注册部署监听器，等 Spring 容器刷新完成再动手</li>
+<li>扫描 <code>@DubboService</code>，为每个实现类注册 <code>ServiceBean</code> 的 Bean 定义</li>
+<li>绑定 Dubbo 配置，把 yml 里的 <code>dubbo.*</code> 映射成配置对象</li>
+<li>收到 <code>ContextRefreshedEvent</code> 后导出服务：先开本地端口，再写注册中心</li>
+</ol>
+<p>四个阶段的顺序不能乱，第 4 阶段里的「先开端口再注册」也不能倒过来，这一篇把这些断点逐个走一遍。</p>
+<h2 id="入口enabledubbo-挂上去的东西">入口：@EnableDubbo 挂上去的东西</h2>
+<p><code>@EnableDubbo</code> 是个组合注解，核心是 <code>@EnableDubboConfig</code> 加 <code>@DubboComponentScan</code>。前者把配置绑定相关的组件挂进容器，后者注册一个扫描器，负责找 <code>@DubboService</code> 和 <code>@DubboReference</code>。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/1.jpg" alt="@EnableDubbo 的定义，由 @EnableDubboConfig 与 @DubboComponentScan 组合而成"></p>
+<h3 id="部署监听器">部署监听器</h3>
+<p><code>@EnableDubboConfig</code> 导入的配置类会注册 <code>DubboDeployApplicationListener</code>，它的职责很单一：监听 Spring 容器刷新完成的事件，然后驱动 Dubbo 模块启动。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/2.jpg" alt="DubboDeployApplicationListener 的类型定义，实现 ApplicationListener"></p>
+<p>监听的事件是 <code>ContextRefreshedEvent</code>。选择这个事件而不是 <code>ContextClosedEvent</code> 或 Bean 初始化回调，原因是：导出服务需要所有 Bean 都已就绪（配置绑定完、<code>@DubboService</code> 扫描完、数据源之类的依赖也初始化完），容器刷新完成是第一个满足条件的时机。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/3.jpg" alt="DubboDeployApplicationListener 监听的事件类型与事件处理方法"></p>
+<p>事件处理方法里做的事可以概括成三件：启动模块（导出与订阅）、处理延迟发布、把启动结果记录下来。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/4.jpg" alt="事件处理方法中调用 ModuleDeployer 启动模块"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/5.jpg" alt="ModuleDeployer 的启动调用链，最终进入 DefaultModuleDeployer"></p>
+<p><code>DefaultModuleDeployer</code> 是模块级的总调度，<code>start()</code> 里按「加载配置 → 导出服务 → 引用服务 → 启动完成」推进。导出和订阅都挂在它身上，所以提供者与消费者走的是同一个入口，只是各自要处理的服务集合不同。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/6.jpg" alt="DefaultModuleDeployer#start 中的阶段划分"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/7.jpg" alt="DefaultModuleDeployer 内部持有的 ServiceConfig 与 ReferenceConfig 集合"></p>
+<h3 id="扫描-dubboservice">扫描 @DubboService</h3>
+<p><code>@DubboComponentScan</code> 通过 <code>DubboComponentScanRegistrar</code> 往容器里注册两个后置处理器：<code>ServiceAnnotationPostProcessor</code> 负责提供者，<code>ReferenceAnnotationBeanPostProcessor</code> 负责消费者。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/8.jpg" alt="DubboComponentScanRegistrar 注册扫描器与后置处理器"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/9.jpg" alt="DubboComponentScanRegistrar#registerBeanDefinitions 的实现"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/10.jpg" alt="registerBeanDefinitions 中登记 ServiceAnnotationPostProcessor"></p>
+<p><code>ServiceAnnotationPostProcessor</code> 实现了 <code>BeanDefinitionRegistryPostProcessor</code>，这意味着它能在普通 Bean 实例化之前修改 Bean 定义注册表——扫描注解、补充定义，都必须在这个时机完成。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/11.jpg" alt="ServiceAnnotationPostProcessor 实现 BeanDefinitionRegistryPostProcessor"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/12.jpg" alt="ServiceAnnotationPostProcessor 的继承关系与核心方法"></p>
+<p>扫描分两步：先把 <code>@DubboService</code> 标注的类本身注册成普通 Bean（这样它才是个 Spring Bean），再为它注册一个 <code>ServiceBean</code> 定义，把接口、实现类、注解属性带过去。<code>ServiceBean</code> 才是真正参与导出的对象。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/13.jpg" alt="扫描到 @DubboService 后注册实现类的 Bean 定义"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/14.jpg" alt="扫描逻辑：遍历候选组件，逐个处理 @DubboService"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/15.jpg" alt="把 UserServiceImpl 注册进 Bean 定义注册表"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/16.jpg" alt="为服务注册 ServiceBean 的 Bean 定义"></p>
+<p>此时容器里还没有任何服务被导出，注册中心也还没被连接。断点停在这里只能看到 Bean 定义，看不到地址——导出要等到容器刷新完成。</p>
+<h3 id="绑定配置">绑定配置</h3>
+<p>yml 里的 <code>dubbo.application.name</code>、<code>dubbo.protocol.port</code> 不是靠 <code>@Value</code> 一个个读的，而是通过一组 <code>*Config</code> 类（<code>ApplicationConfig</code>、<code>ProtocolConfig</code>、<code>RegistryConfig</code>）批量绑定。绑定的触发点是 <code>DubboConfigBindingRegistrar</code> 与 <code>DubboConfigBindingBeanPostProcessor</code>，前者按前缀注册绑定的目标 Bean 定义，后者在 Bean 初始化前完成属性注入。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/17.jpg" alt="Dubbo 配置绑定：按前缀为每个配置项注册对应的 Config Bean"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/18.jpg" alt="配置绑定后处理器把 Environment 中的 dubbo.* 注入 Config 对象"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/19.jpg" alt="配置类与配置前缀的对应关系"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/20.jpg" alt="绑定完成后容器中的 Config Bean"></p>
+<p>配置对象是所有后续动作的输入：协议名决定用哪个 <code>Protocol</code> 实现，注册中心地址决定用哪个 <code>Registry</code> 实现，超时与重试决定调用链上挂哪些 Filter。排查「配置没生效」时，第一步就该在这里确认 Config Bean 里的值。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/21.jpg" alt="配置加载的入口与 ConfigManager 的缓存"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/22.jpg" alt="ConfigManager 中按应用维度缓存的配置对象"></p>
+<h2 id="导出两个必答问题">导出：两个必答问题</h2>
+<p>在进源码之前，先把两个问题答掉，后面看代码才有方向。</p>
+<p><strong>问题一：Dubbo 3 什么时候导出服务？</strong></p>
+<p><code>DubboDeployApplicationListener</code> 监听到 <code>ContextRefreshedEvent</code> 之后。这也是为什么在 <code>@PostConstruct</code> 里发起远程调用会失败——那时服务还没导出，<code>@DubboReference</code> 的代理即使创建了也没有可用地址。</p>
+<p><strong>问题二：先注册还是先启动本地服务？</strong></p>
+<p>先启动本地服务，再写注册中心。反过来会有一个明确的时间窗：地址已经在注册中心，但端口还没监听，此刻消费者拿到地址发起调用，必然连接失败。Dubbo 的导出顺序就是为了消除这个窗口。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[ContextRefreshedEvent] --> B[DefaultModuleDeployer#start]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C[ServiceConfig#export]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D[doExportUrls]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E[ProtocolFilterWrapper / ProtocolListenerWrapper]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> F[RegistryProtocol#export]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F --> G[doLocalExport：打开 Netty 端口]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G --> H[registry.register：写注册中心]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    H --> I{注册模式}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    I -->|interface / all| J[ZookeeperRegistry#doRegister 写接口级节点]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    I -->|instance / all| K[ServiceDiscoveryRegistry 写应用级实例]</span></span></code></pre>
+<h3 id="导出入口">导出入口</h3>
+<p><code>ServiceConfig#export</code> 先做参数检查，再调 <code>doExport</code>，最终落到 <code>doExportUrls</code>——这里是「一个服务挂几个协议、几个注册中心」的组合展开点。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/23.jpg" alt="DubboDeployApplicationListener 触发导出的调用链"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/24.jpg" alt="进入 ServiceConfig 的导出流程"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/25.jpg" alt="ServiceConfig#doExportUrls 展开协议与注册中心的组合"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/26.jpg" alt="doExportUrlsFor1Protocol 构造 URL 与 Invoker"></p>
+<p><code>doExportUrlsFor1Protocol</code> 做的事情可以概括为：把 <code>ServiceConfig</code>、<code>ApplicationConfig</code>、<code>ProtocolConfig</code>、<code>RegistryConfig</code> 以及注解上的属性拼成一个 <code>URL</code>，再用这个 URL 构建 <code>Invoker</code>，交给协议层导出。URL 是 Dubbo 里贯穿始终的数据结构——服务地址、配置、路由规则、调用参数，全靠它传递。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/27.jpg" alt="接口级注册的调用路径，从 RegistryProtocol 进入注册逻辑"></p>
+<h3 id="判断注册方式">判断注册方式</h3>
+<p>进入 <code>RegistryProtocol#export</code> 之前，Dubbo 已经根据 <code>register-mode</code> 决定好了要写几套地址。判断逻辑在 <code>RegistryProtocol#getRegistryUrl</code> 附近：</p>
+<ul>
+<li>配置 <code>interface</code>：只保留接口级注册地址</li>
+<li>配置 <code>instance</code>：只保留应用级注册地址</li>
+<li>配置 <code>all</code>（默认）：把一个注册中心地址拆成两个，一个 <code>registry://</code>，一个 <code>service-discovery-registry://</code></li>
+</ul>
+<p><img src="/blog/dubbo-03-startup-and-export/28.jpg" alt="根据 register-mode 生成对应的注册地址"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/29.jpg" alt="注册地址生成逻辑中的模式判断"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/30.jpg" alt="模式为 all 时返回两个注册地址"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/31.jpg" alt="最终写进 URL 的注册协议：registry 与 service-discovery-registry"></p>
+<p>两种地址长这样，差别只在协议头：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span># 接口级注册地址</span></span>
+<span class="line"><span>registry://127.0.0.1:2181/org.apache.dubbo.registry.RegistryService</span></span>
+<span class="line"><span>  ?application=dubbo-provider&#x26;registry=zookeeper&#x26;release=3.1.8</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span># 应用级注册地址</span></span>
+<span class="line"><span>service-discovery-registry://127.0.0.1:2181/org.apache.dubbo.registry.RegistryService</span></span>
+<span class="line"><span>  ?application=dubbo-provider&#x26;registry=zookeeper&#x26;release=3.1.8</span></span></code></pre>
+<p>协议头不同，SPI 就会加载不同的 <code>Registry</code> 实现：<code>registry</code> 走 <code>ZookeeperRegistry</code>，<code>service-discovery-registry</code> 走 <code>ServiceDiscoveryRegistry</code>。这也是为什么 <code>all</code> 模式下提供者会同时出现在两套节点里。</p>
+<h3 id="生成-invoker">生成 Invoker</h3>
+<p>导出时真正被注册的不是 <code>ServiceConfig</code>，而是一个 <code>Invoker</code>。<code>RegistryProtocol#export</code> 会先拿到包装好的 <code>Invoker</code>——它已经被 Filter 链、Listener 链逐层包过，<code>invoke</code> 时会依次触发这些扩展——再从它的 URL 里取注册中心地址。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/32.jpg" alt="RegistryProtocol#export 取到的 Invoker：内部被 Filter 链包装，调用时会先过过滤器"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/33.jpg" alt="Invoker 的 URL 中带着 protocol、interface、methods、timeout 等参数"></p>
+<h3 id="注册中心里的两条写操作">注册中心里的两条写操作</h3>
+<p><code>RegistryProtocol#export</code> 的注册段只有三步，顺序固定：先 <code>doLocalExport</code> 打开本地端口，再按注册地址取到 <code>Registry</code>（接口级是 <code>ZookeeperRegistry</code>，应用级是 <code>ServiceDiscoveryRegistry</code>），最后 <code>register</code>。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/34.jpg" alt="RegistryProtocol#export 的注册段：暴露本地服务、获取 Registry、调用 register"></p>
+<h3 id="接口级注册">接口级注册</h3>
+<p><code>ZookeeperRegistry#doRegister</code> 是接口级注册的终点。逻辑很短：把 URL 转成节点路径，创建临时节点，节点内容就是 URL 本身。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/35.jpg" alt="在 ZookeeperRegistry#doRegister 断点，查看传入的注册 URL"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/36.jpg" alt="doRegister 内部创建 Zookeeper 节点，节点为临时节点"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/37.jpg" alt="调用栈：从 RegistryProtocol#register 一路到 ZookeeperRegistry#doRegister"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/38.jpg" alt="节点路径的拼接规则：/dubbo/接口名/providers/编码后的URL，写完在客户端能看到完整地址"></p>
+<p>节点默认是临时节点（<code>ephemeral</code>），会话断开即消失。这就是提供者进程被 kill 之后地址会自动从注册中心消失的原因，也是为什么不能用共享会话去注册——会话一断，所有临时节点一起消失。</p>
+<h3 id="应用级注册的前置动作">应用级注册的前置动作</h3>
+<p><code>all</code> 模式下 <code>RegistryProtocol#export</code> 会继续处理第二个地址，这一次走的是应用级。写注册中心之前，提供者需要先把服务元数据整理成 <code>ServiceInstance</code> 需要的形态，并缓存在本地（或上报元数据中心）。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/39.jpg" alt="应用级注册：把服务提供者数据转换成本地内存中的元数据"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/40.jpg" alt="服务元数据的收集与缓存"></p>
+<h3 id="映射数据注册">映射数据注册</h3>
+<p>接口级订阅要能工作，注册中心里必须存在「接口 → 应用名」的映射。应用级注册时这份映射会被一并写入（或者写到元数据中心）。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/41.jpg" alt="映射数据的注册：接口名到应用名的对应关系"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/42.jpg" alt="mapping 数据的写入路径"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/43.jpg" alt="写入完成后 Zookeeper 中的 mapping 节点"></p>
+<p>有了 mapping，老消费者订阅接口级节点时才能知道这个接口现在由哪个应用提供，进而去读应用级实例——这是双注册模式下两套数据能对齐的关键一环。</p>
+<h2 id="应用级注册">应用级注册</h2>
+<p>应用级注册的入口是 <code>ServiceDiscoveryRegistry#doRegister</code>，它做两件事：注册元数据、注册实例。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/44.jpg" alt="ServiceDiscoveryRegistry 的注册入口"></p>
+<h3 id="元数据注册">元数据注册</h3>
+<p>元数据描述「这个应用提供了哪些接口、每个接口有哪些方法、参数与返回类型是什么、超时多少」。它要么上报到元数据中心，要么留在提供者本地等消费者来拉。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/45.jpg" alt="应用元数据信息的注册流程"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/46.jpg" alt="元数据内容：接口清单、方法签名、配置摘要"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/47.jpg" alt="元数据的存放位置由 metadata-report 配置决定"></p>
+<h3 id="实例注册">实例注册</h3>
+<p>实例数据描述「这个应用现在有哪些机器在跑」。它最终落到 <code>ZookeeperServiceDiscovery#doRegister</code>，在 <code>/services/&#x3C;应用名>/&#x3C;实例ID></code> 下写一个临时节点，内容是实例的 JSON：IP、端口、协议、权重、健康状态。</p>
+<p><img src="/blog/dubbo-03-startup-and-export/48.jpg" alt="实例信息注册：从 ServiceDiscoveryRegistry 进入服务发现实现"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/49.jpg" alt="ZookeeperServiceDiscovery#doRegister 创建实例节点"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/50.jpg" alt="实例节点的路径：/services/应用名/实例ID"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/51.jpg" alt="实例节点的内容：IP、端口、协议、权重等元信息"></p>
+<p><img src="/blog/dubbo-03-startup-and-export/52.jpg" alt="注册完成后 Zookeeper 中的 services 节点结构"></p>
+<p>到这里提供者的活干完了：Netty 在 <code>20883</code> 上监听，接口级节点和应用级节点都写好了。消费者怎么发现它、代理怎么建出来，是下一篇的内容。</p>
+<h2 id="这一篇的四个断点">这一篇的四个断点</h2>
+<p>想自己复现一遍，四个位置足够：</p>
+<table>
+<thead>
+<tr>
+<th>断点位置</th>
+<th>能看到什么</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>DubboDeployApplicationListener#onApplicationEvent</code></td>
+<td>容器刷新事件、模块启动</td>
+<td>确认导出时机</td>
+</tr>
+<tr>
+<td><code>ServiceAnnotationPostProcessor#postProcessBeanDefinitionRegistry</code></td>
+<td>扫描到的实现类、注册的 Bean 定义</td>
+<td>确认注解是否被扫到</td>
+</tr>
+<tr>
+<td><code>RegistryProtocol#export</code></td>
+<td>注册地址、Invoker、注册模式</td>
+<td>确认走接口级还是应用级</td>
+</tr>
+<tr>
+<td><code>ZookeeperRegistry#doRegister</code></td>
+<td>节点路径与 URL 内容</td>
+<td>确认注册中心里写了什么</td>
+</tr>
+</tbody>
+</table>
+<p>前两个点在启动早期，后两个点在启动末期。如果服务「注册不上」，先看第一个断点有没有命中——没命中说明容器没刷新完就退出了；命中了却在第二个断点看不到实现类，就是包扫描路径配错了。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>提供者启动到服务导出：@DubboService 之后发生的四件事</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/dubbo-03-startup-and-export/">https://zhanzhenguan.github.io/blog/dubbo-03-startup-and-export/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/dubbo-04-subscribe-and-proxy/">消费者订阅与代理创建：@DubboReference 注入的到底是个什么对象</a> <p>消费者启动后并不会立刻建立连接，而是先订阅地址、组装调用链、在第一次调用时用 Javassist 生成代理。顺着 DefaultModuleDeployer#startSync 走一遍接口级与应用级两条订阅路径，看智能选择规则怎么在两套地址之间做决策，以及 ReferenceBean#getObject 为什么不在启动时创建代理。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/dubbo-05-protocol-invoke/">协议层的一次往返：Netty 端口、Handler 链与客户端调用栈</a> <p>服务导出时 Netty 在 20883 上监听，请求进来要穿过 MultiMessageHandler、HeartbeatHandler、AllChannelHandler、DecodeHandler、HeaderExchangeHandler、ExchangeHandlerAdapter 六层才到业务方法；客户端方向则从 Javassist 代理一路穿过容错、负载均衡、过滤器，最后用 HeaderExchangeChannel 把请求写出去。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/dubbo-07-spi-extension/">Dubbo 的 SPI：比 JDK 多出来的那几件事</a> <p>JDK 的 ServiceLoader 会把实现类全部实例化，Dubbo 的 ExtensionLoader 按名字懒加载；除此之外还多出自适应扩展、自动激活、包装类 AOP 与依赖注入。从 JDBC 驱动加载讲起，把 Dubbo SPI 的目录约定、@SPI/@Adaptive/@Activate 三个注解和 ExtensionLoader 的缓存结构一次说清。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/dubbo-02-architecture-and-registry-model/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">Dubbo 3 的架构与地址模型：接口级注册为什么撑不住规模</div> </a> <a class="next" href="/blog/dubbo-04-subscribe-and-proxy/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">消费者订阅与代理创建：@DubboReference 注入的到底是个什么对象</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"提供者启动到服务导出：@DubboService 之后发生的四件事","description":"从 @EnableDubbo 的入口进去，看 Dubbo 3 在 Spring 启动过程中做的四件事：注册部署监听器、扫描 @DubboService 生成 ServiceBean 定义、绑定配置、在容器刷新后导出服务；顺带回答两个常见问题——导出发生在哪个事件之后，以及先启动 Netty 还是先写注册中心。","datePublished":"2026-12-10T00:00:00.000Z","dateModified":"2026-12-10T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/dubbo-03-startup-and-export/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

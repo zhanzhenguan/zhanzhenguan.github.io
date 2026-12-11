@@ -1,0 +1,181 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Dubbo 5 个核心角色的分工、一次 RPC 的完整时序，以及注册中心里那棵节点树是怎么长出来的；重点讲清接口级与应用级两种地址模型的差别、10 个接口 × 100 实例放大成 1000 条数据的账，以及 register-mode 与 migration 两个开关怎么配合做平滑迁移。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="Dubbo 3 的架构与地址模型：接口级注册为什么撑不住规模"><meta property="og:description" content="Dubbo 5 个核心角色的分工、一次 RPC 的完整时序，以及注册中心里那棵节点树是怎么长出来的；重点讲清接口级与应用级两种地址模型的差别、10 个接口 × 100 实例放大成 1000 条数据的账，以及 register-mode 与 migration 两个开关怎么配合做平滑迁移。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/dubbo-02-architecture-and-registry-model/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>Dubbo 3 的架构与地址模型：接口级注册为什么撑不住规模</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/rpc/">RPC</a>  <span class="sep">/</span> <span class="current">Dubbo 3 的架构与地址模型：接口级注册为什么撑不住规模</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>Dubbo 3 的架构与地址模型：接口级注册为什么撑不住规模</h1> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026年12月10日</time>  <span>· 约 5 分钟</span> <span>· 1682 字</span> <span class="meta-tags"> <a class="tag" href="/tags/dubbo/">#Dubbo</a><a class="tag" href="/tags/rpc/">#RPC</a><a class="tag" href="/tags/abec52aa/">#注册中心</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Dubbo 3 学习笔记 </div> <ol> <li><a href="/blog/dubbo-01-overview-and-quickstart/">从零搭一个 Dubbo 3 工程：注册中心、双协议与最小调用闭环</a></li><li class="current">Dubbo 3 的架构与地址模型：接口级注册为什么撑不住规模（本文）</li><li><a href="/blog/dubbo-03-startup-and-export/">提供者启动到服务导出：@DubboService 之后发生的四件事</a></li><li><a href="/blog/dubbo-04-subscribe-and-proxy/">消费者订阅与代理创建：@DubboReference 注入的到底是个什么对象</a></li><li><a href="/blog/dubbo-05-protocol-invoke/">协议层的一次往返：Netty 端口、Handler 链与客户端调用栈</a></li><li><a href="/blog/dubbo-06-triple-protocol/">Triple 协议：为什么要在 HTTP/2 上重造一次 RPC</a></li><li><a href="/blog/dubbo-07-spi-extension/">Dubbo 的 SPI：比 JDK 多出来的那几件事</a></li> </ol> </div> <p>读源码之前先把角色和数据模型立起来，后面每一处断点才知道自己在哪一层。Dubbo 的整体结构不复杂，五个角色：注册中心、提供者、消费者、容器、监控中心。</p>
+<h2 id="五个角色与一条调用链">五个角色与一条调用链</h2>
+<p><img src="/blog/dubbo-02-architecture-and-registry-model/1.jpg" alt="Dubbo 官方的基础工作流：0 启动、1 注册、2 订阅、3 通知、4 调用、5 上报"></p>
+<ul>
+<li><strong>Container</strong>：服务运行的容器（Spring 就是其中一种），负责启动、加载、生命周期管理。</li>
+<li><strong>Provider</strong>：暴露服务的提供方，启动后把自身地址注册到注册中心。</li>
+<li><strong>Consumer</strong>：调用远程服务的消费方，启动后订阅所需服务的地址列表。</li>
+<li><strong>Registry</strong>：注册中心，负责地址注册与变更推送，不负责转发流量。</li>
+<li><strong>Monitor</strong>：监控中心，统计调用次数与耗时，异步上报，掉线不影响调用。</li>
+</ul>
+<p>调用时序如下。注意两个关键点：注册与订阅是<strong>异步</strong>的，调用本身是<strong>同步</strong>的；消费者拿到地址后会缓存在本地，注册中心挂掉不影响已经在跑的调用，只是不能感知新实例。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sequenceDiagram</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    autonumber</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant C as Consumer</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant R as Registry(注册中心)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant P as Provider</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant M as Monitor</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    P->>R: 1. 注册自身地址（接口级/应用级）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C->>R: 2. 订阅目标服务的地址列表</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    R-->>C: 3. 推送变更（异步）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C->>P: 4. 发起 RPC 调用（同步，长连接）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C-->>M: 5. 上报调用统计（异步）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    P-->>M: 5. 上报调用统计（异步）</span></span></code></pre>
+<p>第 4 步走的是长连接，Dubbo 协议默认单连接多路复用，这也是它比 HTTP/1.1 短连接快的原因之一。第 5 步的统计是抽样异步上报，所以监控数据有延迟是正常的。</p>
+<h2 id="注册中心里的节点树">注册中心里的节点树</h2>
+<p>Zookeeper 的数据结构是树，用 <code>zkCli</code> 连上去 <code>ls</code> 几下就能看清 Dubbo 往里写了什么。</p>
+<p><img src="/blog/dubbo-02-architecture-and-registry-model/2.jpg" alt="用 zkCli 连接 Zookeeper，查看 Dubbo 写入的节点"></p>
+<p>图形化工具看得更直观一些，ZooInspector 可以按层级展开整棵树，节点的 value 就是 URL 编码后的服务地址。</p>
+<p><img src="/blog/dubbo-02-architecture-and-registry-model/3.jpg" alt="ZooInspector 展开 Dubbo 在 Zookeeper 中的节点树"></p>
+<p>两种模式下树的样子不一样，这是本篇要讲清的核心。</p>
+<h2 id="接口级注册一个-key-对应一个接口">接口级注册：一个 key 对应一个接口</h2>
+<p>Dubbo 2.x 的模型，Dubbo 3 仍然保留。做法是：每个 Provider 用「接口名 + 版本 + 分组」作为 key 注册本机可访问地址，注册中心按这个 key 聚合所有实例，Consumer 用同一个 key 订阅。</p>
+<p><img src="/blog/dubbo-02-architecture-and-registry-model/4.jpg" alt="接口级注册的工作方式：Provider 按接口 key 注册，注册中心聚合，Consumer 按同一 key 订阅"></p>
+<p>节点结构大致是：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="plaintext"><code><span class="line"><span>/dubbo</span></span>
+<span class="line"><span>  └── com.example.dubbo.IUserService          # 服务接口</span></span>
+<span class="line"><span>        ├── providers                        # 提供者地址列表</span></span>
+<span class="line"><span>        │     └── dubbo://192.168.1.7:20883/...?anyhost=true&#x26;...</span></span>
+<span class="line"><span>        ├── consumers                        # 消费者地址列表</span></span>
+<span class="line"><span>        ├── routers                          # 路由规则</span></span>
+<span class="line"><span>        └── configurators                     # 配置覆盖规则</span></span></code></pre>
+<p><img src="/blog/dubbo-02-architecture-and-registry-model/5.jpg" alt="接口级注册的数据结构：接口节点下挂 providers、consumers、routers、configurators 四类子节点"></p>
+<p><code>providers</code> 下的每个子节点名就是一条完整的 URL，里面的 <code>interface</code>、<code>version</code>、<code>group</code>、<code>methods</code>、<code>timeout</code>、<code>serialization</code> 全都是服务元数据。也就是说，<strong>元数据被塞进了地址里</strong>，一个接口有 100 个实例，就有 100 份重复的元数据。</p>
+<p>这个设计在中小集群里非常好用：想按方法粒度做路由、想按接口维度做配置覆盖，直接读节点就行，不用额外存元数据。代价是规模一上来就顶不住。</p>
+<h2 id="规模瓶颈的账">规模瓶颈的账</h2>
+<p><img src="/blog/dubbo-02-architecture-and-registry-model/6.jpg" alt="接口级地址模型的规模代价：注册中心容量与推送效率下降，消费端常驻内存与 CPU 升高"></p>
+<p>假设一个普通的 Provider 应用，内部定义了 10 个 RPC 服务，部署在 100 个实例上。集群内需要同步的数据量是：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>10 个接口 × 100 个实例 = 1000 条</span></span></code></pre>
+<p>数据从两个维度被放大：</p>
+<ul>
+<li><strong>从地址角度</strong>：真正唯一的实例地址只有 100 条，却因为每个接口都要挂一遍，被放大了 10 倍。</li>
+<li><strong>从服务角度</strong>：真正唯一的服务元数据只有 10 条，却被 100 个实例各存一份，放大了 100 倍。</li>
+</ul>
+<p>后果很具体：注册中心的存储与推送压力随「接口数 × 实例数」增长；消费端每次收到地址推送都要重新解析、重建调用链，框架常驻内存随订阅接口数线性上涨，推送频繁时 CPU 抖动明显。阿里、工商银行这类规模的生产集群，最早撞上的就是这堵墙。</p>
+<h2 id="应用级注册地址与元数据分家">应用级注册：地址与元数据分家</h2>
+<p>Dubbo 3 的做法是把两件事拆开：注册中心只存「应用 → 实例」，元数据存到元数据中心（或提供者本地，由消费者按需拉取）。</p>
+<p><img src="/blog/dubbo-02-architecture-and-registry-model/7.jpg" alt="应用级注册：注册中心保存应用与实例的映射，元数据独立存放"></p>
+<p>还是那个例子：10 个接口、100 个实例。</p>
+<ul>
+<li><code>mapping</code>（接口 → 应用名）：10 条</li>
+<li><code>services</code>（应用 → 实例列表）：100 条</li>
+<li>合计 <strong>110 条</strong>，不到原来的九分之一。</li>
+</ul>
+<p>代价是把「一次查找」变成了「两跳」：消费者订阅接口，先从 mapping 拿到接口所属的应用名，再用应用名去取实例列表，最后才从元数据中心拿接口级别的方法清单、参数类型、超时配置。</p>
+<p>元数据放在哪里是可配的，默认放本地——提供者把元数据缓存在自己机器上，消费者需要时通过一次 RPC 拉取。这种方式省掉了元数据中心这个组件，代价是消费者第一次寻址多一次网络往返。</p>
+<p><img src="/blog/dubbo-02-architecture-and-registry-model/8.jpg" alt="元数据上报方式的配置：可选本地、元数据中心或注册中心"></p>
+<h2 id="两个开关注册模式与迁移策略">两个开关：注册模式与迁移策略</h2>
+<p>两套模型并存意味着必须有开关控制，否则升级过程中新旧版本互相看不见。</p>
+<p><strong>提供者侧</strong>：<code>dubbo.application.register-mode</code></p>
+<table>
+<thead>
+<tr>
+<th>取值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>interface</code></td>
+<td>只做接口级注册，兼容老消费者</td>
+</tr>
+<tr>
+<td><code>instance</code></td>
+<td>只做应用级注册，注册中心只写应用与实例</td>
+</tr>
+<tr>
+<td><code>all</code>（默认）</td>
+<td>两套都注册</td>
+</tr>
+</tbody>
+</table>
+<p><img src="/blog/dubbo-02-architecture-and-registry-model/9.jpg" alt="提供者 register-mode 的配置位置与取值"></p>
+<p><strong>消费者侧</strong>：<code>dubbo.application.service-discovery.migration</code></p>
+<table>
+<thead>
+<tr>
+<th>取值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FORCE_INTERFACE</code></td>
+<td>只消费接口级地址，没有则报错，等价于 2.x 行为</td>
+</tr>
+<tr>
+<td><code>APPLICATION_FIRST</code>（默认）</td>
+<td>智能决策，两套地址都订阅</td>
+</tr>
+<tr>
+<td><code>FORCE_APPLICATION</code></td>
+<td>只消费应用级地址，没有则报错，等价于纯 3.x 行为</td>
+</tr>
+</tbody>
+</table>
+<p><img src="/blog/dubbo-02-architecture-and-registry-model/10.jpg" alt="消费者 migration 参数的配置与三种取值"></p>
+<p>默认组合是「提供者 <code>all</code> + 消费者 <code>APPLICATION_FIRST</code>」，这是为迁移准备的：老消费者只认接口级地址，新消费者优先用应用级地址。等集群里所有消费者都升到 3.x，就可以把提供者改成 <code>instance</code>，注册中心的数据量才真正降下来。</p>
+<h2 id="为什么要保留双版本">为什么要保留双版本</h2>
+<p>一句话：Dubbo 3.0 之前全是接口级注册，一个几千实例的集群不可能停机切换。</p>
+<p>迁移路径是渐进的：</p>
+<ol>
+<li>升级提供者，保持 <code>all</code>，接口级地址继续供老消费者用，应用级地址供新消费者用。</li>
+<li>升级消费者，默认 <code>APPLICATION_FIRST</code>，能走应用级就走应用级，走不通回退接口级。</li>
+<li>全部消费者升级完成后，提供者改 <code>instance</code>，接口级数据消失。</li>
+<li>需要彻底切断回退能力时，消费者改 <code>FORCE_APPLICATION</code>。</li>
+</ol>
+<p>第 3 步做完，注册中心的数据量才会掉下来；第 2 步之前不要动 <code>register-mode</code>，否则老消费者直接找不到地址。</p>
+<h2 id="两种模型的取舍">两种模型的取舍</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>接口级</th>
+<th>应用级</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>注册中心数据量</td>
+<td>接口数 × 实例数</td>
+<td>接口映射数 + 实例数</td>
+</tr>
+<tr>
+<td>元数据位置</td>
+<td>混在地址 URL 里</td>
+<td>元数据中心或提供者本地</td>
+</tr>
+<tr>
+<td>寻址跳数</td>
+<td>一跳</td>
+<td>两跳（mapping → 实例 → 元数据）</td>
+</tr>
+<tr>
+<td>实例级治理能力</td>
+<td>天然支持</td>
+<td>需要元数据补齐</td>
+</tr>
+<tr>
+<td>兼容性</td>
+<td>2.x 消费者可直读</td>
+<td>需 3.x 消费者</td>
+</tr>
+</tbody>
+</table>
+<p>理解这张表，后面读源码时就能对上号：<code>ZookeeperRegistry#doRegister</code> 写的是接口级节点，<code>ZookeeperServiceDiscovery#doRegister</code> 写的是应用级实例节点，两条路在 <code>RegistryProtocol#export</code> 里分叉。下一篇从提供者启动开始，把这条分叉走一遍。</p> <div class="post-copyright"> <p><strong>本文标题：</strong>Dubbo 3 的架构与地址模型：接口级注册为什么撑不住规模</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/dubbo-02-architecture-and-registry-model/">https://zhanzhenguan.github.io/blog/dubbo-02-architecture-and-registry-model/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/dubbo-01-overview-and-quickstart/">从零搭一个 Dubbo 3 工程：注册中心、双协议与最小调用闭环</a> <p>把一个能跑通的最小 Dubbo 3 工程从空目录搭起来：Zookeeper 起注册中心、父工程统一版本、提供者与消费者各自装配、公共模块抽取，最后给同一个服务再挂一条 REST 协议，让 Dubbo 协议和 HTTP 调用并存。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/dubbo-03-startup-and-export/">提供者启动到服务导出：@DubboService 之后发生的四件事</a> <p>从 @EnableDubbo 的入口进去，看 Dubbo 3 在 Spring 启动过程中做的四件事：注册部署监听器、扫描 @DubboService 生成 ServiceBean 定义、绑定配置、在容器刷新后导出服务；顺带回答两个常见问题——导出发生在哪个事件之后，以及先启动 Netty 还是先写注册中心。</p> </li><li> <div class="meta"> <time datetime="2026-12-10T00:00:00.000Z">2026-12-10</time> </div> <a class="title" href="/blog/dubbo-04-subscribe-and-proxy/">消费者订阅与代理创建：@DubboReference 注入的到底是个什么对象</a> <p>消费者启动后并不会立刻建立连接，而是先订阅地址、组装调用链、在第一次调用时用 Javassist 生成代理。顺着 DefaultModuleDeployer#startSync 走一遍接口级与应用级两条订阅路径，看智能选择规则怎么在两套地址之间做决策，以及 ReferenceBean#getObject 为什么不在启动时创建代理。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/dubbo-01-overview-and-quickstart/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">从零搭一个 Dubbo 3 工程：注册中心、双协议与最小调用闭环</div> </a> <a class="next" href="/blog/dubbo-03-startup-and-export/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">提供者启动到服务导出：@DubboService 之后发生的四件事</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"Dubbo 3 的架构与地址模型：接口级注册为什么撑不住规模","description":"Dubbo 5 个核心角色的分工、一次 RPC 的完整时序，以及注册中心里那棵节点树是怎么长出来的；重点讲清接口级与应用级两种地址模型的差别、10 个接口 × 100 实例放大成 1000 条数据的账，以及 register-mode 与 migration 两个开关怎么配合做平滑迁移。","datePublished":"2026-12-10T00:00:00.000Z","dateModified":"2026-12-10T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/dubbo-02-architecture-and-registry-model/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>
