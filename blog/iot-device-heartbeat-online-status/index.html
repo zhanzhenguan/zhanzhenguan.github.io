@@ -1,0 +1,285 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="物联网设备周期上报心跳，平台据此维护在线与离线状态，支撑远程控制、掉线告警与看板展示。弱网下设备会抖动、重连甚至乱序上报，接收侧需按序列去旧刷新心跳，以服务端时间判定超时，用条件更新保证状态迁移并发安全，并在上下线时产出可订阅的状态变更事件。本文围绕心跳上报、超时扫描、状态机与事件通知，结合流程图、时序图、状态图、ER 图与 Spring Boot 代码，梳理在线状态管理的落地思路。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="IoT 设备心跳与在线状态：心跳上报、超时离线判定与状态变更通知"><meta property="og:description" content="物联网设备周期上报心跳，平台据此维护在线与离线状态，支撑远程控制、掉线告警与看板展示。弱网下设备会抖动、重连甚至乱序上报，接收侧需按序列去旧刷新心跳，以服务端时间判定超时，用条件更新保证状态迁移并发安全，并在上下线时产出可订阅的状态变更事件。本文围绕心跳上报、超时扫描、状态机与事件通知，结合流程图、时序图、状态图、ER 图与 Spring Boot 代码，梳理在线状态管理的落地思路。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/iot-device-heartbeat-online-status/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>IoT 设备心跳与在线状态：心跳上报、超时离线判定与状态变更通知</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/0eda05dc/">业务池</a>  <span class="sep">/</span> <span class="current">IoT 设备心跳与在线状态：心跳上报、超时离线判定与状态变更通知</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>IoT 设备心跳与在线状态：心跳上报、超时离线判定与状态变更通知</h1> <div class="meta"> <time datetime="2026-12-14T00:00:00.000Z">2026年12月14日</time>  <span>· 约 4 分钟</span> <span>· 1265 字</span> <span class="meta-tags"> <a class="tag" href="/tags/0eda05dc/">#业务池</a><a class="tag" href="/tags/iot/">#IoT与设备</a><a class="tag" href="/tags/48d2d42f/">#设备心跳</a><a class="tag" href="/tags/e639862a/">#在线状态</a><a class="tag" href="/tags/3a5d8e29/">#状态机</a><a class="tag" href="/tags/89ce6795/">#超时判定</a> </span> </div> </header>   <p>物联网场景下，传感器、网关、充电桩、智能家居等设备持续接入平台，业务侧随时需要知道「哪台设备在线、哪台掉线」：远程下发指令只应推给在线设备，离线超阈值要触发告警，设备列表与监控看板也依赖实时在线状态。心跳处在「设备接入 → 状态维护 → 业务消费」的中间环节，是设备生命周期管理的基础数据。</p>
+<p>设备网络环境普遍不可靠：Wi-Fi 抖动、蜂窝弱信号、断电重启都会导致心跳中断后重连，上报还可能重复、乱序。因此在线状态系统要解决<strong>心跳怎么去重与刷新、离线怎么判定才不误杀、并发下状态迁移怎么保证一致、上下线变更怎么通知业务</strong>这几个核心问题。</p>
+<h2 id="一核心概念与规则">一、核心概念与规则</h2>
+<h3 id="关键对象">关键对象</h3>
+<ul>
+<li><strong>设备心跳记录（DeviceHeartbeat）</strong>：每台设备一条，含设备编号、当前状态、当前会话标识、最新心跳序列号、最后心跳时间、更新时间。</li>
+<li><strong>状态变更事件（StatusChangeEvent）</strong>：一次状态迁移（上线 / 离线）产生一条事件，供告警、通知、业务订阅消费。</li>
+<li><strong>设备状态</strong>：<code>ONLINE</code>（在线）、<code>OFFLINE</code>（离线）。</li>
+<li><strong>心跳序列号（seq）</strong>：设备本地单调递增的序号，用于识别重复与乱序上报，旧序号的心跳直接丢弃。</li>
+</ul>
+<h3 id="上报与判定规则">上报与判定规则</h3>
+<ul>
+<li><strong>周期心跳</strong>：设备按固定间隔上报心跳，平台以<strong>服务端接收时间</strong>作为最后心跳时间，不采信设备本地时钟，避免设备时钟漂移导致误判。</li>
+<li><strong>乱序与重复保护</strong>：仅当上报 <code>seq</code> 不小于记录中的最新 <code>seq</code> 才刷新心跳；<code>seq</code> 更小的旧包直接忽略，重复包不重复产生事件。</li>
+<li><strong>超时离线判定</strong>：当前时间与最后心跳时间之差超过超时阈值，判定为离线；阈值需大于正常心跳间隔并留出弱网抖动冗余。</li>
+<li><strong>条件更新迁移状态</strong>：上线、离线都用「期望状态 → 目标状态」的条件更新（CAS），只有迁移成功才发对应事件，避免并发下重复通知。</li>
+<li><strong>重连即上线</strong>：离线设备再次上报心跳，先刷新心跳再把状态从 <code>OFFLINE</code> 迁移到 <code>ONLINE</code>，并补发上线事件。</li>
+</ul>
+<h3 id="边界-case-与约束">边界 case 与约束</h3>
+<ul>
+<li><strong>离线判定延迟</strong>：离线不是心跳一停就立刻判定，要等超时阈值窗口；扫描任务分批拉取超时在线设备，避免单次扫全表。</li>
+<li><strong>并发上报</strong>：同一设备多条心跳并发到达，靠 <code>seq</code> 比较与条件更新保证只保留最新一次，状态事件不重复发。</li>
+<li><strong>会话切换</strong>：设备重连后会话标识（sessionId）会变化，心跳刷新时同步更新当前会话，便于定位长连接归属。</li>
+<li><strong>事件留痕与保留</strong>：状态变更事件落库并保留一段时间，用于回溯设备在线历史；事件消费失败可重试，不影响心跳主链路。</li>
+<li><strong>未知设备</strong>：首次上报的设备按新建设备处理，直接置为在线并记录首条心跳，不依赖预置档案。</li>
+</ul>
+<h2 id="二示意图">二、示意图</h2>
+<h3 id="心跳上报与超时扫描主流程flowchart-td">心跳上报与超时扫描主流程（flowchart TD）</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A[设备上报心跳 deviceId/seq/sessionId] --> B{记录是否存在?}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -->|不存在| C[新建记录置 ONLINE]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D[写入上线事件]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -->|存在| E{上报 seq 是否小于最新 seq?}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E -->|是| F[丢弃旧包，结束]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E -->|否| G[按 seq 刷新最后心跳与会话]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G --> H{原状态是否 OFFLINE?}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    H -->|否| I[已在线，仅刷新心跳]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    H -->|是| J[CAS 迁移 OFFLINE→ONLINE]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    J -->|成功| K[写入上线事件]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    J -->|失败| L[并发已被其他请求上线]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    M[定时扫描任务] --> N[查询最后心跳早于阈值且 ONLINE]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    N --> O{是否为空?}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    O -->|是| P[结束本轮扫描]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    O -->|否| Q[分批遍历]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Q --> R[CAS 迁移 ONLINE→OFFLINE]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    R -->|成功| S[写入离线事件]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    R -->|失败| T[已被其他请求处理，跳过]</span></span></code></pre>
+<h3 id="设备接入与状态通知时序sequencediagram">设备接入与状态通知时序（sequenceDiagram）</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sequenceDiagram</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant D as 设备</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant G as 接入网关</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant S as 状态服务</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant R as 心跳存储</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant E as 事件总线</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant B as 业务/告警</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D->>G: 周期上报心跳(seq, sessionId)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G->>S: reportHeartbeat(deviceId, seq, sessionId)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    S->>R: 查询记录与最新 seq</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    alt 旧序号包</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        R-->>S: 记录 seq 更大</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        S-->>G: 忽略丢弃</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    else 有效心跳</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        S->>R: 条件刷新心跳时间/会话</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        S->>R: CAS 迁移上下线状态</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        alt 状态发生迁移</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            S->>E: 发布上线/离线事件</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            E->>B: 订阅通知(告警/看板/控制)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        end</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    end</span></span></code></pre>
+<h3 id="设备状态机statediagram-v2">设备状态机（stateDiagram-v2）</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">stateDiagram-v2</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    [*] --> ONLINE: 首次上报心跳</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    ONLINE --> OFFLINE: 心跳超过超时阈值</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    OFFLINE --> ONLINE: 重连并上报有效心跳</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    ONLINE --> ONLINE: 周期心跳刷新(不产生事件)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    OFFLINE --> OFFLINE: 超时扫描未命中</span></span></code></pre>
+<h3 id="领域实体关系erdiagram">领域实体关系（erDiagram）</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">erDiagram</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    DeviceHeartbeat ||--o{ StatusChangeEvent : "状态迁移产生事件"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    DeviceHeartbeat {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        string deviceId</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        string status</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        string sessionId</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        long heartbeatSeq</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        datetime lastHeartbeatAt</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        datetime updatedAt</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    StatusChangeEvent {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        string eventId</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        string deviceId</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        string fromStatus</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        string toStatus</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        long seq</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        datetime occurredAt</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span></code></pre>
+<h2 id="三spring-boot-业务代码">三、Spring Boot 业务代码</h2>
+<p>下面是可落地的 Spring Boot 实现：持久层以 Repository 接口抽象（可替换 MyBatis Mapper / JPA），心跳上报做序号乱序保护与条件刷新，状态迁移用 CAS 保证并发安全，超时扫描分批处理，上下线事件与主链路解耦。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="java"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> java.time.LocalDateTime;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> java.util.List;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> java.util.Optional;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// ========== 枚举：设备在线状态 ==========</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> enum</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DeviceStatus</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { </span><span style="color:#005CC5;--shiki-dark:#79B8FF">ONLINE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">OFFLINE</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// ========== 设备心跳记录 ==========</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Data</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Builder</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">toBuilder</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DeviceHeartbeat</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String deviceId;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> DeviceStatus status;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String sessionId;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> heartbeatSeq;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> LocalDateTime lastHeartbeatAt;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> LocalDateTime updatedAt;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// ========== 状态变更事件 ==========</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Data</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Builder</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> StatusChangeEvent</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String eventId;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String deviceId;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> DeviceStatus fromStatus;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> DeviceStatus toStatus;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> long</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> seq;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> LocalDateTime occurredAt;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// ========== 持久层抽象：替换为实际 Mapper / Repository ==========</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DeviceHeartbeatRepository</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Optional&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">DeviceHeartbeat</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#6F42C1;--shiki-dark:#B392F0">findByDeviceId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">deviceId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> save</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(DeviceHeartbeat </span><span style="color:#E36209;--shiki-dark:#FFAB70">heartbeat</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /** 状态条件更新：expect -> target，返回影响行数 */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> casStatus</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">deviceId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, DeviceStatus </span><span style="color:#E36209;--shiki-dark:#FFAB70">expect</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, DeviceStatus </span><span style="color:#E36209;--shiki-dark:#FFAB70">target</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /** 序号不小于现有 seq 时刷新心跳时间、会话与 seq，返回是否覆盖成功 */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    int</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> refreshHeartbeat</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">deviceId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#E36209;--shiki-dark:#FFAB70"> seq</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, String </span><span style="color:#E36209;--shiki-dark:#FFAB70">sessionId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, LocalDateTime </span><span style="color:#E36209;--shiki-dark:#FFAB70">now</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /** 分批查询最后心跳早于 cutoff 且仍为 ONLINE 的设备 */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    List&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">DeviceHeartbeat</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#6F42C1;--shiki-dark:#B392F0">listOnlineBefore</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(LocalDateTime </span><span style="color:#E36209;--shiki-dark:#FFAB70">cutoff</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">int</span><span style="color:#E36209;--shiki-dark:#FFAB70"> batchSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DeviceEventRepository</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> save</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(StatusChangeEvent </span><span style="color:#E36209;--shiki-dark:#FFAB70">event</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// ========== 事件发布抽象：可替换为 MQ / 消息总线 ==========</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DeviceEventPublisher</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> publish</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(StatusChangeEvent </span><span style="color:#E36209;--shiki-dark:#FFAB70">event</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// ========== 设备心跳状态服务 ==========</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">@</span><span style="color:#D73A49;--shiki-dark:#F97583">Service</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">public</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DeviceHeartbeatService</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> DeviceHeartbeatRepository heartbeatRepository;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> DeviceEventRepository eventRepository;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> final</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> DeviceEventPublisher eventPublisher;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Value</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"${iot.heartbeat-timeout-seconds:90}"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> heartbeatTimeoutSeconds;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Value</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"${iot.offline-scan-batch-size:500}"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> offlineScanBatchSize;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Value</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"${iot.event-keep-days:30}"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> eventKeepDays;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DeviceHeartbeatService</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(DeviceHeartbeatRepository </span><span style="color:#E36209;--shiki-dark:#FFAB70">heartbeatRepository</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                                  DeviceEventRepository </span><span style="color:#E36209;--shiki-dark:#FFAB70">eventRepository</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                                  DeviceEventPublisher </span><span style="color:#E36209;--shiki-dark:#FFAB70">eventPublisher</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.heartbeatRepository </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> heartbeatRepository;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.eventRepository </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> eventRepository;</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">        this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.eventPublisher </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> eventPublisher;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 处理一次心跳上报：乱序保护、刷新心跳、必要时迁移为上线并发事件。</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     *</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * </span><span style="color:#D73A49;--shiki-dark:#F97583">@param</span><span style="color:#E36209;--shiki-dark:#FFAB70"> deviceId</span><span style="color:#6A737D;--shiki-dark:#6A737D">  设备编号</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * </span><span style="color:#D73A49;--shiki-dark:#F97583">@param</span><span style="color:#E36209;--shiki-dark:#FFAB70"> seq</span><span style="color:#6A737D;--shiki-dark:#6A737D">       设备本地单调递增序号</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * </span><span style="color:#D73A49;--shiki-dark:#F97583">@param</span><span style="color:#E36209;--shiki-dark:#FFAB70"> sessionId</span><span style="color:#6A737D;--shiki-dark:#6A737D"> 当前长连接会话标识</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Transactional</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> reportHeartbeat</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">deviceId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">long</span><span style="color:#E36209;--shiki-dark:#FFAB70"> seq</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, String </span><span style="color:#E36209;--shiki-dark:#FFAB70">sessionId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        LocalDateTime now </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> LocalDateTime.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">now</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 以服务端时间为准，不采信设备时钟</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        Optional&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">DeviceHeartbeat</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> existing </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> heartbeatRepository.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">findByDeviceId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(deviceId);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 未知设备：首次上报，直接建记录置在线并记录上线事件</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (existing.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isEmpty</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            DeviceHeartbeat hb </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> DeviceHeartbeat.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">builder</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    .</span><span style="color:#6F42C1;--shiki-dark:#B392F0">deviceId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(deviceId).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">status</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(DeviceStatus.ONLINE).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sessionId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(sessionId)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                    .</span><span style="color:#6F42C1;--shiki-dark:#B392F0">heartbeatSeq</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(seq).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">lastHeartbeatAt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(now).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">updatedAt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(now).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">build</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            heartbeatRepository.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">save</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(hb);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">            publishEvent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(deviceId, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, DeviceStatus.ONLINE, seq, now);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        DeviceHeartbeat record </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> existing.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">get</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 乱序保护：旧序号心跳直接丢弃，不刷新、不发事件</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (seq </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> record.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getHeartbeatSeq</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            return</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 条件刷新心跳：仅当 seq 不小于现有值才覆盖最后心跳时间与会话</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        heartbeatRepository.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">refreshHeartbeat</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(deviceId, seq, sessionId, now);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 原离线设备重连：CAS 迁移 OFFLINE -> ONLINE，成功才发上线事件</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (record.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getStatus</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">==</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> DeviceStatus.OFFLINE) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rows </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> heartbeatRepository.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">casStatus</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(deviceId, DeviceStatus.OFFLINE, DeviceStatus.ONLINE);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (rows </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                publishEvent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(deviceId, DeviceStatus.OFFLINE, DeviceStatus.ONLINE, seq, now);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 已在线：仅刷新心跳即可，周期心跳不产生状态事件</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /**</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 超时离线扫描：分批把心跳超时仍为在线的设备置为离线并发事件。</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     * 由定时任务按固定周期调用。</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">     */</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    @</span><span style="color:#D73A49;--shiki-dark:#F97583">Transactional</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    public</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> scanOfflineDevices</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        LocalDateTime cutoff </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> LocalDateTime.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">now</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">minusSeconds</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(heartbeatTimeoutSeconds);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        while</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            List&#x3C;</span><span style="color:#D73A49;--shiki-dark:#F97583">DeviceHeartbeat</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> timedOut </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> heartbeatRepository.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">listOnlineBefore</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(cutoff, offlineScanBatchSize);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (timedOut.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isEmpty</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                break</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">            for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (DeviceHeartbeat hb </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> timedOut) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">                // CAS 防止与正在重连的上报并发冲突</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                int</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rows </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> heartbeatRepository.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">casStatus</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(hb.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getDeviceId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(),</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                        DeviceStatus.ONLINE, DeviceStatus.OFFLINE);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (rows </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">                    publishEvent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(hb.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getDeviceId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), DeviceStatus.ONLINE,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                            DeviceStatus.OFFLINE, hb.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getHeartbeatSeq</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), LocalDateTime.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">now</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">            }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    /** 落库事件并发布订阅；事件保留周期由 event-keep-days 控制，归档清理另行处理 */</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#D73A49;--shiki-dark:#F97583"> void</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> publishEvent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(String </span><span style="color:#E36209;--shiki-dark:#FFAB70">deviceId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, DeviceStatus </span><span style="color:#E36209;--shiki-dark:#FFAB70">from</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, DeviceStatus </span><span style="color:#E36209;--shiki-dark:#FFAB70">to</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">                              long</span><span style="color:#E36209;--shiki-dark:#FFAB70"> seq</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, LocalDateTime </span><span style="color:#E36209;--shiki-dark:#FFAB70">occurredAt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        StatusChangeEvent event </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> StatusChangeEvent.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">builder</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                .</span><span style="color:#6F42C1;--shiki-dark:#B392F0">eventId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">generateId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">deviceId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(deviceId).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">fromStatus</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(from).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">toStatus</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(to)</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">                .</span><span style="color:#6F42C1;--shiki-dark:#B392F0">seq</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(seq).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">occurredAt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(occurredAt).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">build</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        eventRepository.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">save</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(event);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        eventPublisher.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">publish</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(event);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    private</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> String </span><span style="color:#6F42C1;--shiki-dark:#B392F0">generateId</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        return</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> "EVT"</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> System.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">currentTimeMillis</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h3 id="配置项applicationyml">配置项（application.yml）</h3>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="yaml"><code><span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">iot</span><span style="color:#24292E;--shiki-dark:#E1E4E8">:</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">  heartbeat-timeout-seconds</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">90</span><span style="color:#6A737D;--shiki-dark:#6A737D">     # 心跳超时阈值（秒），超过未收到心跳判定离线；需大于正常心跳间隔并留抖动冗余</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">  offline-scan-batch-size</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">500</span><span style="color:#6A737D;--shiki-dark:#6A737D">     # 超时扫描每批拉取的设备数量，控制单批数据库压力</span></span>
+<span class="line"><span style="color:#22863A;--shiki-dark:#85E89D">  event-keep-days</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">30</span><span style="color:#6A737D;--shiki-dark:#6A737D">               # 状态变更事件保留天数，超期后由归档/清理任务处理</span></span></code></pre>
+<h2 id="四要点总结">四、要点总结</h2>
+<ol>
+<li><strong>在线状态靠心跳时间戳驱动，而非连接状态硬绑定</strong>：以服务端接收时间记录最后心跳，超时阈值兜底判定离线；长连接断开与心跳超时是两个信号，不能简单等同。</li>
+<li><strong>序号 + CAS 解决并发与乱序</strong>：单调递增 <code>seq</code> 丢弃旧包、避免重复刷新；上下线状态迁移用条件更新，只有迁移成功才发事件，并发重连与扫描不会产生重复通知。</li>
+<li><strong>离线判定要有容忍窗口并分批扫描</strong>：阈值大于心跳间隔以吸收弱网抖动；扫描任务分批拉取、循环处理，避免一次性扫全表把数据库打满。</li>
+<li><strong>状态变更事件与主链路解耦</strong>：上下线事件落库后经总线发布给告警、看板、控制等业务；事件消费失败不阻塞心跳处理，可重试或补偿。</li>
+<li><strong>设备时钟不可信、会话要跟随重连更新</strong>：心跳时间一律用服务端时间；重连后同步刷新 sessionId，便于问题排查时定位连接归属；首次上报的未知设备自动建档上线。</li>
+</ol> <div class="post-copyright"> <p><strong>本文标题：</strong>IoT 设备心跳与在线状态：心跳上报、超时离线判定与状态变更通知</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/iot-device-heartbeat-online-status/">https://zhanzhenguan.github.io/blog/iot-device-heartbeat-online-status/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-13T00:00:00.000Z">2026-12-13</time> </div> <a class="title" href="/blog/lifestyle-sms-verification-code-ratelimit/">短信验证码：发送限流、有效期校验与防刷锁定</a> <p>短信验证码是注册、登录、换绑、找回密码等链路的身份确认手段，核心风险在于短信盗刷、重复轰炸与暴力猜解。系统需在发送侧做重发间隔与日发送上限限流，验证码加密存储并设有效期，校验侧限制尝试次数、超限锁定，成功后一次性失效。本文围绕发送限流、验证码状态机、幂等下发与防猜解锁定，结合流程图、状态图、ER 图与 Spring Boot 业务代码，梳理验证码链路在高并发与恶意刷取下保证安全、可控、可追溯的工程落地思路。</p> </li><li> <div class="meta"> <time datetime="2026-12-11T00:00:00.000Z">2026-12-11</time> </div> <a class="title" href="/blog/enterprise-oa-approval-flow-node-routing/">OA 审批流：节点流转、会签或签与驳回撤回</a> <p>OA 审批流解决企业内单据逐级审批的流转问题：发起人提交后按流程定义生成审批节点，单人、会签、或签三类节点按不同通过规则推进，支持驳回、撤回、超时提醒与状态留痕。本文围绕审批实例与节点状态机、会签/或签汇总规则、并发审批与幂等记录，结合流程图、状态图、ER 图与 Spring Boot 业务代码，梳理审批链路在多人并行、重复提交与异常撤回下保证状态一致、不重复审批的工程要点。</p> </li><li> <div class="meta"> <time datetime="2026-12-09T00:00:00.000Z">2026-12-09</time> </div> <a class="title" href="/blog/travel-ride-dispatch-order-matching/">网约车派单与抢单：订单撮合、司机接单确认与取消改派</a> <p>乘客发单后，平台按位置、接单意愿与评分撮合附近司机，司机接单确认后进入行程，接单冲突、超时未接与取消改派都要有明确状态流转。本文围绕订单与司机状态机、派单撮合规则、并发接单保护与超时重派，结合时序图、状态图、ER 图与 Spring Boot 业务代码，梳理网约车出行链路在高并发撮合下保证一单一司机、状态可追溯的工程要点。</p> </li> </ul> </section><nav class="post-nav"> <span></span> <a class="next" href="/blog/lifestyle-sms-verification-code-ratelimit/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">短信验证码：发送限流、有效期校验与防刷锁定</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"IoT 设备心跳与在线状态：心跳上报、超时离线判定与状态变更通知","description":"物联网设备周期上报心跳，平台据此维护在线与离线状态，支撑远程控制、掉线告警与看板展示。弱网下设备会抖动、重连甚至乱序上报，接收侧需按序列去旧刷新心跳，以服务端时间判定超时，用条件更新保证状态迁移并发安全，并在上下线时产出可订阅的状态变更事件。本文围绕心跳上报、超时扫描、状态机与事件通知，结合流程图、时序图、状态图、ER 图与 Spring Boot 代码，梳理在线状态管理的落地思路。","datePublished":"2026-12-14T00:00:00.000Z","dateModified":"2026-12-14T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/iot-device-heartbeat-online-status/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>
