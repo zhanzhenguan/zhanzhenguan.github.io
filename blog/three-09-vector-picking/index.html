@@ -1,0 +1,554 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Vector3 是 three.js 里位置、方向、位移的统一载体，长度、归一化、加减、点积叉积决定了距离与朝向判断。鼠标交互的核心是射线拾取：用画布自身的矩形把屏幕坐标换算成 NDC，Raycaster 从相机沿视线发出射线与场景求交，得到按距离排好序的命中列表。ArrowHelper 与 Box3Helper 用来可视化方向与包围盒。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="三维向量与射线拾取：Vector3 运算、Raycaster 点中物体"><meta property="og:description" content="Vector3 是 three.js 里位置、方向、位移的统一载体，长度、归一化、加减、点积叉积决定了距离与朝向判断。鼠标交互的核心是射线拾取：用画布自身的矩形把屏幕坐标换算成 NDC，Raycaster 从相机沿视线发出射线与场景求交，得到按距离排好序的命中列表。ArrowHelper 与 Box3Helper 用来可视化方向与包围盒。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/three-09-vector-picking/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>三维向量与射线拾取：Vector3 运算、Raycaster 点中物体</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/three-js/">Three.js</a>  <span class="sep">/</span> <span class="current">三维向量与射线拾取：Vector3 运算、Raycaster 点中物体</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>三维向量与射线拾取：Vector3 运算、Raycaster 点中物体</h1> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026年12月15日</time>  <span>· 约 10 分钟</span> <span>· 3502 字</span> <span class="meta-tags"> <a class="tag" href="/tags/three-js/">#Three.js</a><a class="tag" href="/tags/webgl/">#WebGL</a><a class="tag" href="/tags/javascript/">#JavaScript</a><a class="tag" href="/tags/3d/">#3D</a><a class="tag" href="/tags/vector3/">#Vector3</a><a class="tag" href="/tags/raycaster/">#Raycaster</a><a class="tag" href="/tags/c6cb98cd/">#拾取</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Three.js 学习笔记 </div> <ol> <li><a href="/blog/three-01-overview-setup/">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</a></li><li><a href="/blog/three-02-first-scene/">第一个 3D 场景：场景、相机、渲染器与渲染循环</a></li><li><a href="/blog/three-03-coordinate-scenegraph/">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</a></li><li><a href="/blog/three-04-geometry-mesh/">几何体与网格模型：内置形状、顶点数据与多实例复用</a></li><li><a href="/blog/three-05-materials-textures/">材质与贴图：Basic、Lambert、Phong、Standard 怎么选，纹理怎么贴</a></li><li><a href="/blog/three-06-lights-shadows/">灯光与阴影：环境光、平行光、点光源、聚光，阴影怎么真正投出来</a></li><li><a href="/blog/three-07-camera-controls/">相机与交互控制器：透视/正交投影、视锥范围与 OrbitControls 拖拽</a></li><li><a href="/blog/three-08-animation-clock/">动画循环与时间：Clock 帧间隔、状态推进与 AnimationMixer</a></li><li class="current">三维向量与射线拾取：Vector3 运算、Raycaster 点中物体（本文）</li><li><a href="/blog/three-10-model-loader/">加载 3D 模型：GLTF/OBJ、Draco 压缩、背景天空盒与资源释放</a></li><li><a href="/blog/three-11-post-processing/">后期处理与界面叠加：EffectComposer 通道、HTML 对齐 3D、透明排序</a></li><li><a href="/blog/three-12-optimization-webgpu/">性能优化、调试排错与 WebGPU/WebXR 方向</a></li> </ol> </div> <p>上一篇把时间交给了 <code>Clock</code>，画面终于按秒推进，不再随帧率漂移。能让东西动起来之后，交互立刻变成下一个问题：用户在画布上点了一下，点到的到底是哪个物体？</p>
+<p>这一篇解决两件互相关联的事。先补齐向量运算——距离怎么算、朝向怎么判断、法线怎么求；再用这套工具做射线拾取，把屏幕上的一个点变成场景里的一条射线，找出它最先撞到的模型。拾取是高亮、点选、拖拽、弹出信息卡这类交互的共同底座，写法固定，坑也集中。</p>
+<h2 id="向量与矩阵谁负责什么">向量与矩阵：谁负责什么</h2>
+<p>three.js 的数学类不多，但容易用错地方。先把分工理清：</p>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>典型用途</th>
+<th>常见出现位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Vector2</code></td>
+<td>屏幕坐标、NDC、UV、二维尺寸</td>
+<td>鼠标位置、<code>texture.repeat</code>、<code>setFromCamera</code> 的第一个参数</td>
+</tr>
+<tr>
+<td><code>Vector3</code></td>
+<td>位置、方向、缩放、法线、速度</td>
+<td><code>position</code>、<code>scale</code>、<code>getWorldDirection</code>、几何体顶点</td>
+</tr>
+<tr>
+<td><code>Vector4</code></td>
+<td>齐次坐标、四分量自定义属性</td>
+<td><code>Plane</code>、<code>BufferAttribute</code> 四通道数据</td>
+</tr>
+<tr>
+<td><code>Matrix3</code></td>
+<td>法线变换（逆转置矩阵）</td>
+<td><code>mesh.normalMatrix</code></td>
+</tr>
+<tr>
+<td><code>Matrix4</code></td>
+<td>位移 + 旋转 + 缩放、投影</td>
+<td><code>object.matrix</code>、<code>camera.projectionMatrix</code></td>
+</tr>
+<tr>
+<td><code>Quaternion</code></td>
+<td>旋转，避免万向锁</td>
+<td><code>object.quaternion</code></td>
+</tr>
+<tr>
+<td><code>Euler</code></td>
+<td>人读的旋转角度</td>
+<td><code>object.rotation</code></td>
+</tr>
+</tbody>
+</table>
+<p>日常代码里 90% 的时间只碰 <code>Vector3</code> 和 <code>Matrix4</code>。<code>Vector2</code> 在交互里出现频率很高，因为鼠标和 NDC 天生是二维的；<code>Vector4</code> 基本只在读模型属性和写自定义着色器时才会遇到。</p>
+<p>要建立一个习惯：<code>position</code>、<code>rotation</code>、<code>scale</code> 只是「意图」，真正参与渲染的是 <code>matrix</code>。引擎在每帧的 <code>updateMatrixWorld</code> 里把三者合成矩阵。所以你改 <code>position</code> 后立刻读 <code>matrix</code>，读到的可能还是上一帧的值——需要精确值就手动调 <code>object.updateMatrixWorld(true)</code>，或者直接读 <code>object.matrixWorld</code> 配合一次更新。</p>
+<h2 id="常用运算速查">常用运算速查</h2>
+<p><code>Vector3</code> 的方法分成两类，这是后面所有坑的根源：<strong>返回新对象的</strong>和<strong>原地改自己的</strong>。</p>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>是否改自己</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>length()</code></td>
+<td>否</td>
+<td>模长，内部要开平方</td>
+</tr>
+<tr>
+<td><code>lengthSq()</code></td>
+<td>否</td>
+<td>模长平方，只做比较时用它，省一次开方</td>
+</tr>
+<tr>
+<td><code>normalize()</code></td>
+<td>是</td>
+<td>长度缩成 1，保留方向</td>
+</tr>
+<tr>
+<td><code>add(v)</code> / <code>sub(v)</code></td>
+<td>是</td>
+<td>加减，原地</td>
+</tr>
+<tr>
+<td><code>addScaledVector(v, s)</code></td>
+<td>是</td>
+<td>等价于 <code>add(v × s)</code>，一次算完</td>
+</tr>
+<tr>
+<td><code>multiplyScalar(s)</code></td>
+<td>是</td>
+<td>数乘</td>
+</tr>
+<tr>
+<td><code>dot(v)</code></td>
+<td>否</td>
+<td>点积，返回数字</td>
+</tr>
+<tr>
+<td><code>cross(v)</code></td>
+<td>是</td>
+<td>叉积，结果写进自己</td>
+</tr>
+<tr>
+<td><code>distanceTo(v)</code></td>
+<td>否</td>
+<td>两点距离</td>
+</tr>
+<tr>
+<td><code>angleTo(v)</code></td>
+<td>否</td>
+<td>两向量夹角（弧度），内部先归一化</td>
+</tr>
+<tr>
+<td><code>clone()</code></td>
+<td>新对象</td>
+<td>深拷贝一份</td>
+</tr>
+<tr>
+<td><code>copy(v)</code></td>
+<td>是</td>
+<td>覆盖自己的值</td>
+</tr>
+<tr>
+<td><code>lerp(v, t)</code></td>
+<td>是</td>
+<td>线性插值，<code>t</code> 在 0~1</td>
+</tr>
+<tr>
+<td><code>applyMatrix4(m)</code></td>
+<td>是</td>
+<td>用矩阵变换（含平移）</td>
+</tr>
+<tr>
+<td><code>applyQuaternion(q)</code></td>
+<td>是</td>
+<td>用四元数旋转方向</td>
+</tr>
+<tr>
+<td><code>project(camera)</code></td>
+<td>是</td>
+<td>世界坐标 → NDC</td>
+</tr>
+<tr>
+<td><code>setFromMatrixPosition(m)</code></td>
+<td>是</td>
+<td>从矩阵里取出平移分量</td>
+</tr>
+</tbody>
+</table>
+<p>两个细节值得单独说。</p>
+<p><code>lengthSq()</code> 不只是省性能。做「是否在半径内」这类判断时，<code>a.distanceToSquared(b) &#x3C; r * r</code> 完全等价于比较距离，但避开了开方带来的浮点误差，结果更干净。</p>
+<p><code>angleTo()</code> 看起来比自己写 <code>Math.acos(a.dot(b))</code> 更方便，但两者有区别：<code>angleTo</code> 会对参数做归一化，写 <code>dot</code> 时你得自己保证两个向量都是单位向量，否则算出来的是「长度积乘余弦」，<code>acos</code> 直接爆出 <code>NaN</code>。零点几秒的排查时间常常就花在这种地方。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> a</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Vector3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> b</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Vector3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">6</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 只做比较，不开方</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> near</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> a.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">distanceToSquared</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(b) </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 25</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 求方向：先 clone，否则 a 会被改掉</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> dir</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> a.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">clone</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sub</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(b).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">normalize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 夹角：两个向量都归一化后再 acos，或者直接用 angleTo</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> angle</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> a.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">clone</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">normalize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">angleTo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(b.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">clone</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">normalize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span></code></pre>
+<h2 id="点积与叉积朝向法线夹角">点积与叉积：朝向、法线、夹角</h2>
+<p>点积的几何定义是 <code>|a| × |b| × cosθ</code>。这个式子藏着三个实用结论：</p>
+<ul>
+<li><strong>符号判断前后</strong>：<code>dot > 0</code> 大致同向，<code>dot = 0</code> 垂直，<code>dot &#x3C; 0</code> 反向；</li>
+<li><strong>归一化后直接是余弦</strong>，所以拿它和 <code>cos(阈值角)</code> 比较就能判断「在不在视野锥内」；</li>
+<li><strong>投影长度</strong>：<code>a.dot(b) / b.length()</code> 是 <code>a</code> 在 <code>b</code> 方向上的投影长度，做相机跟随、滑动约束时常用。</li>
+</ul>
+<p>叉积的结果是同时垂直于两者的向量，模长等于「两向量张成的平行四边形面积」。用途更偏几何：求三角面法线、判断左右侧、构造正交基。右手坐标系下，<code>a × b</code> 指向 <code>a</code> 转到 <code>b</code> 的方向卷曲时大拇指的方向。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 1) 炮台绕 Y 轴对准目标：不用四元数，直接算偏角</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> dx</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> target.position.x </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> turret.position.x;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> dz</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> target.position.z </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> turret.position.z;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">turret.rotation.y </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">atan2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(dx, dz);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 模型前向为 +Z 时成立</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 2) 判断目标是否在炮口前方（点积即余弦）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> forward</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Vector3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">applyQuaternion</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(turret.quaternion);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> toTarget</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> target.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">clone</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sub</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(turret.position).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">normalize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> cosHalfFov</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">cos</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.MathUtils.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">degToRad</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">45</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (forward.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">dot</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(toTarget) </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cosHalfFov) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'在 90 度视野内'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 3) 由三个顶点求面法线（注意 ab 会被叉积改写）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> ab</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> b.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">clone</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sub</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(a);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> ac</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> c.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">clone</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sub</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(a);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> normal</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ab.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">clone</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">cross</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ac).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">normalize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span></code></pre>
+<p>第 3 段代码特别容易写错：<code>cross</code> 是原地方法，<code>ab.cross(ac)</code> 会把 <code>ab</code> 变成法线。如果后面还要用 <code>ab</code> 做别的计算，结果会莫名其妙地错。要么 <code>ab.clone().cross(ac)</code>，要么干脆用 <code>new THREE.Vector3().crossVectors(ab, ac)</code>——后者是「不碰任何操作数」的写法。</p>
+<p>点积还有一个高频用法是光照直觉：Lambert 漫反射的强度就是 <code>max(0, dot(面法线, 光线方向))</code>。理解了这一点，看到「物体某一面纯黑」时就能想到是法线朝向问题，而不是先去怀疑灯光位置。</p>
+<h2 id="为什么运算前必须-clone">为什么运算前必须 clone</h2>
+<p><code>position</code> 不是普通数字，它是物体状态本身。用 <code>position</code> 当临时变量，等于把物体的位置当草稿纸：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 错：这一行执行完，mesh 已经被挪到 player 的位置</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> dir</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mesh.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sub</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(player.position).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">normalize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 对：临时算方向，不动原对象</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> dir</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mesh.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">clone</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sub</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(player.position).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">normalize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span></code></pre>
+<p>同样的错误在链式写法里更隐蔽：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> toPlayer</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> enemy.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">clone</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sub</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(player.position);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">enemy.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">lookAt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(player.position);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 后面每帧都想用 toPlayer，但它已经在第一次计算中被 normalize 改过</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> dist</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> toPlayer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">length</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 恒为 1，不是真实距离</span></span></code></pre>
+<p>第二条经验是<strong>别在循环里 new</strong>。第 8 篇提过，渲染循环每秒跑 60 次，每次分配都会被放大成 GC 压力。拾取、跟随、朝向判断这类每帧都要算的逻辑，把临时向量提到循环外反复复用：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> scratchDir</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Vector3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> scratchPos</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Vector3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAnimationLoop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  mesh.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getWorldPosition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scratchPos);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  scratchDir.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">copy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(targetPos).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sub</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scratchPos).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">normalize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 复用，不分配</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  arrow.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setDirection</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scratchDir);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, camera);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p><code>arrow.setDirection()</code> 接收的是方向向量，内部会自己归一化并保留一份副本，所以复用 <code>scratchDir</code> 是安全的。</p>
+<h2 id="从屏幕坐标到射线">从屏幕坐标到射线</h2>
+<p>拾取的本质是一次坐标翻译：屏幕像素 → NDC → 相机空间中的一条射线 → 与场景求交。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart LR</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["pointerdown 事件"] --> B["clientX / clientY&#x3C;br/>页面 CSS 像素"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C["减去画布矩形偏移&#x3C;br/>除以画布宽高"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D["乘以 2 再减 1&#x3C;br/>得到 NDC，范围 -1..1"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E["setFromCamera&#x3C;br/>生成 Ray"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> F["intersectObjects&#x3C;br/>求交"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F --> G["按 distance 升序&#x3C;br/>取第一个"]</span></span></code></pre>
+<p>NDC 的原点在画布中心，<code>x</code> 向右为正，<code>y</code> 向上为正；而屏幕坐标原点在左上角、<code>y</code> 向下。所以 <code>y</code> 那一维要多取一次负号。</p>
+<p>关键在「除以画布宽高」这一步。必须用画布自己的矩形，不能直接用 <code>window.innerWidth / innerHeight</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> pointer</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Vector2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> updatePointer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">event</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> rect</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> renderer.domElement.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getBoundingClientRect</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">  // 用画布的 CSS 像素尺寸换算，天然消掉了 devicePixelRatio</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  pointer.x </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ((event.clientX </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rect.left) </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rect.width) </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#D73A49;--shiki-dark:#F97583"> -</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  pointer.y </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> -</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((event.clientY </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rect.top) </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rect.height) </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>为什么不能用窗口尺寸？因为画布常常不铺满窗口：它在布局里可能有边距、有侧栏、被限制在某个宽高比里。用窗口尺寸算出的 NDC 会整体偏移，表现就是「点哪都点不中」或者「只有点边缘才响」。这类问题的特征是：把浏览器窗口拉大或缩小，命中位置跟着变。</p>
+<p><code>getBoundingClientRect()</code> 返回的是 CSS 像素尺寸，鼠标事件的 <code>clientX/clientY</code> 也是 CSS 像素，两者相除天然约掉了 <code>devicePixelRatio</code>。所以<strong>不要</strong>再乘像素比——乘了之后在缩放屏上反而偏。同理也不用减 <code>offsetLeft</code>，<code>getBoundingClientRect</code> 已经把滚动和定位都算进去了。</p>
+<p>画布设了内边距或边框时，<code>rect</code> 里也包含了这部分；需要精确到内容区就用 <code>clientWidth</code> / <code>clientHeight</code>。三维画布一般去掉 <code>padding</code> 和 <code>border</code>，省掉这层考虑。</p>
+<h2 id="raycaster-的参数">Raycaster 的参数</h2>
+<p><code>Raycaster</code> 只有一个必需步骤：<code>setFromCamera(coords, camera)</code>。其余参数都在控制「跟谁求交、结果保留哪些」。</p>
+<table>
+<thead>
+<tr>
+<th>成员</th>
+<th>作用</th>
+<th>注意点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>setFromCamera(coords, camera)</code></td>
+<td>由相机和 NDC 生成射线</td>
+<td><code>coords</code> 是 <code>Vector2</code>，范围 <code>-1 ~ 1</code>；正交相机同样支持</td>
+</tr>
+<tr>
+<td><code>ray</code></td>
+<td>生成出的 <code>Ray</code></td>
+<td>可读 <code>origin</code>、<code>direction</code>，也能 <code>ray.at(t, target)</code> 取点</td>
+</tr>
+<tr>
+<td><code>near</code> / <code>far</code></td>
+<td>只保留该区间的命中</td>
+<td>与相机的 <code>near/far</code> 无关，是射线自己的截断</td>
+</tr>
+<tr>
+<td><code>layers</code></td>
+<td>射线只与同层物体求交</td>
+<td>物体要 <code>layers.set(1)</code>，相机也要 <code>layers.enable(1)</code> 才看得见</td>
+</tr>
+<tr>
+<td><code>params.Points.threshold</code></td>
+<td>点云的命中半径</td>
+<td>拾取点云时默认值常常太小</td>
+</tr>
+<tr>
+<td><code>params.Line.threshold</code></td>
+<td>线条的命中半径</td>
+<td>细线不调基本点不中</td>
+</tr>
+<tr>
+<td><code>intersectObject(obj, recursive)</code></td>
+<td>单个对象求交</td>
+<td>适合已知目标</td>
+</tr>
+<tr>
+<td><code>intersectObjects(arr, recursive)</code></td>
+<td>一组对象求交</td>
+<td>结果已按距离升序</td>
+</tr>
+</tbody>
+</table>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> raycaster</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Raycaster</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">raycaster.far </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 50</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 超过 50 个单位的命中直接丢弃</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> pick</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  raycaster.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setFromCamera</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(pointer, camera);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> hits</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> raycaster.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">intersectObjects</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(pickables, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hits[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">??</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 已按距离排序，第一项就是最近命中</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>near</code> / <code>far</code> 这个截断在做「近距离交互」时很好用：比如只有站在设备旁边才能操作，把 <code>far</code> 设成 3，远处的模型即使被点到也不会响应，省掉一层距离判断。</p>
+<p><code>layers</code> 是另一条隔离线。它比「只给 pickables 数组」更省：求交时射线在遍历阶段就知道这个物体不归自己管，直接跳过。前提是别忘给相机也开这一层，否则物体在场景里根本看不见。</p>
+<p>单条交记录里几个常用字段：</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>object</code></td>
+<td>命中的那个网格（可能是子节点）</td>
+</tr>
+<tr>
+<td><code>point</code></td>
+<td>世界坐标下的交点</td>
+</tr>
+<tr>
+<td><code>distance</code></td>
+<td>射线起点到交点的距离</td>
+</tr>
+<tr>
+<td><code>face</code></td>
+<td>命中的三角面，含 <code>normal</code></td>
+</tr>
+<tr>
+<td><code>uv</code></td>
+<td>交点处的贴图坐标</td>
+</tr>
+<tr>
+<td><code>instanceId</code></td>
+<td>命中 <code>InstancedMesh</code> 时是实例序号</td>
+</tr>
+</tbody>
+</table>
+<p><code>face.normal</code> 是<strong>局部空间</strong>的法线。想做「在墙面上贴弹孔」这类效果，得用 <code>intersect.object.matrixWorld</code> 把它转到世界空间，否则墙面一旋转法线就错。</p>
+<h2 id="命中之后从子网格找到根节点">命中之后：从子网格找到根节点</h2>
+<p>真实模型很少有「一个模型就是一个 Mesh」的情况。GLTF 里一个门上可能挂着把手、玻璃、铰链好几个网格，还夹着骨骼节点。<code>intersectObjects(scene.children, true)</code> 命中的是<strong>最内层</strong>的那个 Mesh，直接改它的材质只会让把手变色，门没动。</p>
+<p>标准做法是往上找根节点。加载时给每个网格打标记最省事：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 加载完成后统一打标：每个网格都知道自己属于哪个可交互对象</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">model.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">traverse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">obj</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#24292E;--shiki-dark:#E1E4E8">obj.isMesh) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  obj.userData.pickId </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'device-a'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 业务标识</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  obj.userData.pickRoot </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> model;      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 指回根节点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 命中时直接取根，不用回溯</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> hit</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> raycaster.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">intersectObjects</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(pickables, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">];</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> root</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hit?.object.userData.pickRoot </span><span style="color:#D73A49;--shiki-dark:#F97583">??</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hit?.object;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (root) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'选中设备：'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, root.userData.pickId);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>如果模型是外部传入、不方便提前打标，就按父节点链向上回溯，直到命中一个带业务标记的节点：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> findPickRoot</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">object</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  let</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> object;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  while</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (node.userData.pickRoot) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 约定：根节点带这个字段</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    node </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> node.parent;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>回溯要有终止条件。常见写法是「一直找到 <code>scene</code> 就停」，但如果场景里还套了一层控制器 <code>Group</code>（比如 OrbitControls 的 target 组、或者动画混合器的根），回溯可能一路爬到场景顶层，把所有点击都归成同一个对象。用显式标记比用层级深度可靠。</p>
+<p>还有一个连带问题：<strong>高亮要改材质，但材质常常是共享的</strong>。用 <code>clone()</code> 复制出来的网格共用同一个 <code>Material</code> 实例，改一个的颜色，所有副本一起变。要么给每个对象单独 <code>material.clone()</code>（注意这也会多一次纹理共享、多一份显存里的材质开销），要么用 <code>mesh.material = highlightMaterial</code> 整体替换、离开时换回去。</p>
+<h2 id="pointermove-节流与-hover-高亮">pointermove 节流与 hover 高亮</h2>
+<p><code>pointermove</code> 在高端鼠标上每秒能触发 120 次以上。每次事件都做一次递归求交，等于每秒跑 120 次几何遍历，主线程会被压满，表现是「鼠标一动画面就卡」。</p>
+<p>正确做法是把「记录坐标」和「做计算」拆开：事件里只存坐标并打个标记，真正的求交放到渲染循环里，一帧最多一次。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">let</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pointerDirty </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">let</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hovered </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> highlight</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Color</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0xff8a3d</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.domElement.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addEventListener</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'pointermove'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, (</span><span style="color:#E36209;--shiki-dark:#FFAB70">event</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  updatePointer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(event);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  pointerDirty </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 只置位，不在这儿求交</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> updateHover</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  raycaster.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setFromCamera</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(pointer, camera);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> hit</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> raycaster.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">intersectObjects</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(pickables, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">];</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> next</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hit </span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (hit.object.userData.pickRoot </span><span style="color:#D73A49;--shiki-dark:#F97583">??</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hit.object) </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (next </span><span style="color:#D73A49;--shiki-dark:#F97583">===</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hovered) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 目标没变，别去碰材质</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (hovered) hovered.material.color.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">copy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(hovered.userData.baseColor);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (next) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    next.userData.baseColor </span><span style="color:#D73A49;--shiki-dark:#F97583">??=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> next.material.color.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">clone</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 首次进入时存下原色</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    next.material.color.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">copy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(highlight);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  hovered </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> next;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.domElement.style.cursor </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> next </span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'pointer'</span><span style="color:#D73A49;--shiki-dark:#F97583"> :</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'default'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAnimationLoop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (pointerDirty) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    pointerDirty </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    updateHover</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, camera);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p>三个要点：</p>
+<ul>
+<li><strong>只在目标变化时改材质</strong>。<code>next === hovered</code> 就直接返回，避免每帧写一次 <code>material.color</code>——写颜色会触发 uniform 更新，量大时不是免费操作；</li>
+<li><strong>原色要在第一次进入时存下来</strong>，不能写死成白色，否则带颜色的模型离开高亮后全变白；</li>
+<li><strong><code>pointerleave</code> 要清空状态</strong>，鼠标移出画布后 <code>pointermove</code> 不再触发，最后那个高亮会一直挂着。</li>
+</ul>
+<p>如果高亮需要更丰富的表现（描边、发光），不要在 <code>pointermove</code> 里改 <code>Material</code>，改用后处理描边或者一个跟随的 <code>OutlinePass</code>，把状态判断与视觉呈现分开，逻辑会清爽很多。</p>
+<h2 id="拾取的性能边界">拾取的性能边界</h2>
+<p>拾取的开销与「参与求交的三角形总数」成正比。默认写法容易在三个地方失控：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 差：整棵场景树递归，包括地面、网格辅助线、背景</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> hits</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> raycaster.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">intersectObjects</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene.children, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 好：只给可交互对象，且它们内部不再需要递归</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> hits</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> raycaster.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">intersectObjects</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(pickables, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p><code>recursive: false</code> 的前提是 <code>pickables</code> 里的对象本身就是网格。如果可交互对象是一个 <code>Group</code>，仍然要传 <code>true</code>，否则一个都命中不了。</p>
+<p>再往下是粗筛。物体多、面数高时，先用包围盒或包围球快速排除：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> pickBox</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Box3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> pickWithBox</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  raycaster.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setFromCamera</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(pointer, camera);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> hits</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [];</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> obj</span><span style="color:#D73A49;--shiki-dark:#F97583"> of</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pickables) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    pickBox.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setFromObject</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(obj);                 </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 世界空间包围盒</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#24292E;--shiki-dark:#E1E4E8">raycaster.ray.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">intersectsBox</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(pickBox)) </span><span style="color:#D73A49;--shiki-dark:#F97583">continue</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 没碰到就跳过</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> sub</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> raycaster.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">intersectObject</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(obj, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (sub.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">length</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) hits.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">push</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(sub[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  hits.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sort</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">a</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">b</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> a.distance </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> b.distance);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> hits[</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">??</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>包围盒每帧重算也不便宜，静态物体把 <code>Box3</code> 缓存起来，只在物体移动时更新。</p>
+<p>再往上就是空间加速结构。百万三角面的模型，逐个三角形测试是不可能流畅的。业界的做法是给几何体建 BVH（层次包围盒），查询时按树状结构跳过整块不相交的区域。three.js 核心不自带这个能力，社区库 <code>three-mesh-bvh</code> 提供了 <code>computeBoundsTree()</code> 和 <code>acceleratedRaycast</code>。</p>
+<p>顺带解释一个常被误认作核心 API 的字段：<code>raycaster.firstHitOnly</code>。<strong>核心 <code>Raycaster</code> 没有这个参数</strong>，它是 <code>three-mesh-bvh</code> 在给 <code>Mesh</code> 打补丁后生效的开关。含义是「找到最近的命中就立刻返回，不再继续遍历其余三角形」——对拾取来说，我们只要最前面那个，后面的结果本来就会被丢掉，所以这个开关能砍掉大量无效计算。几何面数没到十万级，先不用考虑它。</p>
+<h2 id="用辅助对象把向量和包围盒画出来">用辅助对象把向量和包围盒画出来</h2>
+<p>调试方向判断时，打印数值往往看不出问题，把向量画出来最快：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 方向箭头：方向、起点、长度、颜色</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> arrow</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">ArrowHelper</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  dir,                    </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 必须是单位向量，内部会再归一化</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  origin,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  distance,</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  0xff5533</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  0.3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,                    </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 箭头头部长度</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  0.15</span><span style="color:#6A737D;--shiki-dark:#6A737D">                    // 箭头头部宽度</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(arrow);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 包围盒：外框线，可读地看到模型的实际占位</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> box</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Box3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setFromObject</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(model);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> boxHelper</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Box3Helper</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(box, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0xffff00</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(boxHelper);</span></span></code></pre>
+<p><code>Box3Helper</code> 持有 <code>box</code> 的引用，在 <code>updateMatrixWorld</code> 里按它更新顶点。所以模型动了之后，只要对同一个 <code>box</code> 重新调用 <code>setFromObject</code>，helper 就会跟着变；换成新 <code>Box3</code> 实例则不会。</p>
+<p>配合 <code>AxesHelper</code>，三个东西一起看：箭头指出方向对不对，包围盒看出模型是不是悬空或大得离谱，坐标轴看出父子变换有没有叠加错。</p>
+<h2 id="常见坑排查">常见坑排查</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>原因</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>点哪都点不中</td>
+<td>NDC 用了 <code>window</code> 尺寸而非画布矩形</td>
+<td>改用 <code>getBoundingClientRect()</code></td>
+</tr>
+<tr>
+<td>只有画布边缘能点中</td>
+<td>画布有内边距或边框，<code>rect</code> 与内容区不一致</td>
+<td>去掉 <code>padding/border</code>，或用 <code>clientWidth</code></td>
+</tr>
+<tr>
+<td>缩放屏上偏移</td>
+<td>多乘了一次 <code>devicePixelRatio</code></td>
+<td>用 CSS 像素尺寸，不要乘像素比</td>
+</tr>
+<tr>
+<td>Y 轴上下颠倒</td>
+<td>忘了给 NDC 的 <code>y</code> 取负</td>
+<td><code>y = -(…) * 2 + 1</code></td>
+</tr>
+<tr>
+<td>命中不到 Group 里的网格</td>
+<td><code>recursive</code> 传了 <code>false</code></td>
+<td>传 <code>true</code>，或把可交互对象改成网格</td>
+</tr>
+<tr>
+<td>点中模型只亮了一个零件</td>
+<td>命中的是子网格</td>
+<td>用 <code>userData.pickRoot</code> 回溯到根</td>
+</tr>
+<tr>
+<td>高亮后一片模型都变色</td>
+<td>材质被多个网格共享</td>
+<td><code>material.clone()</code> 或整体替换材质</td>
+</tr>
+<tr>
+<td>鼠标移动时掉帧</td>
+<td><code>pointermove</code> 里直接求交</td>
+<td>置位标记，循环里一帧算一次</td>
+</tr>
+<tr>
+<td>鼠标移出画布后仍高亮</td>
+<td>没监听 <code>pointerleave</code></td>
+<td>离开时清空 <code>hovered</code></td>
+</tr>
+<tr>
+<td>点云/线条点不中</td>
+<td><code>params</code> 阈值太小</td>
+<td>调 <code>params.Points.threshold</code></td>
+</tr>
+<tr>
+<td>方向箭头永远不变</td>
+<td>复用的临时向量被别处改写</td>
+<td>检查是否漏了 <code>clone()</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="收尾">收尾</h2>
+<p>向量解决「距离多远、朝哪走、正不正对」，射线解决「点中了谁」。整条链路是固定的：用画布矩形算 NDC，<code>setFromCamera</code> 生成射线，对一组精确挑选的对象求交，命中后回溯到业务根节点。</p>
+<p>预期效果：鼠标在模型上移动时，只有指针下的那个对象变色、光标变成手型，移出后恢复原色；控制台里按距离升序打印命中的对象名与距离；点到空处命中列表为空；鼠标从 144Hz 高频移动时帧率不掉。把 <code>raycaster.far</code> 调成一个很小的值再点，远处的模型应该不再响应，这是验证参数生效最快的办法。</p>
+<p>下一篇讲模型加载：GLTF/OBJ 怎么读进来、Draco 压缩怎么解码、模型尺寸怎么按包围盒归一，以及天空盒背景和资源释放。</p>
+<h2 id="参考资料">参考资料</h2>
+<ul>
+<li><a href="https://threejs.org/docs/#api/en/math/Vector3">Vector3</a></li>
+<li><a href="https://threejs.org/docs/#api/en/math/Vector2">Vector2</a></li>
+<li><a href="https://threejs.org/docs/#api/en/math/Matrix4">Matrix4</a></li>
+<li><a href="https://threejs.org/docs/#api/en/core/Raycaster">Raycaster</a></li>
+<li><a href="https://threejs.org/docs/#api/en/math/Ray">Ray</a></li>
+<li><a href="https://threejs.org/docs/#api/en/math/Box3">Box3</a></li>
+<li><a href="https://threejs.org/docs/#api/en/helpers/ArrowHelper">ArrowHelper</a></li>
+<li><a href="https://threejs.org/docs/#api/en/helpers/Box3Helper">Box3Helper</a></li>
+<li><a href="https://threejs.org/docs/#api/en/core/Layers">Layers</a></li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>三维向量与射线拾取：Vector3 运算、Raycaster 点中物体</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/three-09-vector-picking/">https://zhanzhenguan.github.io/blog/three-09-vector-picking/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-01-overview-setup/">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</a> <p>three.js 把底层 WebGL/WebGPU 的缓冲、矩阵、着色器封装成一套 JS API，让场景、相机、材质、灯光都能用对象组合出来。先分清它站在哪一层、能做什么、不做什么，再用 npm + Vite 或 CDN importmap 把工程搭起来，最后对齐版本、addons 路径、本地服务器这几件容易踩的事。</p> </li><li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-02-first-scene/">第一个 3D 场景：场景、相机、渲染器与渲染循环</a> <p>three.js 出画面只需要三样东西：装物体的 Scene、决定视角的 Camera、把两者投影到画布的 Renderer。用一个旋转立方体串起几何体、材质、网格模型的组合方式，再讲清 setAnimationLoop 的动画循环、Clock 的 delta 推进、画布尺寸与像素比这几块必备的样板代码，最后给出白屏问题的排查表。</p> </li><li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-03-coordinate-scenegraph/">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</a> <p>three.js 使用右手坐标系，X 朝右、Y 朝上、Z 朝向观察者，正旋转遵循右手定则。每个物体继承 Object3D 的 position、rotation、quaternion、scale，本地矩阵按 T·R·S 合成后逐级叠加到世界坐标。用 Group 把物体组织成场景树，父节点变换作用于全部子节点，这是搭复合模型的基础。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/three-08-animation-clock/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">动画循环与时间：Clock 帧间隔、状态推进与 AnimationMixer</div> </a> <a class="next" href="/blog/three-10-model-loader/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">加载 3D 模型：GLTF/OBJ、Draco 压缩、背景天空盒与资源释放</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"三维向量与射线拾取：Vector3 运算、Raycaster 点中物体","description":"Vector3 是 three.js 里位置、方向、位移的统一载体，长度、归一化、加减、点积叉积决定了距离与朝向判断。鼠标交互的核心是射线拾取：用画布自身的矩形把屏幕坐标换算成 NDC，Raycaster 从相机沿视线发出射线与场景求交，得到按距离排好序的命中列表。ArrowHelper 与 Box3Helper 用来可视化方向与包围盒。","datePublished":"2026-12-15T00:00:00.000Z","dateModified":"2026-12-15T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/three-09-vector-picking/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

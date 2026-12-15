@@ -1,0 +1,418 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="性能优化先量后调：用 React DevTools Profiler 分清是渲染次数多、单次渲染重，还是 DOM 节点多，再决定要不要上 memo、useMemo、useCallback。非紧急更新交给 useTransition 与 useDeferredValue，长列表走虚拟化，列表 key 要稳定。样式在 CSS Modules、原子化 CSS、CSS-in-JS 之间按团队取舍；构建用 Vite 管环境变量、base 与分包；部署要配 history 回退与缓存头；需要首屏直出和收录时再评估 SSR 与 RSC。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="渲染性能、样式方案与构建部署：React 工程化收尾"><meta property="og:description" content="性能优化先量后调：用 React DevTools Profiler 分清是渲染次数多、单次渲染重，还是 DOM 节点多，再决定要不要上 memo、useMemo、useCallback。非紧急更新交给 useTransition 与 useDeferredValue，长列表走虚拟化，列表 key 要稳定。样式在 CSS Modules、原子化 CSS、CSS-in-JS 之间按团队取舍；构建用 Vite 管环境变量、base 与分包；部署要配 history 回退与缓存头；需要首屏直出和收录时再评估 SSR 与 RSC。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/react-10-performance-build/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>渲染性能、样式方案与构建部署：React 工程化收尾</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/react/">React</a>  <span class="sep">/</span> <span class="current">渲染性能、样式方案与构建部署：React 工程化收尾</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>渲染性能、样式方案与构建部署：React 工程化收尾</h1> <div class="meta"> <time datetime="2023-10-20T00:00:00.000Z">2023年10月20日</time>  <span>· 约 10 分钟</span> <span>· 3480 字</span> <span class="meta-tags"> <a class="tag" href="/tags/react/">#React</a><a class="tag" href="/tags/javascript/">#JavaScript</a><a class="tag" href="/tags/9abfe4a0/">#前端</a><a class="tag" href="/tags/c2f42bd2/">#性能优化</a><a class="tag" href="/tags/vite/">#Vite</a><a class="tag" href="/tags/ssr/">#SSR</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：React 学习笔记 </div> <ol> <li><a href="/blog/react-01-overview-setup/">React 是什么：组件模型、React 19 与 Vite 工程搭建</a></li><li><a href="/blog/react-02-jsx-rendering/">JSX 标记：表达式嵌入、样式绑定、条件与列表渲染</a></li><li><a href="/blog/react-03-props/">Props：向下传数据、只读约定、默认值与 children</a></li><li><a href="/blog/react-04-state-usestate/">状态与 useState：不可变更新、状态提升与受控组件</a></li><li><a href="/blog/react-05-event-handlers/">事件处理：合成事件、传参与表单提交</a></li><li><a href="/blog/react-06-effect-useeffect/">useEffect 副作用：依赖数组、清理函数与请求竞态</a></li><li><a href="/blog/react-07-ref-context/">ref 与 Context：引用 DOM、持久值与跨层传值</a></li><li><a href="/blog/react-08-custom-hooks/">自定义 Hook 与 Hooks 规则：逻辑复用、返回值设计与组合</a></li><li><a href="/blog/react-09-router-data-error/">路由、loader 与错误边界：React Router v7 的数据模式</a></li><li class="current">渲染性能、样式方案与构建部署：React 工程化收尾（本文）</li> </ol> </div> <p>上一篇把路由、数据和兜底接齐，应用已经能跑完整流程。剩下的问题都不在「能不能用」，而在「用起来怎么样」：点了按钮要多久才有反应、首屏白屏几秒、样式冲突怎么隔离、上线后刷新子页面会不会 404。</p>
+<p>这一篇收束到工程层：性能问题怎么定位与处理、样式方案怎么选、Vite 构建产物怎么调、部署要注意什么，以及什么时候该考虑 SSR 与 RSC。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["感觉卡"] --> B["用 Profiler 录一段"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C{"瓶颈属于哪类"}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C -->|渲染次数多| D["隔离状态 / memo / 稳定引用"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C -->|单次渲染重| E["useMemo、拆分计算、虚拟化"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C -->|网络与加载慢| F["分包、懒加载、缓存、CDN"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C -->|交互被阻塞| G["useTransition / useDeferredValue"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> H["再录一次，对比提交耗时"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> H</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F --> H</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G --> H</span></span></code></pre>
+<h2 id="先量后调">先量后调</h2>
+<p>性能优化最常见的错误不是用错 API，而是<strong>在没定位的情况下先动手</strong>。看到卡顿就顺手给每个组件加 <code>memo</code>、给每个函数加 <code>useCallback</code>，最后代码变难读、收益却说不清。</p>
+<p>先问三个问题，它们对应完全不同的解法：</p>
+<ul>
+<li><strong>渲染次数太多？</strong> 一次输入触发了整页重渲染，说明状态放得太高、或者 Context 广播范围太大；</li>
+<li><strong>单次渲染太重？</strong> 某次提交耗时几百毫秒，说明那次渲染里干了重活——过滤大数组、格式化上万行、同步计算；</li>
+<li><strong>DOM 节点太多？</strong> 页面里同时存在几千个节点，滚动就会卡，这是虚拟化要解决的。</li>
+</ul>
+<p>工具是 React DevTools 的 <strong>Profiler</strong>：点录制、做一次卡顿的操作、停止，然后看火焰图里哪次提交耗时最长，再看那个组件的 “Why did this render”（哪些 props、state 或 context 变了）。有了这份证据，“该给谁加 memo”就不再靠猜。</p>
+<p>判断顺序也值得记住：<strong>能通过调整数据位置解决的问题，不要用缓存解决；能用缓存的，不要上虚拟化；虚拟化也救不了的，才是需要换渲染策略（SSR、RSC、Canvas）的场景。</strong></p>
+<h2 id="memousememousecallback-的真实作用">memo、useMemo、useCallback 的真实作用</h2>
+<table>
+<thead>
+<tr>
+<th>接口</th>
+<th>作用</th>
+<th>有效前提</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>memo</code></td>
+<td>组件级：props 浅比较相等就跳过渲染</td>
+<td>传入的 props 引用稳定</td>
+</tr>
+<tr>
+<td><code>useMemo</code></td>
+<td>值级：依赖不变时复用上次的计算结果</td>
+<td>计算本身确实贵，或需要稳定引用</td>
+</tr>
+<tr>
+<td><code>useCallback</code></td>
+<td>函数级：依赖不变时返回同一个函数</td>
+<td>该函数要作为 props 或依赖传给下游</td>
+</tr>
+</tbody>
+</table>
+<p>三者都只是「省下重复工作」，不改变正确性。误用的代价很具体：<code>memo</code> 每次渲染都要做一次浅比较，如果 props 里有新对象，比较白做、组件照旧渲染，还多了一层包装；<code>useCallback</code> 的依赖数组写错会拿到旧闭包；层层包裹之后，读代码的人要先解开一堆缓存才能理解数据流。</p>
+<p>一段带注释的正例：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { memo, useCallback, useMemo, useState } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'react'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 只有 props 引用都不变时才真的跳过渲染</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> Row</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> memo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Row</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ </span><span style="color:#E36209;--shiki-dark:#FFAB70">item</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">onToggle</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> }) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">li</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">label</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">input</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> type</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"checkbox"</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> checked</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{item.done} </span><span style="color:#6F42C1;--shiki-dark:#B392F0">onChange</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#6F42C1;--shiki-dark:#B392F0"> onToggle</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(item.id)} /></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        {item.title}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">label</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">li</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  );</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> default</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> TodoList</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ </span><span style="color:#E36209;--shiki-dark:#FFAB70">todos</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">filter</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> }) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#005CC5;--shiki-dark:#79B8FF">keyword</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">setKeyword</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useState</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">''</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">  // 依赖为空，引用永远不变，Row 的 memo 才有意义</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> handleToggle</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useCallback</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">id</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'toggle'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, id);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }, []);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">  // 过滤是重活，且 todos 常常不变，值得缓存</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> visible</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useMemo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> todos.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">filter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">todo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> todo.title.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">includes</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(filter)),</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    [todos, filter],</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  );</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">div</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      {</span><span style="color:#6A737D;--shiki-dark:#6A737D">/* keyword 变化只重渲染这里，不影响下方的列表 */</span><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">input</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> value</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{keyword} </span><span style="color:#6F42C1;--shiki-dark:#B392F0">onChange</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{(</span><span style="color:#E36209;--shiki-dark:#FFAB70">event</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#6F42C1;--shiki-dark:#B392F0"> setKeyword</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(event.target.value)} /></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">ul</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        {visible.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">map</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">todo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">          &#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF">Row</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> key</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{todo.id} </span><span style="color:#6F42C1;--shiki-dark:#B392F0">item</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{todo} </span><span style="color:#6F42C1;--shiki-dark:#B392F0">onToggle</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{handleToggle} /></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        ))}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">ul</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">div</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  );</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>注意这段代码里三件事是配套的：<code>Row</code> 有 memo，<code>item</code> 来自 <code>useMemo</code> 的结果（引用稳定），<code>onToggle</code> 被 <code>useCallback</code> 固定。缺一条，另外两条就基本白干。反过来看，如果这个列表只有十几项，把这三个全删掉也完全没问题——省下的那点时间还不如多出来的代码复杂度值钱。</p>
+<h2 id="usetransition-与-usedeferredvalue">useTransition 与 useDeferredValue</h2>
+<p>有些操作无法靠缓存变快，比如切换筛选条件后要重渲染两万行。这时正确做法不是”算得更快”，而是<strong>让紧急的事情先做</strong>：用户敲键盘必须立刻有回显，列表慢几十毫秒可以接受。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>useTransition</code></th>
+<th><code>useDeferredValue</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>处理对象</td>
+<td>一次更新动作（包裹 <code>setState</code>）</td>
+<td>一个值（给出延后版本）</td>
+</tr>
+<tr>
+<td>常见用法</td>
+<td>切 Tab、切换筛选、路由跳转</td>
+<td>输入框关键词映射到重列表</td>
+</tr>
+<tr>
+<td>是否拿到 pending</td>
+<td>是，<code>isPending</code></td>
+<td>否，需自己比较新旧值</td>
+</tr>
+<tr>
+<td>典型位置</td>
+<td>触发更新的地方</td>
+<td>消费这个值的地方</td>
+</tr>
+</tbody>
+</table>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { useDeferredValue, useState, useTransition } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'react'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> default</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> SearchPage</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ </span><span style="color:#E36209;--shiki-dark:#FFAB70">items</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> }) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#005CC5;--shiki-dark:#79B8FF">keyword</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">setKeyword</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useState</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">''</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#005CC5;--shiki-dark:#79B8FF">tab</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">setTab</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useState</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'all'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> deferredKeyword</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useDeferredValue</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(keyword);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#005CC5;--shiki-dark:#79B8FF">isPending</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">startTransition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useTransition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> visible</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> items.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">filter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">item</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> matchKeyword</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> item.title.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">includes</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(deferredKeyword);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> matchTab</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> tab </span><span style="color:#D73A49;--shiki-dark:#F97583">===</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'all'</span><span style="color:#D73A49;--shiki-dark:#F97583"> ||</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> item.type </span><span style="color:#D73A49;--shiki-dark:#F97583">===</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> tab;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> matchKeyword </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x26;&#x26;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> matchTab;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  });</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> changeTab</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">next</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 大列表整体重渲染，标为非紧急，不阻塞点击反馈</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    startTransition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#6F42C1;--shiki-dark:#B392F0"> setTab</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(next));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">div</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">input</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> value</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{keyword} </span><span style="color:#6F42C1;--shiki-dark:#B392F0">onChange</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{(</span><span style="color:#E36209;--shiki-dark:#FFAB70">event</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#6F42C1;--shiki-dark:#B392F0"> setKeyword</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(event.target.value)} /></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">button</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> onClick</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#6F42C1;--shiki-dark:#B392F0"> changeTab</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'all'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)}>全部&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">button</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">button</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> onClick</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#6F42C1;--shiki-dark:#B392F0"> changeTab</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'note'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)}>笔记&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">button</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      {isPending </span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">span</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>筛选中…&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">span</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">ul</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        {visible.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">map</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">item</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">          &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">li</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> key</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{item.id}>{item.title}&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">li</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        ))}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">ul</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">div</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  );</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>差别在于控制权：<code>useTransition</code> 是你决定”哪次更新可以慢”，<code>useDeferredValue</code> 是你决定”哪个值可以晚一点到”。前者能拿到 pending 状态做提示，后者更适合在组件内部消化（比如渲染重列表的子组件自己延后）。</p>
+<p>它们不是性能优化，而是<strong>调度优化</strong>——总工作量没变，只是把阻塞用户输入的部分挪开了。真正的瓶颈还是得靠拆分和虚拟化。</p>
+<h2 id="长列表虚拟化与-key">长列表、虚拟化与 key</h2>
+<p>列表卡顿的两大来源，一个是节点太多，一个是 key 用错。</p>
+<p><strong>虚拟化</strong>的思路很朴素：容器高度固定，只渲染视口内可见的十几行，靠绝对定位把它们摆到正确位置，滚动时用 <code>transform</code> 位移而不是重排。需要算的东西只有三样：每行高度（固定高度最简单，变高需要测量缓存）、当前滚动偏移、超出视口再渲染几行（overscan，避免快速滚动时露白）。社区成熟库不少，思路都是这套；自己写一版通常会在”动态高度”和”滚动锚定”上翻车，所以要评估是否值得。</p>
+<p><strong>key 的问题</strong>更常见，也更隐蔽：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 反例：下标当 key，删除第一项后，剩余行的组件实例会跟着下标错位</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">{</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  todos.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">map</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">todo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">index</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF">Row</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> key</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{index} </span><span style="color:#6F42C1;--shiki-dark:#B392F0">item</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{todo} /></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  ));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 正例：稳定且唯一的业务 id</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">{</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  todos.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">map</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">todo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF">Row</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> key</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{todo.id} </span><span style="color:#6F42C1;--shiki-dark:#B392F0">item</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{todo} /></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  ));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>用下标的后果不是”渲染慢”，而是<strong>状态串位</strong>：某个输入框里的内容跑到了下一行、动画只播在错误的元素上。React 靠 key 判断”这是不是同一个东西”，key 错了判断就错了。</p>
+<p>反过来，key 还有一个正当用法——<strong>主动重置状态</strong>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 切换用户时不需要手动清空表单，换 key 就是换一个组件实例</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF">ProfileForm</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> key</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{selectedUserId} </span><span style="color:#6F42C1;--shiki-dark:#B392F0">userId</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{selectedUserId} /></span></span></code></pre>
+<p>这比在 Effect 里监听 <code>userId</code> 然后逐个 <code>setState</code> 干净得多，也和第 06 篇”你可能不需要 Effect”里的建议一致。</p>
+<h2 id="react-compiler-的定位">React Compiler 的定位</h2>
+<p>React Compiler 是构建期工具：编译时分析组件，自动插入等价的记忆化，把原本要手写的 <code>useMemo</code>、<code>useCallback</code>、<code>memo</code> 代劳掉。</p>
+<p>它改变的是”要不要手写”，不改变”要不要理解”：</p>
+<ul>
+<li><strong>该拆的状态还是要拆</strong>。把大对象放在页面顶层、让整棵树跟着一个输入框重渲染，编译器也救不了；</li>
+<li><strong>该虚拟化的长列表还是要虚拟化</strong>。它减少的是重复计算，不是节点数量；</li>
+<li><strong>手写的缓存不会失效</strong>，渐进引入时可以和编译器共存；</li>
+<li>反过来说，新项目如果已经启用编译器，就没必要”习惯性地”给每个回调包 <code>useCallback</code>。</li>
+</ul>
+<p>它是趋势，但不是免死金牌。性能问题的定位方法（Profiler、Profiler 火焰图、提交耗时）在编译器时代依然是同一套。</p>
+<h2 id="样式方案">样式方案</h2>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>特点</th>
+<th>适用</th>
+<th>注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>普通 CSS</td>
+<td>类名写在样式文件，<code>className</code> 引用</td>
+<td>静态外观、少量页面</td>
+<td>易冲突，靠命名约定</td>
+</tr>
+<tr>
+<td>CSS Modules</td>
+<td>类名编译成局部唯一标识，Vite 内置支持</td>
+<td>组件库、中型项目</td>
+<td>全局样式用 <code>:global</code></td>
+</tr>
+<tr>
+<td>原子化 CSS（如 Tailwind）</td>
+<td>工具类组合，设计令牌统一</td>
+<td>快速迭代、团队统一规范</td>
+<td>JSX 变长，需约定抽取</td>
+</tr>
+<tr>
+<td>CSS-in-JS</td>
+<td>样式与组件逻辑同文件</td>
+<td>强动态主题、复杂变体</td>
+<td>运行时开销，SSR 需框架支持</td>
+</tr>
+</tbody>
+</table>
+<p>几条实操经验：</p>
+<ul>
+<li>CSS Modules 适合”一个组件一个样式文件”，<code>styles.title</code> 天然隔离，重构时删文件不会有残留；</li>
+<li>原子化 CSS 的收益在<strong>约束</strong>：颜色、间距都从设计令牌里选，页面不会越长越花。代价是 className 很长，需要靠组件封装消化；</li>
+<li>CSS-in-JS 的运行时方案要在渲染时生成样式，对首屏和 hydration 都有成本；服务端渲染场景下需要框架配合收集样式，选之前先确认这一点；</li>
+<li>无论哪种方案，都别把”内联 style 传对象”当作常规手段——它每次渲染都是新对象，也不参与伪类和媒体查询。</li>
+</ul>
+<p>React 本身不规定样式写法。团队已有约定时，换方案的收益通常低于迁移成本。</p>
+<h2 id="构建vite-里的四件事">构建：Vite 里的四件事</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">npm</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> run</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> build</span><span style="color:#6A737D;--shiki-dark:#6A737D">     # 生产构建，产物在 dist</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">npm</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> run</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> preview</span><span style="color:#6A737D;--shiki-dark:#6A737D">   # 本地以静态服务方式预览产物</span></span></code></pre>
+<p><strong>1. 环境变量。</strong> 只有以 <code>VITE_</code> 开头的变量会被注入客户端，其余只在构建脚本里可见。读取方式是 <code>import.meta.env.VITE_API_BASE</code>，另有内置的 <code>import.meta.env.MODE</code>、<code>PROD</code>、<code>BASE_URL</code>。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// src/services/api.js</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> base</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> import</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">meta</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.env.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">VITE_API_BASE</span><span style="color:#D73A49;--shiki-dark:#F97583"> ??</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '/api'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> getArticle</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">id</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> fetch</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">`${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">base</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}/articles/${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">id</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}`</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">then</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">res</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> res.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">json</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>定义在 <code>.env</code>、<code>.env.production</code> 这类文件里。<strong>注意：注入到客户端的一切都不算秘密</strong>，密钥只能留在服务端。</p>
+<p><strong>2. base 与资源路径。</strong> 应用部署在子路径（如 <code>/app/</code>）时，构建要配 <code>base</code>，否则 JS、CSS 会 404。静态资源引用走 <code>import.meta.env.BASE_URL</code> 拼接。</p>
+<p><strong>3. 分包。</strong> 默认配置已经够用，体积超标时再手动切分：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// vite.config.js</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { defineConfig } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'vite'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> react </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '@vitejs/plugin-react'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> default</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> defineConfig</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  base: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/app/'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  build: {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    sourcemap: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    rollupOptions: {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      output: {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        manualChunks: {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">          react: [</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'react'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'react-dom'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">],</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">          router: [</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'react-router-dom'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">],</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p>把长期不变的大依赖单独切出来，利用浏览器缓存：改业务代码时，<code>react</code> 那个 chunk 的哈希不变，用户不用重新下载。</p>
+<p><strong>4. 产物分析与压缩。</strong> 构建完先看 <code>dist/assets</code> 里哪个文件最大，再决定是懒加载还是换库；需要图形化报告可以用 <code>rollup-plugin-visualizer</code>。压缩交给服务器或 CDN 做 gzip / brotli，别在打包阶段硬编进去。</p>
+<h2 id="部署静态托管与缓存">部署：静态托管与缓存</h2>
+<p>SPA 的产物就是一堆静态文件，扔到对象存储、CDN 或任意静态托管都能跑。三件事必须做对：</p>
+<p><strong>1. history 回退。</strong> <code>/detail/123</code> 这类路径在服务端并不存在真实文件，需要把未命中的请求回退到 <code>index.html</code>。nginx 上是一行 <code>try_files $uri $uri/ /index.html;</code>；托管平台则在配置里写 rewrites，把 <code>/*</code> 指向 <code>/index.html</code>。没配这一条，用户刷新子页面就是 404——本地开发看不出来，因为 dev server 已经帮你处理了。</p>
+<p><strong>2. 缓存策略分两类。</strong> 带哈希的 <code>assets/*</code> 可以设长缓存（一年，<code>immutable</code>）；<code>index.html</code> 必须不缓存或极短缓存，否则用户会一直拿到指向旧资源的旧入口。</p>
+<p><strong>3. HTTPS 与跨域。</strong> 接口在另一个域时，要么后端开 CORS，要么用同域反向代理。别在代码里写死 <code>http://localhost:3000</code>。</p>
+<h2 id="ssr-与-rsc">SSR 与 RSC</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart LR</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["应用形态"] --> B["SPA 客户端渲染&#x3C;br/>后台、工具页"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A --> C["SSR 服务端渲染&#x3C;br/>首屏直出、实时数据"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A --> D["SSG 静态生成&#x3C;br/>文档、博客、营销页"]</span></span></code></pre>
+<table>
+<thead>
+<tr>
+<th>形态</th>
+<th>渲染时机</th>
+<th>适用场景</th>
+<th>代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SPA</td>
+<td>浏览器下载 JS 后渲染</td>
+<td>后台系统、工具类应用</td>
+<td>首屏白屏，SEO 弱</td>
+</tr>
+<tr>
+<td>SSR</td>
+<td>服务端先输出 HTML，浏览器再水合</td>
+<td>首屏速度敏感、需要收录</td>
+<td>需要 Node 服务，水合不一致排查难</td>
+</tr>
+<tr>
+<td>SSG</td>
+<td>构建期生成静态 HTML</td>
+<td>文档、博客、营销页</td>
+<td>内容更新要重新构建</td>
+</tr>
+</tbody>
+</table>
+<p>React 自带服务端能力，入口分两端：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// entry-server.jsx：服务端执行，产出 HTML 字符串</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { renderToString } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'react-dom/server'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> App </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> './App'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> renderToString</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF">App</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> />);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// entry-client.jsx：浏览器执行，接管已经存在的 HTML</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { hydrateRoot } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'react-dom/client'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> App </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> './App'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">hydrateRoot</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(document.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getElementById</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'root'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">), &#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF">App</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> />);</span></span></code></pre>
+<p>水合（hydration）阶段最容易出问题的是<strong>首屏不一致</strong>：服务端输出的 HTML 与客户端首次渲染的结果不同，React 会丢弃并重建那部分 DOM，报 mismatch 告警，性能反而更差。常见来源就是直接在渲染里读”只存在于某一端”的东西：<code>Date.now()</code>、<code>Math.random()</code>、<code>localStorage</code>、<code>window</code> 尺寸、<code>navigator</code>。处理办法是初次渲染用确定的默认值，真实值放到 <code>useEffect</code> 里再更新；订阅类的数据源用 <code>useSyncExternalStore</code> 并提供 <code>getServerSnapshot</code>。</p>
+<p>实际项目基本不会手搓这套，而是用 Next.js 这类框架：路由、数据获取、渲染模式、构建部署都被约定好了，只需要按文件结构组织代码。新站点如果有首屏或收录需求，直接上框架通常更省事；已有的 SPA 后台不必为了”技术先进”迁移，收益有限而改造面很大。</p>
+<p><strong>RSC（React Server Components）</strong> 是更进一步的模型：一部分组件只在服务端执行，代码不进客户端 bundle，可以直接访问数据库；需要交互的组件用 <code>"use client"</code> 标记成客户端边界。它减少了首屏 JS 体积，但也引入了”哪些代码在哪端跑”的新心智负担，目前主要通过框架使用。理解它的思路即可，落地交给框架。</p>
+<h2 id="上线前检查清单">上线前检查清单</h2>
+<table>
+<thead>
+<tr>
+<th>检查项</th>
+<th>要看什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>路由回退</td>
+<td>history 模式下刷新子路径是否 404</td>
+</tr>
+<tr>
+<td>资源路径</td>
+<td><code>base</code> 与实际部署路径是否一致</td>
+</tr>
+<tr>
+<td>缓存头</td>
+<td><code>index.html</code> 不缓存，带哈希资源长缓存</td>
+</tr>
+<tr>
+<td>环境变量</td>
+<td>接口地址按环境注入，无本地地址残留</td>
+</tr>
+<tr>
+<td>体积</td>
+<td>首屏 chunk 大小、有无重复依赖、大库是否懒加载</td>
+</tr>
+<tr>
+<td>加载与失败</td>
+<td>每个异步区域都有加载态、空态、错误态</td>
+</tr>
+<tr>
+<td>错误兜底</td>
+<td>根路由 <code>errorElement</code> + 关键模块 <code>ErrorBoundary</code></td>
+</tr>
+<tr>
+<td>交互性能</td>
+<td>Profiler 下主要交互无长任务，输入无卡顿</td>
+</tr>
+<tr>
+<td>基础可用性</td>
+<td>按钮用 <code>button</code>、图片有 <code>alt</code>、表单有 <code>label</code>、键盘可操作</td>
+</tr>
+<tr>
+<td>监控</td>
+<td>异常上报与性能采样已接入，能定位线上问题</td>
+</tr>
+</tbody>
+</table>
+<p>清单不长，但每一条都对应过一次真实事故——尤其是第一条和第三条，本地开发永远发现不了。</p>
+<h2 id="系列收尾">系列收尾</h2>
+<p>十篇走下来，这条链路是这样的：</p>
+<ul>
+<li><strong>01–02</strong>：工程搭建与 JSX，界面怎么描述；</li>
+<li><strong>03–05</strong>：props、state、事件，数据怎么流动、交互怎么触发；</li>
+<li><strong>06–08</strong>：Effect、ref/Context、自定义 Hook，怎么和外部世界同步、怎么跨层共享、怎么复用逻辑；</li>
+<li><strong>09</strong>：路由、loader、错误边界，单页应用怎么成型；</li>
+<li><strong>10</strong>：性能、样式、构建、渲染选型，怎么稳定上线。</li>
+</ul>
+<p>如果只带走三句话，我希望是这三句。</p>
+<p><strong>第一，渲染是纯函数，一切”额外的动作”都要有明确归属。</strong> 算得出的值现算，用户的动作进事件处理函数，和外部同步的进 Effect，不驱动界面的进 ref。位置放对了，大部分 bug 根本不会出现。</p>
+<p><strong>第二，状态的形状决定代码的形状。</strong> 状态放得太高会全树重渲染，放得太低又要层层回调；能用 id 和派生表达的东西不要复制成第二份 state；复杂更新收进 reducer。重构的本质往往是搬状态。</p>
+<p><strong>第三，先测量，再优化。</strong> 无论是性能、样式方案还是渲染模式，都是取舍而不是升级。能用、好读、可维护，优先级永远高于”用了更新的技术”。</p>
+<p>这套笔记就到这。剩下的部分在项目里：写页面、读别人的代码、把 bug 修到根因上。文档永远比博客准，遇到不确定的 API，回到 react.dev 查一遍。</p>
+<h2 id="参考资料">参考资料</h2>
+<ul>
+<li>React 性能优化：<a href="https://react.dev/learn/render-and-commit">https://react.dev/learn/render-and-commit</a></li>
+<li>memo 参考：<a href="https://react.dev/reference/react/memo">https://react.dev/reference/react/memo</a></li>
+<li>useTransition 参考：<a href="https://react.dev/reference/react/useTransition">https://react.dev/reference/react/useTransition</a></li>
+<li>服务端渲染 API：<a href="https://react.dev/reference/react-dom/server">https://react.dev/reference/react-dom/server</a></li>
+<li>Vite 构建与部署：<a href="https://vite.dev/guide/build">https://vite.dev/guide/build</a></li>
+<li>React API 参考：<a href="https://react.dev/reference/react">https://react.dev/reference/react</a></li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>渲染性能、样式方案与构建部署：React 工程化收尾</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/react-10-performance-build/">https://zhanzhenguan.github.io/blog/react-10-performance-build/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2023-10-20T00:00:00.000Z">2023-10-20</time> </div> <a class="title" href="/blog/react-01-overview-setup/">React 是什么：组件模型、React 19 与 Vite 工程搭建</a> <p>React 是一套用于构建界面的 JavaScript 库，核心思路是把 UI 拆成返回标记的组件函数，由状态驱动界面更新。当前主线版本为 React 19，react 与 react-dom 必须同版本，浏览器挂载由 react-dom 渲染器完成。工程用 Vite 的 React 模板生成，入口通过 createRoot 建立根并渲染根组件，StrictMode 只在开发期开启额外检查，生产构建不会重复执行。</p> </li><li> <div class="meta"> <time datetime="2023-10-20T00:00:00.000Z">2023-10-20</time> </div> <a class="title" href="/blog/react-02-jsx-rendering/">JSX 标记：表达式嵌入、样式绑定、条件与列表渲染</a> <p>JSX 是写在 JavaScript 里的类 HTML 标记，编译后只是一次 jsx() 函数调用，产物是普通对象而不是 DOM。花括号里只能放表达式，不能写语句；标签必须闭合，多个片段要包进父节点或空标签。属性走驼峰，类名用 className，内联样式传对象。条件渲染用提前 return、三元或逻辑与组合，注意 0 &amp;&amp; 会渲染出 0；列表用 map 生成元素，并给每项稳定且唯一的 key。</p> </li><li> <div class="meta"> <time datetime="2023-10-20T00:00:00.000Z">2023-10-20</time> </div> <a class="title" href="/blog/react-03-props/">Props：向下传数据、只读约定、默认值与 children</a> <p>组件通过 props 接收父组件传入的数据和回调，props 是一次渲染的只读快照，子组件不直接修改，变更通过回调上交。默认值写在解构参数里，React 19 已不支持函数组件上的 defaultProps；children 接住夹在标签之间的内容，组合可以替代层层透传。能用 props 算出来的值不要再存成 state。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/react-08-custom-hooks/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">自定义 Hook 与 Hooks 规则：逻辑复用、返回值设计与组合</div> </a> <a class="next" href="/blog/react-09-router-data-error/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">路由、loader 与错误边界：React Router v7 的数据模式</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"渲染性能、样式方案与构建部署：React 工程化收尾","description":"性能优化先量后调：用 React DevTools Profiler 分清是渲染次数多、单次渲染重，还是 DOM 节点多，再决定要不要上 memo、useMemo、useCallback。非紧急更新交给 useTransition 与 useDeferredValue，长列表走虚拟化，列表 key 要稳定。样式在 CSS Modules、原子化 CSS、CSS-in-JS 之间按团队取舍；构建用 Vite 管环境变量、base 与分包；部署要配 history 回退与缓存头；需要首屏直出和收录时再评估 SSR 与 RSC。","datePublished":"2023-10-20T00:00:00.000Z","dateModified":"2023-10-20T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/react-10-performance-build/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

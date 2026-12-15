@@ -1,0 +1,417 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="three.js 里材质是否发亮取决于光源：环境光给全局底色，半球光做天地渐变，平行光模拟太阳，点光源向四周衰减，聚光打一束锥形光。r155 之后强度按物理单位解释，数值量级和以前完全不同。阴影不是自动出现的，需要渲染器开阴影、光源开投影、物体分别标记投射与接收，再调好阴影相机的范围、分辨率与偏移。雾效用于拉开远景深度，环境贴图则是写实材质的另一半。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="灯光与阴影：环境光、平行光、点光源、聚光，阴影怎么真正投出来"><meta property="og:description" content="three.js 里材质是否发亮取决于光源：环境光给全局底色，半球光做天地渐变，平行光模拟太阳，点光源向四周衰减，聚光打一束锥形光。r155 之后强度按物理单位解释，数值量级和以前完全不同。阴影不是自动出现的，需要渲染器开阴影、光源开投影、物体分别标记投射与接收，再调好阴影相机的范围、分辨率与偏移。雾效用于拉开远景深度，环境贴图则是写实材质的另一半。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/three-06-lights-shadows/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>灯光与阴影：环境光、平行光、点光源、聚光，阴影怎么真正投出来</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/three-js/">Three.js</a>  <span class="sep">/</span> <span class="current">灯光与阴影：环境光、平行光、点光源、聚光，阴影怎么真正投出来</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>灯光与阴影：环境光、平行光、点光源、聚光，阴影怎么真正投出来</h1> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026年12月15日</time>  <span>· 约 9 分钟</span> <span>· 3165 字</span> <span class="meta-tags"> <a class="tag" href="/tags/three-js/">#Three.js</a><a class="tag" href="/tags/webgl/">#WebGL</a><a class="tag" href="/tags/javascript/">#JavaScript</a><a class="tag" href="/tags/3d/">#3D</a><a class="tag" href="/tags/light/">#Light</a><a class="tag" href="/tags/shadow/">#Shadow</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Three.js 学习笔记 </div> <ol> <li><a href="/blog/three-01-overview-setup/">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</a></li><li><a href="/blog/three-02-first-scene/">第一个 3D 场景：场景、相机、渲染器与渲染循环</a></li><li><a href="/blog/three-03-coordinate-scenegraph/">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</a></li><li><a href="/blog/three-04-geometry-mesh/">几何体与网格模型：内置形状、顶点数据与多实例复用</a></li><li><a href="/blog/three-05-materials-textures/">材质与贴图：Basic、Lambert、Phong、Standard 怎么选，纹理怎么贴</a></li><li class="current">灯光与阴影：环境光、平行光、点光源、聚光，阴影怎么真正投出来（本文）</li><li><a href="/blog/three-07-camera-controls/">相机与交互控制器：透视/正交投影、视锥范围与 OrbitControls 拖拽</a></li><li><a href="/blog/three-08-animation-clock/">动画循环与时间：Clock 帧间隔、状态推进与 AnimationMixer</a></li><li><a href="/blog/three-09-vector-picking/">三维向量与射线拾取：Vector3 运算、Raycaster 点中物体</a></li><li><a href="/blog/three-10-model-loader/">加载 3D 模型：GLTF/OBJ、Draco 压缩、背景天空盒与资源释放</a></li><li><a href="/blog/three-11-post-processing/">后期处理与界面叠加：EffectComposer 通道、HTML 对齐 3D、透明排序</a></li><li><a href="/blog/three-12-optimization-webgpu/">性能优化、调试排错与 WebGPU/WebXR 方向</a></li> </ol> </div> <p>上一篇的 Standard、Phong 材质都要靠光才有明暗。同一颗球，灯摆错位置，材质参数调一整天也不像。</p>
+<p>这一篇讲三件事：常用光源各自模拟什么、强度数值为什么和网上老教程对不上、阴影从哪一步开始生效。最后补雾效和环境贴图——它们不是灯，但决定了「有没有空间感」和「金属像不像金属」。</p>
+<h2 id="光源怎么选">光源怎么选</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["需要什么光"] --> B{"只要整体亮度？"}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -- 是 --> B1["AmbientLight&#x3C;br/>均匀抬亮，无方向"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -- 否 --> C{"光有没有位置？"}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C -- 无位置，方向一致 --> D["DirectionalLight&#x3C;br/>太阳光，投影靠正交阴影相机"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C -- 有位置 --> E{"往四周还是打一束？"}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E -- 四周 --> F["PointLight&#x3C;br/>灯泡，按距离衰减"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E -- 一束 --> G["SpotLight&#x3C;br/>舞台灯，锥形 + 半影"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C -- 面光源 --> H["RectAreaLight&#x3C;br/>柔光箱，不支持阴影"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B1 --> I["HemisphereLight&#x3C;br/>天空色 + 地面色的渐变"]</span></span></code></pre>
+<p>先说结论：<strong>一个场景通常只要三盏灯</strong>——一盏半球光或环境光垫底，一盏平行光当主光并投阴影，再用点光或聚光补局部。灯越多越难调，也越慢。</p>
+<h2 id="光源类型对比">光源类型对比</h2>
+<table>
+<thead>
+<tr>
+<th>光源</th>
+<th>是否有位置</th>
+<th>是否衰减</th>
+<th>能否投阴影</th>
+<th>典型用途</th>
+<th>强度量级</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AmbientLight</code></td>
+<td>无</td>
+<td>不衰减</td>
+<td>否</td>
+<td>抬亮暗部，避免死黑</td>
+<td>0.1 ~ 1</td>
+</tr>
+<tr>
+<td><code>HemisphereLight</code></td>
+<td>无（有方向）</td>
+<td>不衰减</td>
+<td>否</td>
+<td>户外环境，天空/地面双色</td>
+<td>0.3 ~ 2</td>
+</tr>
+<tr>
+<td><code>DirectionalLight</code></td>
+<td>有位置，但只取方向</td>
+<td>不衰减</td>
+<td>是</td>
+<td>太阳、主光</td>
+<td>1 ~ 5</td>
+</tr>
+<tr>
+<td><code>PointLight</code></td>
+<td>有</td>
+<td>是</td>
+<td>是（6 面，最贵）</td>
+<td>灯泡、点状补光</td>
+<td>10 ~ 200</td>
+</tr>
+<tr>
+<td><code>SpotLight</code></td>
+<td>有</td>
+<td>是</td>
+<td>是</td>
+<td>舞台灯、手电、射灯</td>
+<td>10 ~ 500</td>
+</tr>
+<tr>
+<td><code>RectAreaLight</code></td>
+<td>有（面）</td>
+<td>是</td>
+<td>否</td>
+<td>柔光箱、灯箱、屏幕光</td>
+<td>1 ~ 10</td>
+</tr>
+</tbody>
+</table>
+<h2 id="强度单位为什么老教程的数值不对">强度单位：为什么老教程的数值不对</h2>
+<p>r155 是一个分水岭。在这之前，three.js 默认用一套「随意」的光照强度，<code>PointLight</code> 给 1 就能照亮屋子；r155 起默认改为物理光照单位，<code>PointLight</code> 的 1 只相当于一支蜡烛，几乎看不见。这个旧开关叫 <code>useLegacyLights</code>，后来的版本已经把它整个删掉了。</p>
+<p>对应的单位含义：</p>
+<ul>
+<li><code>DirectionalLight</code> 的强度按 <strong>勒克斯（lux）</strong> 理解，模拟太阳直射给 1~3，阴天环境光给 0.5 以下；</li>
+<li><code>PointLight</code>、<code>SpotLight</code> 的强度按 <strong>坎德拉（cd）</strong> 理解，室内一盏灯给 20~80 是常见量级；</li>
+<li><code>AmbientLight</code>、<code>HemisphereLight</code> 没有物理单位，就是乘上去的系数，保持 0.2~1 之间比较安全。</li>
+</ul>
+<p>所以看到老例子里 <code>new THREE.PointLight(0xffffff, 1)</code> 照亮全屋，直接抄过来只会得到一片黑。<strong>判断依据是版本，不是数值</strong>。</p>
+<p><code>decay</code> 是这条链上的第二个变量。它控制衰减速度，取默认的 2 就是物理上的平方反比：距离翻倍，亮度降到四分之一。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 距离 2 的地方亮度约为距离 1 处的 1/4</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> bulb</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">PointLight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0xffcc88</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">30</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">//                                      ↑强度  ↑距离 ↑衰减系数</span></span></code></pre>
+<p><code>distance</code> 是照射半径，超出这个范围就不再照亮，取 0 表示不限制。它不改变亮度曲线，只是加了一个截止，主要作用是让渲染器早一点跳过远处的灯。</p>
+<h2 id="环境光与半球光先把暗部抬起来">环境光与半球光：先把暗部抬起来</h2>
+<p>环境光是最省事的垫底方案，均匀照亮所有物体，没有方向、不产生阴影：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> ambient</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">AmbientLight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0xffffff</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ambient);</span></span></code></pre>
+<p>它的副作用是<strong>抹平对比度</strong>。强度给到 1 以上，物体就变成一张平涂画，再怎么调材质的粗糙度也看不出体积感。经验值 0.2~0.4，只负责让阴影里不是纯黑。</p>
+<p>半球光比环境光聪明一点：它按「天空色在上、地面色在下」做渐变，法线朝上的面偏天空色，朝下的面偏地面色，中间平滑过渡。户外场景用它垫底比环境光自然得多：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> hemi</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">HemisphereLight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0x88bbff</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0x3a2f1e</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">//                                     ↑天空色   ↑地面色   ↑强度</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(hemi);</span></span></code></pre>
+<p>两个颜色不要都给白，否则等于一个贵一点的 <code>AmbientLight</code>。</p>
+<p>布光的顺序比参数重要：先把主光（平行光）定下来，让物体有明确的亮面和暗面；再补一盏强度约为主光三分之一的补光，把暗部从纯黑里拉出来；最后看情况加轮廓光或局部点光。三盏灯以内能解决的问题，不要用十盏灯去堆。调的时候每次只动一盏，否则永远不知道是哪盏灯起了作用。</p>
+<h2 id="平行光方向比位置重要">平行光：方向比位置重要</h2>
+<p>平行光模拟太阳：光线方向全部一致、不随距离衰减。它有一个 <code>position</code>，但这个位置只用来算<strong>方向</strong>——从 <code>position</code> 指向 <code>target</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> sun</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">DirectionalLight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0xffffff</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sun.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(sun);</span></span></code></pre>
+<p><code>target</code> 默认是原点处的 <code>Object3D</code>。想让光斜着打到场景一侧，改的是 <code>target</code>，而不是继续挪 <code>position</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> sun</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">DirectionalLight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0xffffff</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sun.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sun.target.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(sun, sun.target);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// target 必须加进场景，位置才会生效</span></span></code></pre>
+<p>和聚光一样，<code>target</code> 不加入场景时，它的世界矩阵不会更新，光就永远朝着默认原点。</p>
+<h2 id="点光一个会衰减的灯泡">点光：一个会衰减的灯泡</h2>
+<p>点光源从一个点向四周照射，四个构造参数依次是<strong>颜色、强度、照射距离、衰减系数</strong>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> bulb</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">PointLight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0xffcc88</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">40</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">12</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">bulb.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2.2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(bulb);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// decay 保持 2 才是物理衰减；改成 0 就只能靠 distance 硬截断，边缘会出现一圈硬边</span></span></code></pre>
+<p>三个常见误判：</p>
+<ul>
+<li>「灯加了但没效果」——多半是强度还停在 1，物理单位下不够亮；</li>
+<li>「灯照得太远」——<code>distance</code> 给 0 表示无限，不是「不亮」；</li>
+<li>「灯光边缘有个硬圈」——那是 <code>distance</code> 截止处的硬切，把距离调远、强度调高一点，或者干脆用 <code>decay</code> 控制自然衰减。</li>
+</ul>
+<h2 id="聚光角度半影朝向">聚光：角度、半影、朝向</h2>
+<p>聚光是一束锥形光，比点光多两个参数：<code>angle</code>（锥角）和 <code>penumbra</code>（边缘柔化比例）：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> spot</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">SpotLight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0xffffff</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">80</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">25</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Math.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">PI</span><span style="color:#D73A49;--shiki-dark:#F97583"> /</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 6</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">//                                     ↑强度 ↑距离 ↑半角  ↑半影 ↑衰减</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">spot.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">6</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">spot.target.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(spot, spot.target);</span></span></code></pre>
+<ul>
+<li><code>angle</code> 是<strong>半角</strong>，<code>Math.PI / 6</code> 相当于 30 度半角、60 度光锥；</li>
+<li><code>penumbra</code> 取 0 时边缘是一条硬线，取 1 时从中心就开始变暗。想要舞台灯效果给 0.2~0.5；</li>
+<li><code>target</code> 决定光束朝向，同样必须入场景。</li>
+</ul>
+<p>调试时挂一个辅助线，比盲猜数值快得多：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">SpotLightHelper</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(spot));       </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 画出光锥</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">DirectionalLightHelper</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(sun)); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 画出方向和 target 连线</span></span></code></pre>
+<h2 id="面光源与其它补充">面光源与其它补充</h2>
+<p><code>RectAreaLight</code> 模拟柔光箱、灯箱、屏幕这类面发光体，光照柔和且带方向性，面积越大的效果越像「一大片均匀的亮面」。两个限制必须知道：<strong>它不投射阴影</strong>，而且需要初始化一份额外的 uniform：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { RectAreaLightUniformsLib } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/lights/RectAreaLightUniformsLib.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">RectAreaLightUniformsLib.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">init</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 只调一次</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> panel</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">RectAreaLight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0xffffff</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">panel.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">panel.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">lookAt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(panel);</span></span></code></pre>
+<h2 id="阴影的四个条件">阴影的四个条件</h2>
+<p>阴影不会自己出现。四个条件缺一个，地面就是平的：</p>
+<ol>
+<li>渲染器开启阴影贴图；</li>
+<li>光源允许投影；</li>
+<li>投射物体标记 <code>castShadow</code>；</li>
+<li>接收物体标记 <code>receiveShadow</code>。</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 1. 渲染器开阴影，选一种柔化方式</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.shadowMap.enabled </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.shadowMap.type </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.PCFSoftShadowMap;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 2. 光源允许投影</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sun.castShadow </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 3. 物体投射阴影</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">cube.castShadow </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 4. 地面接收阴影</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">ground.receiveShadow </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>几个高频漏项：</p>
+<ul>
+<li>只给灯开 <code>castShadow</code>，忘了给物体开，地面上什么都没有；</li>
+<li>地面是 <code>PlaneGeometry</code>，只设了 <code>receiveShadow</code> 却因为法线朝下而看不见阴影——检查平面是不是被旋转成了背面朝向光源；</li>
+<li>材质是 <code>MeshBasicMaterial</code>，它不参与光照，自然也不会显示阴影；</li>
+<li>物体是加载进来的模型，<code>castShadow</code> 挂在 <code>Group</code> 上没用，要遍历到每个 <code>Mesh</code> 上逐个设置。<code>Group</code> 本身不是可渲染对象，它没有 <code>castShadow</code> 这个语义。</li>
+</ul>
+<h2 id="阴影相机范围和分辨率">阴影相机：范围和分辨率</h2>
+<p>阴影的本质是「从光源视角再渲染一遍深度」。平行光和聚光各带一台独立的阴影相机，它决定阴影覆盖多大范围、贴多少像素。</p>
+<p>平行光用正交阴影相机，四个方向的边界要手动给：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sun.shadow.mapSize.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1024</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1024</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 阴影贴图分辨率</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sun.shadow.camera.near </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sun.shadow.camera.far </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 30</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sun.shadow.camera.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> -</span><span style="color:#005CC5;--shiki-dark:#79B8FF">8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sun.shadow.camera.right </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sun.shadow.camera.top </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sun.shadow.camera.bottom </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> -</span><span style="color:#005CC5;--shiki-dark:#79B8FF">8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sun.shadow.bias </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> -</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.0005</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;            </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 修阴影条纹</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sun.shadow.normalBias </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.02</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;         </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 修曲面上的自阴影噪点</span></span></code></pre>
+<p>调整逻辑是一条取舍链：</p>
+<ul>
+<li>范围太小 → 阴影被裁掉，边缘出现一条直线；</li>
+<li>范围太大 → 同样的 1024 像素摊到更大面积，阴影糊成毛边；</li>
+<li>分辨率太高 → 显存和绘制开销上涨，1024 或 2048 对大多数场景够用；</li>
+<li><code>near</code> / <code>far</code> 只包住「投射物到接收面」这段距离，给得越紧深度精度越好。</li>
+</ul>
+<p><code>bias</code> 与 <code>normalBias</code> 分工不同：</p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>解决什么</th>
+<th>副作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bias</code></td>
+<td>表面上的条纹状自阴影（shadow acne）</td>
+<td>给太多会让阴影和物体「脱开」，出现悬浮感</td>
+</tr>
+<tr>
+<td><code>normalBias</code></td>
+<td>曲面（球、圆柱）上的自阴影噪点</td>
+<td>给太多会让接触处的阴影缩进去</td>
+</tr>
+</tbody>
+</table>
+<p>优先调 <code>normalBias</code>（0.01~0.05），它按法线方向偏移，副作用比 <code>bias</code> 小。修改 <code>shadow.camera</code> 的参数之后，要记得 <code>sun.shadow.camera.updateProjectionMatrix()</code>，否则参数不生效。</p>
+<p>聚光的阴影相机是透视相机，视场由 <code>angle</code> 自动推出，所以一般只需要给 <code>near</code> / <code>far</code> 和 <code>mapSize</code>。点光源最贵：它要向六个方向各渲一遍阴影，等于六张阴影贴图，场景里点光源一多，帧率掉得很快。</p>
+<h2 id="硬阴影与软阴影四种类型">硬阴影与软阴影：四种类型</h2>
+<p><code>renderer.shadowMap.type</code> 决定阴影边缘怎么采样：</p>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>边缘</th>
+<th>开销</th>
+<th>适用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>BasicShadowMap</code></td>
+<td>硬边、锯齿明显</td>
+<td>最低</td>
+<td>几乎不用，除非极低端设备</td>
+</tr>
+<tr>
+<td><code>PCFShadowMap</code></td>
+<td>轻微柔化</td>
+<td>低</td>
+<td>默认值，够用</td>
+</tr>
+<tr>
+<td><code>PCFSoftShadowMap</code></td>
+<td>更柔的过渡</td>
+<td>中</td>
+<td>大多数项目的首选</td>
+</tr>
+<tr>
+<td><code>VSMShadowMap</code></td>
+<td>最柔，可模糊</td>
+<td>中高</td>
+<td>大面积软阴影、云影</td>
+</tr>
+</tbody>
+</table>
+<p><code>VSMShadowMap</code> 多两个控制项：<code>light.shadow.radius</code> 控制模糊半径，<code>light.shadow.blurSamples</code> 控制采样数（默认 8）。它的代价是容易出现「漏光」——物体底部本该全黑的地方透出亮斑，需要配合 <code>bias</code> 和场景尺度调。</p>
+<p>另外注意：<code>radius</code> 对 <code>BasicShadowMap</code> 完全无效，它不是万能柔化旋钮。</p>
+<h2 id="阴影性能怎么取舍">阴影性能怎么取舍</h2>
+<p>阴影是场景里最容易被忽略的开销来源，因为它不在「绘制调用」这个指标里。可用的手段：</p>
+<table>
+<thead>
+<tr>
+<th>手段</th>
+<th>做法</th>
+<th>收益</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>减少投影光源</td>
+<td>只让主光投阴影，补光不投</td>
+<td>每个投影光源多一遍场景渲染</td>
+</tr>
+<tr>
+<td>收紧阴影相机</td>
+<td>按实际物体范围设 <code>left/right/top/bottom</code></td>
+<td>分辨率利用率上升</td>
+</tr>
+<tr>
+<td>降低 <code>mapSize</code></td>
+<td>512 或 1024</td>
+<td>显存和带宽</td>
+</tr>
+<tr>
+<td>关掉小物体的投影</td>
+<td>远处装饰物 <code>castShadow = false</code></td>
+<td>减少绘制量</td>
+</tr>
+<tr>
+<td>静态物体只算一次</td>
+<td><code>renderer.shadowMap.autoUpdate = false</code>，手动触发 <code>needsUpdate</code></td>
+<td>省掉每帧重算</td>
+</tr>
+</tbody>
+</table>
+<p>最后一条对「灯和物体都不动」的展示页很有效：关掉自动更新后，只在需要时把 <code>renderer.shadowMap.needsUpdate = true</code> 打开一帧。</p>
+<h2 id="雾把远景推远">雾：把远景推远</h2>
+<p>雾按距离把物体颜色混向背景色，是最便宜的空间深度线索。两种雾都直接赋给 <code>scene.fog</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 线性雾：从 near 到 far 线性变浓</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.fog </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Fog</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0x111418</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">30</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 指数雾：随距离指数增长，FogExp2 的第二个参数是浓度</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.fog </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">FogExp2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0x111418</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.06</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p><strong><code>Scene</code> 上只有一个 <code>fog</code> 属性，<code>Fog</code> 与 <code>FogExp2</code> 二选一。</strong> 写成 <code>scene.fogExp2 = ...</code> 不会报错、也不会抛异常，但雾永远不生效——排查「雾没出来」时，先看这一行。</p>
+<p>三个配套细节：</p>
+<ul>
+<li>雾色要和 <code>scene.background</code> 一致，否则远处物体会在背景前露出一条色带；</li>
+<li><code>Fog</code> 的 <code>near</code> 到 <code>far</code> 要和相机距离一起调，近处物体必须保持清晰；</li>
+<li>想让某些材质不受雾影响（比如天空盒、UI 面片），设 <code>material.fog = false</code>。</li>
+</ul>
+<p>雾在片元着色阶段按相机距离混合，所以它对透明物体、贴图物体同样生效，也不消耗额外的绘制。这也是它比「做一层远景贴图」更划算的原因：零几何、零贴图，只多几行 shader 计算。反过来说，雾不能替代距离衰减的灯光——它改的是颜色，不是亮度。</p>
+<p>指数雾浓度和场景尺度强相关：<code>0.06</code> 适合几十单位大小的场景，场景放大十倍，浓度要缩到十分之一才能保持同样的观感。</p>
+<h2 id="环境贴图写实材质的另一半">环境贴图：写实材质的另一半</h2>
+<p>灯光解决「直接照明」，环境贴图解决「间接反射」。上一篇提过金属材质没有环境贴图会黑得突兀，原因就在这里：金属几乎没有漫反射，它的颜色全靠反射周围环境。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { RoomEnvironment } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/environments/RoomEnvironment.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> pmrem</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">PMREMGenerator</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(renderer);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.environment </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pmrem.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">fromScene</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> RoomEnvironment</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.04</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).texture;</span></span></code></pre>
+<p><code>scene.environment</code> 作用于场景里所有 PBR 材质，不需要逐个设 <code>envMap</code>。<code>PMREMGenerator</code> 做的是预滤波：把环境预计算成带粗糙度层级的贴图，让 <code>roughness</code> 高的表面能反射出模糊的环境。第 10 篇讲加载时还会回到这套流程。</p>
+<p>单个材质的反射强度可以用 <code>envMapIntensity</code> 单独压：环境贴图是全局的，但每块材质对它的反应不需要一致。把地板调到 0.6、金属件保持 1.5，同一个环境下就能分出「哑光水泥」和「抛光不锈钢」的差别，而不必再去调灯。</p>
+<h2 id="常见坑排查">常见坑排查</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>原因</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全场景一片黑</td>
+<td>只有 PBR 材质，但没有光源，也没有环境贴图</td>
+<td>加半球光或平行光</td>
+</tr>
+<tr>
+<td>加了点光但完全没亮</td>
+<td>强度还是 1，物理单位下几乎为零</td>
+<td>提到 20 以上并配合 <code>decay: 2</code></td>
+</tr>
+<tr>
+<td>阴影完全看不到</td>
+<td>四步里漏了某一步</td>
+<td>逐条核对渲染器、光源、投射、接收</td>
+</tr>
+<tr>
+<td>阴影范围外被切掉</td>
+<td>阴影相机边界太小</td>
+<td>调大 <code>left/right/top/bottom</code> 与 <code>far</code></td>
+</tr>
+<tr>
+<td>表面出现条纹状噪点</td>
+<td>阴影偏移不足</td>
+<td>加 <code>normalBias</code>，再微调 <code>bias</code></td>
+</tr>
+<tr>
+<td>阴影和物体「脱开」</td>
+<td><code>bias</code> 给太多</td>
+<td>减小 <code>bias</code>，改用 <code>normalBias</code></td>
+</tr>
+<tr>
+<td>聚光朝着奇怪的方向</td>
+<td><code>target</code> 没加进场景</td>
+<td><code>scene.add(spot, spot.target)</code></td>
+</tr>
+<tr>
+<td>改了阴影相机没反应</td>
+<td>投影矩阵没更新</td>
+<td><code>shadow.camera.updateProjectionMatrix()</code></td>
+</tr>
+<tr>
+<td>雾怎么都不生效</td>
+<td>写成了 <code>scene.fogExp2</code></td>
+<td>改成 <code>scene.fog = new THREE.FogExp2(...)</code></td>
+</tr>
+<tr>
+<td>金属像塑料</td>
+<td>缺少环境贴图</td>
+<td>设 <code>scene.environment</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="收尾">收尾</h2>
+<p>光源分工固定：半球光垫底、平行光做主光并投阴影、点光或聚光补局部。强度先按物理单位对齐量级，再谈调色。阴影四步别漏，然后用「收紧阴影相机 + 少量投影光源」换性能。雾记得赋给 <code>scene.fog</code>。</p>
+<p>预期效果：一个立方体悬在地面上方，地面出现方向与主光一致的投影；把 <code>mapSize</code> 从 512 改到 2048，阴影边缘的锯齿肉眼可见地变细；打开指数雾后，远处的物体逐渐隐进背景色，画面立刻有了纵深。</p>
+<p>灯光解决「看得见」，相机解决「从哪看」。下一篇讲透视与正交怎么选、视锥参数怎么影响画面，以及怎么用 <code>OrbitControls</code> 把视角交给用户。</p>
+<h2 id="参考资料">参考资料</h2>
+<ul>
+<li><a href="https://threejs.org/docs/#api/en/lights/DirectionalLight">DirectionalLight</a></li>
+<li><a href="https://threejs.org/docs/#api/en/lights/PointLight">PointLight</a></li>
+<li><a href="https://threejs.org/docs/#api/en/lights/SpotLight">SpotLight</a></li>
+<li><a href="https://threejs.org/docs/#api/en/lights/shadows">阴影</a></li>
+<li><a href="https://threejs.org/docs/#api/en/lights/AmbientLight">AmbientLight</a></li>
+<li><a href="https://threejs.org/docs/#api/en/lights/RectAreaLight">RectAreaLight</a></li>
+<li><a href="https://threejs.org/docs/#api/en/scenes/Fog">Fog</a></li>
+<li><a href="https://threejs.org/docs/#api/en/renderers/WebGLRenderer">WebGLRenderer.shadowMap</a></li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>灯光与阴影：环境光、平行光、点光源、聚光，阴影怎么真正投出来</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/three-06-lights-shadows/">https://zhanzhenguan.github.io/blog/three-06-lights-shadows/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-01-overview-setup/">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</a> <p>three.js 把底层 WebGL/WebGPU 的缓冲、矩阵、着色器封装成一套 JS API，让场景、相机、材质、灯光都能用对象组合出来。先分清它站在哪一层、能做什么、不做什么，再用 npm + Vite 或 CDN importmap 把工程搭起来，最后对齐版本、addons 路径、本地服务器这几件容易踩的事。</p> </li><li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-02-first-scene/">第一个 3D 场景：场景、相机、渲染器与渲染循环</a> <p>three.js 出画面只需要三样东西：装物体的 Scene、决定视角的 Camera、把两者投影到画布的 Renderer。用一个旋转立方体串起几何体、材质、网格模型的组合方式，再讲清 setAnimationLoop 的动画循环、Clock 的 delta 推进、画布尺寸与像素比这几块必备的样板代码，最后给出白屏问题的排查表。</p> </li><li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-03-coordinate-scenegraph/">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</a> <p>three.js 使用右手坐标系，X 朝右、Y 朝上、Z 朝向观察者，正旋转遵循右手定则。每个物体继承 Object3D 的 position、rotation、quaternion、scale，本地矩阵按 T·R·S 合成后逐级叠加到世界坐标。用 Group 把物体组织成场景树，父节点变换作用于全部子节点，这是搭复合模型的基础。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/three-05-materials-textures/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">材质与贴图：Basic、Lambert、Phong、Standard 怎么选，纹理怎么贴</div> </a> <a class="next" href="/blog/three-07-camera-controls/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">相机与交互控制器：透视/正交投影、视锥范围与 OrbitControls 拖拽</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"灯光与阴影：环境光、平行光、点光源、聚光，阴影怎么真正投出来","description":"three.js 里材质是否发亮取决于光源：环境光给全局底色，半球光做天地渐变，平行光模拟太阳，点光源向四周衰减，聚光打一束锥形光。r155 之后强度按物理单位解释，数值量级和以前完全不同。阴影不是自动出现的，需要渲染器开阴影、光源开投影、物体分别标记投射与接收，再调好阴影相机的范围、分辨率与偏移。雾效用于拉开远景深度，环境贴图则是写实材质的另一半。","datePublished":"2026-12-15T00:00:00.000Z","dateModified":"2026-12-15T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/three-06-lights-shadows/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

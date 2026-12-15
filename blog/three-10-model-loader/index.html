@@ -1,0 +1,472 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="GLTF 是 three.js 场景模型的主力格式，GLTFLoader 读出场景树、网格、材质和自带动画。压缩过的 Draco/Meshopt/KTX2 模型要挂对应解码器；OBJ 只带几何，材质另走 MTL。模型落地后要按包围盒归一化尺寸和中心，背景可用纯色、贴图、360 全景或六面立方体，反射靠环境贴图。卸载场景时必须释放几何体、材质和贴图，避免显存泄漏。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="加载 3D 模型：GLTF/OBJ、Draco 压缩、背景天空盒与资源释放"><meta property="og:description" content="GLTF 是 three.js 场景模型的主力格式，GLTFLoader 读出场景树、网格、材质和自带动画。压缩过的 Draco/Meshopt/KTX2 模型要挂对应解码器；OBJ 只带几何，材质另走 MTL。模型落地后要按包围盒归一化尺寸和中心，背景可用纯色、贴图、360 全景或六面立方体，反射靠环境贴图。卸载场景时必须释放几何体、材质和贴图，避免显存泄漏。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/three-10-model-loader/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>加载 3D 模型：GLTF/OBJ、Draco 压缩、背景天空盒与资源释放</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/three-js/">Three.js</a>  <span class="sep">/</span> <span class="current">加载 3D 模型：GLTF/OBJ、Draco 压缩、背景天空盒与资源释放</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>加载 3D 模型：GLTF/OBJ、Draco 压缩、背景天空盒与资源释放</h1> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026年12月15日</time>  <span>· 约 9 分钟</span> <span>· 3077 字</span> <span class="meta-tags"> <a class="tag" href="/tags/three-js/">#Three.js</a><a class="tag" href="/tags/webgl/">#WebGL</a><a class="tag" href="/tags/javascript/">#JavaScript</a><a class="tag" href="/tags/3d/">#3D</a><a class="tag" href="/tags/gltf/">#GLTF</a><a class="tag" href="/tags/loader/">#Loader</a><a class="tag" href="/tags/0db187a0/">#资源释放</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Three.js 学习笔记 </div> <ol> <li><a href="/blog/three-01-overview-setup/">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</a></li><li><a href="/blog/three-02-first-scene/">第一个 3D 场景：场景、相机、渲染器与渲染循环</a></li><li><a href="/blog/three-03-coordinate-scenegraph/">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</a></li><li><a href="/blog/three-04-geometry-mesh/">几何体与网格模型：内置形状、顶点数据与多实例复用</a></li><li><a href="/blog/three-05-materials-textures/">材质与贴图：Basic、Lambert、Phong、Standard 怎么选，纹理怎么贴</a></li><li><a href="/blog/three-06-lights-shadows/">灯光与阴影：环境光、平行光、点光源、聚光，阴影怎么真正投出来</a></li><li><a href="/blog/three-07-camera-controls/">相机与交互控制器：透视/正交投影、视锥范围与 OrbitControls 拖拽</a></li><li><a href="/blog/three-08-animation-clock/">动画循环与时间：Clock 帧间隔、状态推进与 AnimationMixer</a></li><li><a href="/blog/three-09-vector-picking/">三维向量与射线拾取：Vector3 运算、Raycaster 点中物体</a></li><li class="current">加载 3D 模型：GLTF/OBJ、Draco 压缩、背景天空盒与资源释放（本文）</li><li><a href="/blog/three-11-post-processing/">后期处理与界面叠加：EffectComposer 通道、HTML 对齐 3D、透明排序</a></li><li><a href="/blog/three-12-optimization-webgpu/">性能优化、调试排错与 WebGPU/WebXR 方向</a></li> </ol> </div> <p>上一篇用射线解决了「点中谁」，但点中的前提是场景里真有一个像样的模型。手写 <code>BoxGeometry</code> 只能拼出方块和圆柱，真实项目里的机器人、产品、建筑基本都在建模软件里做好，再导出给浏览器加载。</p>
+<p>这一篇讲清楚模型从文件到场景的全过程：格式怎么选、加载器的回调怎么用、压缩资源要挂什么解码器、模型尺寸和地面怎么对齐、背景与环境怎么配，最后是必须做但最容易漏的——资源释放。</p>
+<h2 id="格式选择">格式选择</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["模型资源"] --> B["GLTF / GLB&#x3C;br/>网格 + 材质 + 贴图 + 动画"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A --> C["OBJ + MTL&#x3C;br/>只带几何，材质另配"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A --> D["FBX&#x3C;br/>动画资产常见，体积偏大"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A --> E["STL / PLY&#x3C;br/>只有几何或顶点色"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> F["GLTFLoader"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> G["OBJLoader + MTLLoader"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> H["FBXLoader"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> I["STLLoader / PLYLoader"]</span></span></code></pre>
+<table>
+<thead>
+<tr>
+<th>格式</th>
+<th>加载器</th>
+<th>材质</th>
+<th>动画</th>
+<th>什么时候用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GLTF / GLB</td>
+<td><code>GLTFLoader</code></td>
+<td>完整 PBR</td>
+<td>支持</td>
+<td>首选，Web 的事实标准</td>
+</tr>
+<tr>
+<td>OBJ + MTL</td>
+<td><code>OBJLoader</code> / <code>MTLLoader</code></td>
+<td>需额外 MTL</td>
+<td>不支持</td>
+<td>老资源、简单的静态件</td>
+</tr>
+<tr>
+<td>FBX</td>
+<td><code>FBXLoader</code></td>
+<td>支持</td>
+<td>支持</td>
+<td>美术流程只出 FBX 时</td>
+</tr>
+<tr>
+<td>STL</td>
+<td><code>STLLoader</code></td>
+<td>无，需自己套</td>
+<td>不支持</td>
+<td>3D 打印、扫描件</td>
+</tr>
+<tr>
+<td>PLY</td>
+<td><code>PLYLoader</code></td>
+<td>顶点色</td>
+<td>不支持</td>
+<td>点云、扫描重建</td>
+</tr>
+</tbody>
+</table>
+<p>表格里最该记住的是第一行。GLTF 之所以是主力，不是因为它「先进」，而是因为它把「一次导出、处处能看」这件事做成了规范：网格、PBR 材质参数、贴图、骨骼动画、变形目标、相机、灯光都能塞进一个文件，<code>.glb</code> 还是单文件二进制，一次请求就拿到全部内容。相比之下 OBJ 只描述几何，<code>.mtl</code> 和贴图是一堆散文件，请求数直接翻几倍。</p>
+<p><code>.gltf</code> 与 <code>.glb</code> 的区别只有一个：前者是 JSON + 外链的 <code>.bin</code> 和贴图，后者是把这些打包成单文件。开发期用 <code>.gltf</code> 方便看结构，上线用 <code>.glb</code> 省请求。</p>
+<p>STL 和 PLY 都没有材质概念。加载出来拿到的是 <code>BufferGeometry</code>，得自己 <code>new THREE.Mesh(geometry, material)</code> 才有外观——这类格式适合「几何是数据、外观由页面决定」的场景。</p>
+<h2 id="gltf-的结构">GLTF 的结构</h2>
+<p>理解结构比记 API 有用。<code>.gltf</code> 本身是一棵树：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["gltf.scene&#x3C;br/>Group，场景根"] --> B["nodes&#x3C;br/>节点树，对应 Object3D"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C["meshes&#x3C;br/>几何体，对应 Mesh"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D["materials&#x3C;br/>PBR 参数"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E["textures&#x3C;br/>贴图，常被多个材质复用"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A --> F["animations&#x3C;br/>AnimationClip 数组"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A --> G["cameras / lights&#x3C;br/>可选，一般不直接用"]</span></span></code></pre>
+<p>三个结论从这里直接推出来：</p>
+<ul>
+<li><code>gltf.scene</code> 是 <code>Group</code>，不是 <code>Mesh</code>。想改某一部分，得 <code>getObjectByName</code> 或 <code>traverse</code> 找；</li>
+<li>材质和贴图是<strong>被复用</strong>的。同一个「金属」材质可能挂在十几个网格上，改一处会改一片（第 9 篇讲高亮时踩的就是这个坑）；</li>
+<li><code>gltf.animations</code> 是独立于场景树的数组，动画不会自动播放，必须交给 <code>AnimationMixer</code>。</li>
+</ul>
+<h2 id="gltfloader-的三个回调">GLTFLoader 的三个回调</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> THREE </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { GLTFLoader } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/loaders/GLTFLoader.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> loader</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> GLTFLoader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">loader.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">load</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">  '/models/robot.glb'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  (</span><span style="color:#E36209;--shiki-dark:#FFAB70">gltf</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> model</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> gltf.scene;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    model.name </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'robot'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(model);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'动画片段'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, gltf.animations.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">map</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">clip</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> clip.name));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  (</span><span style="color:#E36209;--shiki-dark:#FFAB70">xhr</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // xhr.total 可能为 0（服务器没给 Content-Length），要防除零</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> progress</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> xhr.total </span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (xhr.loaded </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> xhr.total) </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 100</span><span style="color:#D73A49;--shiki-dark:#F97583"> :</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'加载进度'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, progress.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">toFixed</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '%'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  (</span><span style="color:#E36209;--shiki-dark:#FFAB70">error</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">error</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'模型加载失败'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, error);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p>进度回调里的 <code>xhr.total</code> 不可靠：走 gzip 或分块传输时它经常是 0，<code>loaded / total</code> 会算出 <code>Infinity</code> 或 <code>NaN</code>，进度条直接画成空白或满格。要么先判断 <code>total > 0</code>，要么干脆只显示「已加载多少 KB」。</p>
+<p>回调式写法在需要「等几个模型都到齐再开始」时很别扭。<code>Loader</code> 基类提供了 <code>loadAsync</code>，返回 Promise，可以直接 <code>await</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> loader</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> GLTFLoader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">async</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> loadAll</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">  // 并行加载，任何一个失败都会被 catch 到</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#005CC5;--shiki-dark:#79B8FF">robot</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">ground</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> await</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> Promise</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">all</span><span style="color:#24292E;--shiki-dark:#E1E4E8">([</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    loader.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">loadAsync</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/models/robot.glb'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">),</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    loader.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">loadAsync</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/models/ground.glb'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">),</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  ]);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(robot.scene, ground.scene);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">loadAll</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">err</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">error</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'初始化失败'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, err));</span></span></code></pre>
+<p><code>loadAsync</code> 内部就是把三个回调包成 Promise，没有引入新概念。用 <code>Promise.allSettled</code> 则可以让「一个模型挂了」不影响其他模型上线，这在后台配置了模型列表的场景里更实用。</p>
+<h2 id="压缩dracomeshoptktx2">压缩：Draco、Meshopt、KTX2</h2>
+<p>原始 GLTF 的体积大头在两处：顶点数据和贴图。对应的压缩方案也不同，三者可以叠加使用。</p>
+<p><strong>Draco</strong> 压几何。顶点位置、法线、UV 被量化后重新编码，体积常常能小一个数量级，代价是解码需要 WASM 解码器：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { GLTFLoader } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/loaders/GLTFLoader.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { DRACOLoader } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/loaders/DRACOLoader.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> dracoLoader</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DRACOLoader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">dracoLoader.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setDecoderPath</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/draco/'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 指向解码器文件所在目录</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">dracoLoader.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">preload</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();                   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 空闲时提前拉取，减少首次等待</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> loader</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> GLTFLoader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">loader.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setDRACOLoader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(dracoLoader);</span></span></code></pre>
+<p><code>/draco/</code> 目录里要有 <code>draco_decoder.wasm</code> 和 <code>draco_wasm_wrapper.js</code>（以及 JS 兜底版本）。这些文件来自 <code>node_modules/three/examples/jsm/libs/draco/</code>，构建时拷进静态目录即可。漏掉它们的典型表现是控制台报 <code>THREE.DRACOLoader: Unable to load draco decoder</code>，模型一直停在加载中。</p>
+<p><strong>Meshopt</strong> 是另一套几何压缩，解码器更小、解码更快，压缩率略低于 Draco：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { MeshoptDecoder } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/libs/meshopt_decoder.module.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">loader.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setMeshoptDecoder</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(MeshoptDecoder);</span></span></code></pre>
+<p>它不需要额外的文件目录，因为解码器就是那个 <code>.module.js</code>。两种压缩不能混用在同一份数据上，导出时选一种。</p>
+<p><strong>KTX2</strong> 压贴图。普通 PNG/JPG 在 GPU 里要先解码成位图，显存占用按「宽 × 高 × 4 字节」算，一张 4K 贴图就是 64MB。KTX2 用 Basis Universal 压缩，显存里保持压缩状态，传输和显存都小：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { KTX2Loader } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/loaders/KTX2Loader.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> ktx2</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> KTX2Loader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">ktx2.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setTranscoderPath</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/basis/'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);       </span><span style="color:#6A737D;--shiki-dark:#6A737D">// basis_transcoder.js / .wasm</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">ktx2.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">detectSupport</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(renderer);            </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 按当前 GPU 支持的压缩格式选转码目标</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">loader.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setKTX2Loader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ktx2);</span></span></code></pre>
+<p><code>detectSupport(renderer)</code> 这一步不能省。不同 GPU 支持的压缩格式不同（ASTC / ETC2 / BC7），不探测就可能选到设备不支持的目标格式，贴图变全黑。转码器文件同样要拷贝部署。</p>
+<h2 id="loadingmanager把多个加载器串起来">LoadingManager：把多个加载器串起来</h2>
+<p>页面里通常不止一个加载器：模型、贴图、环境图各走各的。<code>LoadingManager</code> 把它们汇总成一条进度：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> manager</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">LoadingManager</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">manager.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">onStart</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#E36209;--shiki-dark:#FFAB70">url</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">loaded</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">total</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">`开始加载，共 ${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">total</span><span style="color:#032F62;--shiki-dark:#9ECBFF">} 项`</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">};</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">manager.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">onProgress</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#E36209;--shiki-dark:#FFAB70">url</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">loaded</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">total</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">`进度 ${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">loaded</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}/${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">total</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}：${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">url</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}`</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">};</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">manager.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">onLoad</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'全部加载完成'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">};</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">manager.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">onError</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#E36209;--shiki-dark:#FFAB70">url</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">warn</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'这一项失败了'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, url);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">};</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 把同一个 manager 交给每个加载器</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> gltfLoader</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> GLTFLoader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(manager);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> textureLoader</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">TextureLoader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(manager);</span></span></code></pre>
+<p><code>onLoad</code> 是「全部结束」的信号，适合在这里收掉 loading 遮罩。注意它不区分成功失败，某项失败也照样会走到 <code>onLoad</code>，所以失败计数要自己存。</p>
+<h2 id="模型落地包围盒归一化">模型落地：包围盒归一化</h2>
+<p>建模软件导出的模型，单位和坐标经常和场景对不上：有的几百个单位高，有的一半埋在原点下面，有的水平位置偏出去三米。统一用包围盒处理，写成一个可复用函数：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { Box3, Vector3 } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 缩放到目标高度，底面贴地，水平居中；假定父节点在原点</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> placeOnGround</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">model</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">targetHeight</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  model.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">updateMatrixWorld</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 先同步矩阵，否则包围盒是旧的</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> box</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Box3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setFromObject</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(model);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> size</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> box.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Vector3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (size.y </span><span style="color:#D73A49;--shiki-dark:#F97583">===</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 空模型或全部顶点重合，直接退出</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> scale</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> targetHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> size.y;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  model.scale.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setScalar</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scale);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">  // 缩放后重新取一次包围盒，避免拿缩放前的数值去乘</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  model.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">updateMatrixWorld</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> scaledBox</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Box3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setFromObject</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(model);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  model.position.x </span><span style="color:#D73A49;--shiki-dark:#F97583">-=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (scaledBox.min.x </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scaledBox.max.x) </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 水平居中</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  model.position.z </span><span style="color:#D73A49;--shiki-dark:#F97583">-=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (scaledBox.min.z </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scaledBox.max.z) </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  model.position.y </span><span style="color:#D73A49;--shiki-dark:#F97583">-=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scaledBox.min.y;                            </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 底面贴地</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> scaledBox.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Vector3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>几个必须注意的点：</p>
+<p><code>setFromObject</code> 依赖世界矩阵，模型刚加载完还没渲染过，矩阵可能不是最新的，所以先 <code>updateMatrixWorld(true)</code>。递归传 <code>true</code>，否则子节点没算进去，包围盒会偏小。</p>
+<p>缩放后重新取包围盒，而不是用「缩放前的 min × scale」手算。因为模型的旋转可能不是单位旋转，轴向缩放和世界坐标的关系不再简单成比例，手算必然出偏差。</p>
+<p><code>scale</code> 以高度为基准，这是最符合直觉的选择。但如果模型是扁平的地面、或者是细长的杆子，按高度缩会得到离谱的结果——这类模型该按最大边缩：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 函数内的替代写法：按最大边归一化，适合扁平地面或细长杆件</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> maxSide</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">max</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(size.x, size.y, size.z);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">model.scale.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setScalar</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(targetSize </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> maxSide);</span></span></code></pre>
+<p>这里用了命名导入 <code>Box3</code>、<code>Vector3</code>，下面就必须写 <code>new Vector3()</code>。混着写 <code>new THREE.Vector3()</code> 会报 <code>THREE is not defined</code>。全篇其余示例用的是 <code>import * as THREE from 'three'</code>，抄代码时按各自文件顶部的导入来。</p>
+<h2 id="层级遍历与材质覆盖">层级遍历与材质覆盖</h2>
+<p>模型读进来之后，常见需求是「统一开阴影」「统一换成线框」「只把玻璃改成半透明」。都用 <code>traverse</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">model.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">traverse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">obj</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#24292E;--shiki-dark:#E1E4E8">obj.isMesh) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;          </span><span style="color:#6A737D;--shiki-dark:#6A737D">// Group、Bone、Light 都要跳过</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  obj.castShadow </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  obj.receiveShadow </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  obj.frustumCulled </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">  // 材质可能是数组（多材质网格），要分别处理</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> mats</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Array.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isArray</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(obj.material) </span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> obj.material </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [obj.material];</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  mats.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">forEach</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">mat</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    mat.envMapIntensity </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1.2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 有环境贴图时才有意义</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  });</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p><code>if (!obj.isMesh) return</code> 这一行是必须的。<code>traverse</code> 会遍历所有节点，<code>Group</code>、<code>Bone</code>、<code>PerspectiveCamera</code> 上都有 <code>material</code> 之外的东西，不筛就会在骨骼节点上报「Cannot read property of undefined」。</p>
+<p>材质覆盖时的共享问题要提前想清楚：模型里的材质常被多个网格共用，直接改 <code>mat.color</code> 是一片一起变。要单独控制，得先复制：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> glassMat</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">MeshPhysicalMaterial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  color: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0x88ccff</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  transparent: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  opacity: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  roughness: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  metalness: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  transmission: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.6</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">model.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">traverse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">obj</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (obj.isMesh </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x26;&#x26;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> obj.material.name </span><span style="color:#D73A49;--shiki-dark:#F97583">===</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'Glass'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    obj.material </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> glassMat;       </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 整体替换，不动原材质</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p>整体替换比改属性干净，也方便后续统一回收。</p>
+<h2 id="接入模型自带动画">接入模型自带动画</h2>
+<p><code>gltf.animations</code> 里的片段按名字取，别按下标：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> THREE </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">let</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mixer </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> actions</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {};</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">loader.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">load</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/models/robot.glb'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, (</span><span style="color:#E36209;--shiki-dark:#FFAB70">gltf</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(gltf.scene);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  mixer </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">AnimationMixer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(gltf.scene);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  gltf.animations.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">forEach</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">clip</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    actions[clip.name] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mixer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">clipAction</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(clip);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  });</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  actions[</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'Idle'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]?.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">play</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAnimationLoop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> delta</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">min</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(clock.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getDelta</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  mixer?.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">update</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(delta);            </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 不调用它就停在第一帧</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, camera);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p>混合器的根节点必须是<strong>包含动画轨道的那个节点</strong>。轨道里写的是节点名字，<code>new THREE.AnimationMixer(gltf.scene)</code> 意味着所有名字都在这棵树里查找；把模型拆成两个文件加载、或者加载后重命名了节点，就会出现「动画在播但物体不动」。混合器的细节在第 8 篇，这里只需要记住加载后把 <code>mixer</code> 和 <code>actions</code> 存住，循环里推一次 <code>update</code>。</p>
+<h2 id="背景与环境">背景与环境</h2>
+<p>背景和环境是两件事，混起来最容易出问题。<strong>背景</strong>是画面上没东西的地方显示什么，<strong>环境</strong>是照在物体上的间接光。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 纯色背景，最省</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.background </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Color</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0x111418</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 平面贴图背景：会被拉伸铺满画布，适合渐变图，不适合照片</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> bgTexture</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">TextureLoader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">load</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/textures/gradient.jpg'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">bgTexture.colorSpace </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.SRGBColorSpace;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.background </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> bgTexture;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 360 度全景天空盒：等距柱状投影贴图</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> sky</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">TextureLoader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().</span><span style="color:#6F42C1;--shiki-dark:#B392F0">load</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/textures/sky-360.jpg'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sky.colorSpace </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.SRGBColorSpace;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sky.mapping </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.EquirectangularReflectionMapping;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.background </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> sky;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.environment </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> sky;         </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 同一张图当环境光，金属才有反射</span></span></code></pre>
+<p>全景图必须设 <code>mapping = EquirectangularReflectionMapping</code>。不设的话它会被当成普通平面图，看到的就是一张被拉伸铺满的图片，转动相机它也不跟着动。这个错误的特征是「背景有内容但完全没有空间感」。</p>
+<p><code>colorSpace</code> 也要设成 <code>SRGBColorSpace</code>，否则颜色整体偏亮或偏暗——贴图里的像素是 sRGB 编码的，不声明引擎会按线性去理解。</p>
+<p>立方体天空盒是另一条路：六张面图，一次加载。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> cubeLoader</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">CubeTextureLoader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> cubeTex</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cubeLoader.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">load</span><span style="color:#24292E;--shiki-dark:#E1E4E8">([</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">  '/sky/px.jpg'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/sky/nx.jpg'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">  '/sky/py.jpg'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/sky/ny.jpg'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">  '/sky/pz.jpg'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/sky/nz.jpg'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">]);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">cubeTex.colorSpace </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.SRGBColorSpace;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.background </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cubeTex;</span></span></code></pre>
+<p>顺序是 <code>px, nx, py, ny, pz, nz</code>，错了就会出现「左右接缝对不上」。六面图总比一张全景图大，一般还是优先 360 全景。</p>
+<p>金属、玻璃这类材质没有环境反射就是死黑。要么给 <code>MeshStandardMaterial</code> 显式设 <code>envMap</code>，要么直接给场景挂 <code>environment</code>，后者更省事：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { RoomEnvironment } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/environments/RoomEnvironment.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> pmrem</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">PMREMGenerator</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(renderer);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> envRT</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pmrem.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">fromScene</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> RoomEnvironment</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.04</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.environment </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> envRT.texture;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 一张预滤波过的环境贴图</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">pmrem.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">dispose</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();                     </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 生成器用完可以释放内部资源</span></span></code></pre>
+<p><code>PMREMGenerator</code> 做的是「预滤波」：把环境图按不同粗糙度预先模糊成多级，让 PBR 材质按粗糙度采样对应层级。不预滤波直接用全景图当环境贴图，粗糙表面的反射会明显发脏。<code>fromScene</code> 的第二个参数是模糊强度，<code>0.04</code> 是官方示例的常用值。</p>
+<p>注意上面只释放了生成器。<code>envRT</code> 的 <code>texture</code> 正在被 <code>scene.environment</code> 引用，别在场景还在用它的时候去 <code>dispose()</code>，否则物体反射会变成黑色。</p>
+<h2 id="资源释放">资源释放</h2>
+<p>模型切换、页面卸载时，几何体、材质、贴图都占着显存。不释放会随切换次数线性累积，最终表现为「页面越用越卡，最后掉到十几帧甚至上下文丢失」。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> disposeObject</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">root</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  root.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">traverse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">obj</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#24292E;--shiki-dark:#E1E4E8">obj.isMesh) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    obj.geometry?.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">dispose</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> mats</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Array.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isArray</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(obj.material) </span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> obj.material </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [obj.material];</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> mat</span><span style="color:#D73A49;--shiki-dark:#F97583"> of</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mats) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">      // 贴图可能挂在 map / normalMap / roughnessMap 等多个槽位上</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">      for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> key</span><span style="color:#D73A49;--shiki-dark:#F97583"> of</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Object.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">keys</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(mat)) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> value</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mat[key];</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (value </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x26;&#x26;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> value.isTexture) value.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">dispose</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      mat.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">dispose</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  });</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  root.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">removeFromParent</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 从场景树上摘掉，避免继续被渲染</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>三层都要释放：<strong>几何体</strong>（顶点缓冲）、<strong>材质</strong>（着色器程序与 uniform）、<strong>贴图</strong>（最大头，按尺寸吃显存）。只 <code>scene.remove</code> 是不够的——那只是从场景树上摘掉，GPU 里的资源还挂着，JS 对象也还在，反而更难发现泄漏。</p>
+<p>几个容易踩的细节：</p>
+<ul>
+<li><strong><code>Object3D</code> 本身没有 <code>dispose</code></strong>。想在 <code>Group</code> 上调用一劳永逸是不行的，必须遍历到 <code>Mesh</code>；</li>
+<li><strong>共享资源重复释放不报错，但很浪费</strong>。同一张贴图被十个材质引用，遍历会 dispose 十次。资源多时用 <code>Set</code> 去重；</li>
+<li><strong>动画混合器要停</strong>。<code>mixer.stopAllAction()</code> 之后再让 <code>mixer</code> 失效，否则它还会持有对骨骼节点的引用；</li>
+<li><strong>整场景重置时补一句 <code>renderer.renderLists.dispose()</code></strong>。它清的是渲染列表缓存，回收全部物体后建议调用一次。</li>
+</ul>
+<p>排查泄漏的正常方式不是猜，是量：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 切换模型前后各打一次，看数字是否回落</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">  '几何体'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, renderer.info.memory.geometries,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">  '贴图'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, renderer.info.memory.textures,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">  '绘制调用'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, renderer.info.render.calls</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p><code>geometries</code> 和 <code>textures</code> 是显存里当前的计数。反复加载卸载十次，如果这两个数字一直涨不回落，就是有地方漏了 <code>dispose</code>。第 12 篇会把这个指标展开讲。</p>
+<h2 id="跨域与路径">跨域与路径</h2>
+<p>模型加载失败，一半原因不在代码，在部署。</p>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>原因</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>控制台 <code>CORS</code> 报错</td>
+<td>静态服务器没给跨域头</td>
+<td>加 <code>Access-Control-Allow-Origin</code>，或同源部署</td>
+</tr>
+<tr>
+<td>双击 HTML 打开时全部失败</td>
+<td><code>file://</code> 协议下 fetch 被拦</td>
+<td>必须走 HTTP，本地起 dev server</td>
+</tr>
+<tr>
+<td>线上 404、本地正常</td>
+<td>路径大小写、多一层目录</td>
+<td>Linux 区分大小写，路径按实际校验</td>
+</tr>
+<tr>
+<td>贴图能加载但画不出</td>
+<td>贴图跨域未声明</td>
+<td>加载器默认 <code>crossOrigin = 'anonymous'</code>，别改成空串</td>
+</tr>
+<tr>
+<td>Draco 解码器 404</td>
+<td>静态目录没拷 <code>draco_decoder.wasm</code></td>
+<td>拷贝 <code>three/examples/jsm/libs/draco/</code></td>
+</tr>
+<tr>
+<td><code>.wasm</code> 返回乱码</td>
+<td>服务器 MIME 没配</td>
+<td>给 <code>.wasm</code> 配 <code>application/wasm</code></td>
+</tr>
+<tr>
+<td>GLB 加载到 90% 卡住</td>
+<td>大文件被网关截断或超时</td>
+<td>检查 CDN 单文件大小限制</td>
+</tr>
+</tbody>
+</table>
+<p>跨域还有一个隐形后果：贴图跨域又没配好 CORS 头时，浏览器允许显示，但会污染画布（tainted canvas）。一旦你想 <code>renderer.domElement.toDataURL()</code> 导出截图，就会抛安全错误。表现是「平时都好好的，一导出就报错」。</p>
+<h2 id="常见坑排查">常见坑排查</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>原因</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>模型巨大或几乎看不见</td>
+<td>导出单位与场景尺度不一致</td>
+<td>包围盒归一化到目标高度</td>
+</tr>
+<tr>
+<td>模型悬空或陷进地面</td>
+<td>原点不在脚底</td>
+<td>用 <code>box.min.y</code> 对齐地面</td>
+</tr>
+<tr>
+<td>模型发黑</td>
+<td>没光源也没环境贴图</td>
+<td>加灯，或挂 <code>scene.environment</code></td>
+</tr>
+<tr>
+<td>材质全白、没贴图</td>
+<td><code>.gltf</code> 外链贴图路径丢了</td>
+<td>改用 <code>.glb</code> 单文件</td>
+</tr>
+<tr>
+<td>加载进度算成 <code>NaN</code></td>
+<td><code>xhr.total</code> 为 0</td>
+<td>先判断 <code>total > 0</code></td>
+</tr>
+<tr>
+<td>动画不播</td>
+<td>没建 <code>AnimationMixer</code></td>
+<td>建混合器并在循环里 <code>update</code></td>
+</tr>
+<tr>
+<td>背景是一张平铺的图</td>
+<td>全景图没设 <code>mapping</code></td>
+<td><code>EquirectangularReflectionMapping</code></td>
+</tr>
+<tr>
+<td>颜色整体偏亮</td>
+<td>贴图 <code>colorSpace</code> 没设</td>
+<td><code>SRGBColorSpace</code></td>
+</tr>
+<tr>
+<td>反复切换页面越来越卡</td>
+<td>没 dispose 就重新加载</td>
+<td>遍历释放几何/材质/贴图</td>
+</tr>
+<tr>
+<td>报 <code>THREE is not defined</code></td>
+<td>命名导入却写 <code>THREE.xxx</code></td>
+<td>导入方式与写法保持一致</td>
+</tr>
+</tbody>
+</table>
+<h2 id="收尾">收尾</h2>
+<p>加载链路记三句：格式优先 GLTF/GLB、压缩资源要配对解码器、落地先按包围盒归一化。背景用全景图要设好 <code>mapping</code> 和 <code>colorSpace</code>，反射靠 <code>PMREMGenerator</code> 处理过的环境贴图。离开场景时遍历释放几何体、材质、贴图，再用 <code>renderer.info.memory</code> 验证数字有回落。</p>
+<p>预期效果：页面打开后模型出现在原点、底面贴着地面、整体高度正好是设定的 2 个单位；转动相机时背景跟着转，金属部件有反射；模型自带的待机动画自动播放；反复加载卸载十次，<code>renderer.info.memory</code> 里的 <code>geometries</code> 和 <code>textures</code> 回到初始值附近。</p>
+<p>下一篇讲后期处理与界面叠加：EffectComposer 的通道怎么排、HTML 标签怎么对齐到 3D 坐标、透明物体交叠时的排序怎么处理。</p>
+<h2 id="参考资料">参考资料</h2>
+<ul>
+<li><a href="https://threejs.org/docs/#api/en/loaders/GLTFLoader">GLTFLoader</a></li>
+<li><a href="https://threejs.org/docs/#api/en/loaders/DRACOLoader">DRACOLoader</a></li>
+<li><a href="https://threejs.org/docs/#api/en/loaders/KTX2Loader">KTX2Loader</a></li>
+<li><a href="https://threejs.org/docs/#api/en/loaders/managers/LoadingManager">LoadingManager</a></li>
+<li><a href="https://threejs.org/docs/#api/en/loaders/OBJLoader">OBJLoader</a></li>
+<li><a href="https://threejs.org/docs/#api/en/math/Box3">Box3</a></li>
+<li><a href="https://threejs.org/docs/#api/en/extras/PMREMGenerator">PMREMGenerator</a></li>
+<li><a href="https://threejs.org/docs/#manual/en/introduction/How-to-dispose-of-objects">如何释放资源</a></li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>加载 3D 模型：GLTF/OBJ、Draco 压缩、背景天空盒与资源释放</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/three-10-model-loader/">https://zhanzhenguan.github.io/blog/three-10-model-loader/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-01-overview-setup/">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</a> <p>three.js 把底层 WebGL/WebGPU 的缓冲、矩阵、着色器封装成一套 JS API，让场景、相机、材质、灯光都能用对象组合出来。先分清它站在哪一层、能做什么、不做什么，再用 npm + Vite 或 CDN importmap 把工程搭起来，最后对齐版本、addons 路径、本地服务器这几件容易踩的事。</p> </li><li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-02-first-scene/">第一个 3D 场景：场景、相机、渲染器与渲染循环</a> <p>three.js 出画面只需要三样东西：装物体的 Scene、决定视角的 Camera、把两者投影到画布的 Renderer。用一个旋转立方体串起几何体、材质、网格模型的组合方式，再讲清 setAnimationLoop 的动画循环、Clock 的 delta 推进、画布尺寸与像素比这几块必备的样板代码，最后给出白屏问题的排查表。</p> </li><li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-03-coordinate-scenegraph/">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</a> <p>three.js 使用右手坐标系，X 朝右、Y 朝上、Z 朝向观察者，正旋转遵循右手定则。每个物体继承 Object3D 的 position、rotation、quaternion、scale，本地矩阵按 T·R·S 合成后逐级叠加到世界坐标。用 Group 把物体组织成场景树，父节点变换作用于全部子节点，这是搭复合模型的基础。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/three-09-vector-picking/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">三维向量与射线拾取：Vector3 运算、Raycaster 点中物体</div> </a> <a class="next" href="/blog/three-11-post-processing/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">后期处理与界面叠加：EffectComposer 通道、HTML 对齐 3D、透明排序</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"加载 3D 模型：GLTF/OBJ、Draco 压缩、背景天空盒与资源释放","description":"GLTF 是 three.js 场景模型的主力格式，GLTFLoader 读出场景树、网格、材质和自带动画。压缩过的 Draco/Meshopt/KTX2 模型要挂对应解码器；OBJ 只带几何，材质另走 MTL。模型落地后要按包围盒归一化尺寸和中心，背景可用纯色、贴图、360 全景或六面立方体，反射靠环境贴图。卸载场景时必须释放几何体、材质和贴图，避免显存泄漏。","datePublished":"2026-12-15T00:00:00.000Z","dateModified":"2026-12-15T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/three-10-model-loader/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

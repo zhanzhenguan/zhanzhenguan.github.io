@@ -1,0 +1,414 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="工程化解决的是「代码怎么组织、怎么构建、怎么上线」。Vite 配置管别名、代理、base 与分包；环境变量靠 import.meta.env 与 VITE_ 前缀区分环境；TypeScript 用 lang=ts 与 vue-tsc 做类型检查；ESLint 查错、Prettier 排版分工明确。构建产物通过分包与按需引入控制体积。渲染形态在 SPA、SSR、SSG 之间按首屏与收录需求选，Nuxt 是上层框架。部署则要处理 base 路径与 history 模式的 404 重写。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="工程化收尾：Vite 配置、环境变量、构建与 SSR/SSG 选型"><meta property="og:description" content="工程化解决的是「代码怎么组织、怎么构建、怎么上线」。Vite 配置管别名、代理、base 与分包；环境变量靠 import.meta.env 与 VITE_ 前缀区分环境；TypeScript 用 lang=ts 与 vue-tsc 做类型检查；ESLint 查错、Prettier 排版分工明确。构建产物通过分包与按需引入控制体积。渲染形态在 SPA、SSR、SSG 之间按首屏与收录需求选，Nuxt 是上层框架。部署则要处理 base 路径与 history 模式的 404 重写。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/vue-10-tooling-ssr/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>工程化收尾：Vite 配置、环境变量、构建与 SSR/SSG 选型</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/vue/">Vue</a>  <span class="sep">/</span> <span class="current">工程化收尾：Vite 配置、环境变量、构建与 SSR/SSG 选型</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>工程化收尾：Vite 配置、环境变量、构建与 SSR/SSG 选型</h1> <div class="meta"> <time datetime="2023-10-15T00:00:00.000Z">2023年10月15日</time>  <span>· 约 10 分钟</span> <span>· 3523 字</span> <span class="meta-tags"> <a class="tag" href="/tags/vue/">#Vue</a><a class="tag" href="/tags/javascript/">#JavaScript</a><a class="tag" href="/tags/9abfe4a0/">#前端</a><a class="tag" href="/tags/d994a6c0/">#工程化</a><a class="tag" href="/tags/vite/">#Vite</a><a class="tag" href="/tags/ssr/">#SSR</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Vue 学习笔记 </div> <ol> <li><a href="/blog/vue-01-overview-setup/">Vue 是什么：渐进式定位、版本与工程搭建</a></li><li><a href="/blog/vue-02-template-syntax/">模板语法：插值、属性绑定、事件绑定与双向绑定</a></li><li><a href="/blog/vue-03-reactive-state/">响应式基础：ref、reactive、computed 与追踪触发</a></li><li><a href="/blog/vue-04-conditional-list-class/">条件渲染、列表渲染与 class/style 绑定</a></li><li><a href="/blog/vue-05-component-props-emit/">组件与通信：props、自定义事件、组件 v-model 与插槽</a></li><li><a href="/blog/vue-06-lifecycle-watch-ref/">生命周期、侦听器与模板引用</a></li><li><a href="/blog/vue-07-composables-provide/">组合式函数：逻辑复用与 provide/inject 依赖注入</a></li><li><a href="/blog/vue-08-builtin-directives-components/">内置指令与内置组件：原始渲染、缓存组件、浮层挂载</a></li><li><a href="/blog/vue-09-router-pinia/">路由与状态管理：Vue Router 4 与 Pinia 3 基本接法</a></li><li class="current">工程化收尾：Vite 配置、环境变量、构建与 SSR/SSG 选型（本文）</li> </ol> </div> <p>前九篇把语言层面的东西讲完了：模板、响应式、组件、生命周期、复用、内置能力、路由与状态。代码能跑，但一个能上线的项目还差最后一段路——<strong>开发时怎么配环境、构建时怎么压体积、发布时放哪里、要不要上服务端渲染</strong>。</p>
+<p>这段路最容易出两类问题。一类是「本地好好的，线上白屏」，通常是 <code>base</code> 路径或 history 模式重写没配；另一类是「首屏 8 秒」，通常是全量引入了一个大库、或者所有页面打进了同一个 chunk。工程化就是把这些一次性成本提前付掉。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart LR</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["源码 src/"] --> B["Vite dev server&#x3C;br/>别名 · 代理 · HMR"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C["环境变量&#x3C;br/>.env / MODE"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D["构建 build&#x3C;br/>编译 · 压缩 · 分包"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E["产物 dist/"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> F["静态托管"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> G["SSR 服务端渲染"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> H["SSG 静态生成"]</span></span></code></pre>
+<h2 id="vite-配置五个常用项">Vite 配置：五个常用项</h2>
+<p>一个 Vue 项目的 <code>vite.config.js</code> 通常只需要改五个地方，其余默认值够用。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// vite.config.js</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { fileURLToPath, URL } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'node:url'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { defineConfig } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'vite'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> vue </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '@vitejs/plugin-vue'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> default</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> defineConfig</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  plugins: [</span><span style="color:#6F42C1;--shiki-dark:#B392F0">vue</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()],</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  resolve: {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    alias: {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">      '@'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#6F42C1;--shiki-dark:#B392F0">fileURLToPath</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> URL</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'./src'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">meta</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.url)),</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  },</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  server: {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    port: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">5173</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    proxy: {</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">      '/api'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        target: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'http://localhost:8080'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        changeOrigin: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  },</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  base: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/app/'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  define: {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    __APP_VERSION__: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">JSON</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">stringify</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(process.env.npm_package_version),</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  },</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  build: {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    rollupOptions: {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      output: {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        manualChunks: {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">          vue: [</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'vue'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'vue-router'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'pinia'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">],</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">          charts: [</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'echarts'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">],</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p>逐项说明「为什么」：</p>
+<ul>
+<li><strong>别名 <code>@</code></strong>：<code>../../../components</code> 这种相对路径迟早写错，<code>@/components/UserCard.vue</code> 从任何层级都一致。配了 Vite 别名，TypeScript 侧还要在 <code>tsconfig</code> 的 <code>paths</code> 里补一条，否则编辑器会标红；</li>
+<li><strong><code>server.proxy</code></strong>：开发时前端跑在 5173，后端跑在 8080，浏览器的同源策略会拦请求。代理把 <code>/api/*</code> 转发到后端，前端代码里只写相对路径，<strong>不需要区分开发和生产</strong>。<code>changeOrigin: true</code> 会改写请求头的 <code>Host</code>，虚拟主机的后端必需；</li>
+<li><strong><code>base</code></strong>：部署在子路径（<code>https://example.com/app/</code>）时必须配，否则资源请求会打到根路径导致 404。它也会影响路由的 <code>createWebHistory(import.meta.env.BASE_URL)</code>；</li>
+<li><strong><code>define</code></strong>：把常量在编译期直接替换成字面量，适合注入版本号、构建时间。注意值必须是 JSON 字符串，写 <code>__APP_VERSION__: 1</code> 会报错；</li>
+<li><strong><code>build.rollupOptions.output.manualChunks</code></strong>：手动分包，把长期不变的依赖（Vue、路由、状态库）拆成独立文件，业务代码更新时这些文件的哈希不变，用户能继续用缓存。</li>
+</ul>
+<p><code>manualChunks</code> 有个滑动陷阱：<strong>拆得太细反而增加请求数</strong>。合理的划分是「框架层 / 大型独立库 / 业务代码」三段，不要按页面拆——按页面拆是 <code>() => import()</code> 该做的事（路由懒加载，上一篇）。</p>
+<h2 id="环境变量前缀是安全边界">环境变量：前缀是安全边界</h2>
+<p>Vite 用 <code>import.meta.env</code> 暴露变量，只有 <code>VITE_</code> 前缀的才会注入客户端代码。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># .env            所有环境都会加载</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">VITE_APP_TITLE</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">工作台</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># .env.development</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">VITE_API_BASE</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">/api</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># .env.production</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">VITE_API_BASE</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">https://api.example.com</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D"># .env.local      本地覆盖，不提交到仓库</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">VITE_MOCK</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">true</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> apiBase</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> import</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">meta</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.env.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">VITE_API_BASE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> isProd</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> import</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">meta</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.env.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">PROD</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;        </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 内置布尔值</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> mode</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> import</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">meta</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.env.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">MODE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;          </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 'development' / 'production'</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">`${</span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#032F62;--shiki-dark:#9ECBFF">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">meta</span><span style="color:#032F62;--shiki-dark:#9ECBFF">.</span><span style="color:#24292E;--shiki-dark:#E1E4E8">env</span><span style="color:#032F62;--shiki-dark:#9ECBFF">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">VITE_APP_TITLE</span><span style="color:#032F62;--shiki-dark:#9ECBFF">} v${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">__APP_VERSION__</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}`</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p>内置变量不用声明也不受前缀限制：<code>MODE</code>、<code>DEV</code>、<code>PROD</code>、<code>BASE_URL</code>、<code>SSR</code>。自定义变量必须带 <code>VITE_</code>。</p>
+<p>加载优先级是从「通用」到「具体」：<code>.env</code> → <code>.env.local</code> → <code>.env.[mode]</code> → <code>.env.[mode].local</code>，后者覆盖前者。<code>MODE</code> 默认在 <code>vite dev</code> 时是 <code>development</code>，<code>vite build</code> 时是 <code>production</code>，也可以用 <code>vite build --mode staging</code> 指定。</p>
+<p>两条硬规则：</p>
+<ol>
+<li><strong><code>VITE_</code> 变量会被打进 JS 产物，等于公开</strong>。密钥、数据库密码、内部接口的 token 一律不能放进去。需要在前端用密钥的场景（比如调用第三方地图），正确做法是自己写一层后端代理；</li>
+<li><strong>TypeScript 下要补类型声明</strong>，否则 <code>import.meta.env.VITE_API_BASE</code> 是 <code>any</code>，拼错名字也不会报错：</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="typescript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// src/env.d.ts</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">/// &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">reference</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> types</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"vite/client"</span><span style="color:#6A737D;--shiki-dark:#6A737D"> /></span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ImportMetaEnv</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  readonly</span><span style="color:#E36209;--shiki-dark:#FFAB70"> VITE_APP_TITLE</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> string</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  readonly</span><span style="color:#E36209;--shiki-dark:#FFAB70"> VITE_API_BASE</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> string</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ImportMeta</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  readonly</span><span style="color:#E36209;--shiki-dark:#FFAB70"> env</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ImportMetaEnv</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">declare</span><span style="color:#D73A49;--shiki-dark:#F97583"> const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> __APP_VERSION__</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> string</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>声明文件放在 <code>src/</code> 下并确保被 <code>tsconfig</code> 的 <code>include</code> 覆盖，<code>vite/client</code> 那行负责把内置的 <code>MODE</code>、<code>DEV</code>、<code>PROD</code> 类型补上。新增变量时同步加一行字段，是最便宜的类型安全投入。</p>
+<p>环境变量还有一个实用场景：用 <code>MODE</code> 区分「联调」「预发」「生产」，而不是靠改代码注释：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// api/request.js</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> mockEnabled</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> import</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">meta</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.env.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">VITE_USE_MOCK</span><span style="color:#D73A49;--shiki-dark:#F97583"> ===</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'true'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">async</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> request</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">path</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">options</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (mockEnabled) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 联调期不走网络，直接返回固定结构的假数据</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { code: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, data: [], message: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'mock'</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> };</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> res</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> await</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> fetch</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">`${</span><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#032F62;--shiki-dark:#9ECBFF">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">meta</span><span style="color:#032F62;--shiki-dark:#9ECBFF">.</span><span style="color:#24292E;--shiki-dark:#E1E4E8">env</span><span style="color:#032F62;--shiki-dark:#9ECBFF">.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">VITE_API_BASE</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">path</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}`</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, options);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#24292E;--shiki-dark:#E1E4E8">res.ok) </span><span style="color:#D73A49;--shiki-dark:#F97583">throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Error</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">`${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">res</span><span style="color:#032F62;--shiki-dark:#9ECBFF">.</span><span style="color:#24292E;--shiki-dark:#E1E4E8">status</span><span style="color:#032F62;--shiki-dark:#9ECBFF">} 请求失败`</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> res.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">json</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>联调阶段把 <code>VITE_USE_MOCK=true</code> 写进 <code>.env.development.local</code>，提交前不用再翻代码删 <code>if</code>，也不会误把 mock 带进生产包。</p>
+<h2 id="typescript-集成">TypeScript 集成</h2>
+<p><code>&#x3C;script setup lang="ts"></code> 是最小接入成本：加上 <code>lang="ts"</code> 就完成了。真正决定体验的是类型检查放在哪一步。</p>
+<p>Vite 构建<strong>不做类型检查</strong>——它用 esbuild 直接剥掉类型，速度快但不报错。所以类型错误必须由独立命令拦截：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">npm</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> install</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -D</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> typescript</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> vue-tsc</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="json"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">{</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  "scripts"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    "dev"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"vite"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    "build"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"vue-tsc -b &#x26;&#x26; vite build"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    "typecheck"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">"vue-tsc --noEmit"</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>vue-tsc</code> 是 <code>tsc</code> 的包装，能理解 <code>.vue</code> 单文件组件。把它挂在 <code>build</code> 前面，意味着「类型不过不允许出包」；挂在 CI 里则是另一种选择：构建可以快，但 PR 必须过类型检查。团队小、迭代快时推荐后者。还有一条补充：<code>vue-tsc</code> 的检查范围由 <code>tsconfig.json</code> 的 <code>include</code> 决定，<code>.vue</code> 文件如果没被 include，类型检查会静默跳过——「本地没问题，CI 也没问题，线上还是炸了」有时就出在这儿。</p>
+<p>组件 props 用泛型声明最省事：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="vue"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">script</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> setup</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> lang</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"ts"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">interface</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Order</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#E36209;--shiki-dark:#FFAB70">  id</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> number</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#E36209;--shiki-dark:#FFAB70">  title</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> string</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#E36209;--shiki-dark:#FFAB70">  amount</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> number</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> props</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> defineProps</span><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;{</span></span>
+<span class="line"><span style="color:#E36209;--shiki-dark:#FFAB70">  order</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Order</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#E36209;--shiki-dark:#FFAB70">  selected</span><span style="color:#D73A49;--shiki-dark:#F97583">?:</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> boolean</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}>();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> emit</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> defineEmits</span><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;{</span></span>
+<span class="line"><span style="color:#E36209;--shiki-dark:#FFAB70">  select</span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#6F42C1;--shiki-dark:#B392F0">id</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">number</span><span style="color:#24292E;--shiki-dark:#E1E4E8">];</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}>();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">script</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">template</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">div</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> :class</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"{ active: props.selected }"</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> @click</span><span style="color:#24292E;--shiki-dark:#E1E4E8">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"emit('select', props.order.id)"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    {{ props.order.title }}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  &#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">div</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">template</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span></code></pre>
+<p><code>defineEmits</code> 的元组写法 <code>[id: number]</code> 会推导出 <code>(e: 'select', id: number) => void</code>，父组件写得错类型时立刻报错。这是 TypeScript 在 Vue 里回报最高的地方：跨组件的契约有编译器兜着。</p>
+<h2 id="代码规范eslint-查错prettier-排版">代码规范：ESLint 查错，Prettier 排版</h2>
+<p>两者的定位完全不同，混用才容易互相打架：</p>
+<table>
+<thead>
+<tr>
+<th>工具</th>
+<th>职责</th>
+<th>不该做的事</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ESLint</td>
+<td>查「可能出错」的写法：未使用变量、错误的响应式用法、导入顺序</td>
+<td>不负责缩进、引号、换行</td>
+</tr>
+<tr>
+<td>Prettier</td>
+<td>统一排版：缩进、引号、分号、行宽</td>
+<td>不判断代码对错</td>
+</tr>
+</tbody>
+</table>
+<p>推荐组合是 <code>eslint-config-prettier</code>（关掉 ESLint 里所有和排版冲突的规则），让两边各管一摊。Vue 项目还需要 <code>eslint-plugin-vue</code> 提供的 <code>vue3-recommended</code> 规则集，它会拦住「<code>v-for</code> 少 key」「<code>v-if</code> 与 <code>v-for</code> 同元素」这类模板层问题。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">npm</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> install</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> -D</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> eslint</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> eslint-plugin-vue</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> prettier</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> eslint-config-prettier</span></span></code></pre>
+<p>实际收益不在「代码好看」，而在两点：<strong>评审时不用讨论格式</strong>，diff 里只剩真实逻辑；<strong>保存即格式化</strong>，不会出现「只改了一行却 diff 三百行」的噪音。</p>
+<h2 id="样式组织">样式组织</h2>
+<p>样式不在 Vite 配置里，但同样属于工程化的一部分。三条主线：作用域、变量、预处理器。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["组件样式"] --> B["scoped 隔离&#x3C;br/>只作用于当前组件"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A --> C["CSS 变量&#x3C;br/>主题色 / 圆角 / 间距"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A --> D["预处理器&#x3C;br/>嵌套 / 混入 / 函数"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A --> E["全局样式&#x3C;br/>重置与通用类"]</span></span></code></pre>
+<p><code>&#x3C;style scoped></code> 给当前组件的元素加上 <code>data-v-xxx</code> 属性，编译后的选择器只匹配带该属性的元素，样式不会泄漏到子组件。要注意子组件的<strong>根节点</strong>仍然会受父组件的 scoped 样式影响——这不是 bug，而是设计如此，方便父组件控制子组件的定位与边距。需要穿透到子组件内部时用深度选择器 <code>:deep(.child-class)</code>。</p>
+<p>主题相关的值统一放进 CSS 变量，换肤只改变量，不改组件：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="css"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">:root</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#E36209;--shiki-dark:#FFAB70">  --color-primary</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">#3b82f6</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#E36209;--shiki-dark:#FFAB70">  --color-text</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">#1f2937</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#E36209;--shiki-dark:#FFAB70">  --radius</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">8</span><span style="color:#D73A49;--shiki-dark:#F97583">px</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">[</span><span style="color:#6F42C1;--shiki-dark:#B392F0">data-theme</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'dark'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] {</span></span>
+<span class="line"><span style="color:#E36209;--shiki-dark:#FFAB70">  --color-primary</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">#60a5fa</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#E36209;--shiki-dark:#FFAB70">  --color-text</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">#e5e7eb</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">.panel</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  border-radius</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">var</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">--radius</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  color</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">var</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">--color-text</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>切换主题就是给 <code>&#x3C;html></code> 换 <code>data-theme</code> 属性，不需要重新构建、不需要组件逐个判断。这也是 Tailwind、组件库主题系统背后的同一套机制。</p>
+<p>需要嵌套、混入、函数时接入 SCSS，配 <code>css.preprocessorOptions</code> 注入全局变量文件，避免每个组件都 <code>@import</code> 一遍：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// vite.config.js 片段</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> default</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> defineConfig</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  css: {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    preprocessorOptions: {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      scss: {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        additionalData: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">`@use "@/assets/styles/variables.scss" as *;`</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p>基础重置、排版、工具类放在入口引入的全局文件里，组件只写自己独有的样式。<strong>全局样式越多，组件越难独立</strong>，所以全局层要克制。</p>
+<h2 id="体积先测量再优化">体积：先测量再优化</h2>
+<p>鼓捣配置之前，先看产物构成。Vite 自带可视化报告：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="bash"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">npm</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> run</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> build</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> --</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> --mode</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> production</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">npx</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> vite-bundle-visualizer</span></span></code></pre>
+<p>或者用 <code>rollup-plugin-visualizer</code> 生成 treemap。看完报告再动手，优化的优先级通常是：</p>
+<ol>
+<li><strong>全量引入的大型库</strong>。图表、日期库、UI 组件库是重灾区。改成按需引入，或者换成体积更小的替代（<code>dayjs</code> 替代 <code>moment</code>）；</li>
+<li><strong>公共依赖重复打包</strong>。同一个库被多个 chunk 各打一份，靠 <code>manualChunks</code> 收敛；</li>
+<li><strong>路由没懒加载</strong>。所有页面挤在主 chunk 里，首屏要下载用不到的代码；</li>
+<li><strong>图片与字体</strong>。图片压缩、<code>loading="lazy"</code>、字体子集化，收益往往比调 JS 更直接；</li>
+<li><strong>未使用的代码</strong>。<code>import</code> 了整包却只用了一个函数，靠 tree-shaking 救不了具副作用的引用。</li>
+</ol>
+<p>一个容易被忽略的数字：<strong>首屏 JS 的 gzip 后体积控制在 200KB 以内</strong>是个比较舒服的经验线。超过之后，中低端手机上的解析时间会明显拖慢可交互时间。</p>
+<p>以组件库为例，「全量注册」和「按需引入」的体积差通常有十倍量级。全量注册是 <code>app.use(ElementPlus)</code> 一把梭，换来的是所有组件和样式都进包；按需引入则是 <code>import { ElButton } from 'element-plus'</code> 配 <code>import 'element-plus/es/components/button/style/css'</code>，只打用到的部分。工程上更省事的做法是用 <code>unplugin-vue-components</code> 这类自动导入插件，在 Vite 配置里挂上 resolver，模板里写 <code>&#x3C;ElButton></code> 就自动按需引入，不用手写 import。</p>
+<p>同理，工具库要挑「支持 tree-shaking 的 ES 模块版本」。<code>lodash</code> 的默认入口是有副作用的 CommonJS，<code>import { debounce } from 'lodash'</code> 可能把整个库拖进包；换成 <code>lodash-es</code> 或者直接 <code>import debounce from 'lodash/debounce'</code> 才真的只打一个函数。判断办法很简单：看构建报告里那个库的实际体积。</p>
+<h2 id="ssr-与-ssg什么时候值得上">SSR 与 SSG：什么时候值得上</h2>
+<p>SPA 的问题很明确：浏览器先拿到一个空的 <code>&#x3C;div id="app">&#x3C;/div></code>，下载 JS、执行、发请求、渲染，用户才能看到内容。首屏因此有一个必然的空窗期，搜索引擎爬到的也常常是空页面。</p>
+<p>三种渲染形态的差别就在「HTML 什么时候生成」：</p>
+<table>
+<thead>
+<tr>
+<th>形态</th>
+<th>HTML 生成时机</th>
+<th>首屏</th>
+<th>收录</th>
+<th>适用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SPA</td>
+<td>浏览器执行 JS 后</td>
+<td>有白屏期</td>
+<td>弱</td>
+<td>后台、工具、登录后系统</td>
+</tr>
+<tr>
+<td>SSR</td>
+<td>每次请求时服务端生成</td>
+<td>快，内容直出</td>
+<td>好</td>
+<td>内容实时变化、需要收录</td>
+</tr>
+<tr>
+<td>SSG</td>
+<td>构建时预生成</td>
+<td>最快（可上 CDN）</td>
+<td>好</td>
+<td>博客、文档、营销页</td>
+</tr>
+</tbody>
+</table>
+<p>SSR 的代价不小：服务端要跑一个 Node 进程、要处理「服务端没有 <code>window</code>」、要保证数据在服务端和客户端一致，还要处理 hydration mismatch。</p>
+<p><strong>hydration mismatch 的常见原因</strong>基本都是「两次渲染结果不同」：</p>
+<ul>
+<li>渲染里用了 <code>Date.now()</code>、<code>Math.random()</code>、<code>new Date()</code>；</li>
+<li>用了 <code>window.innerWidth</code> 决定布局；</li>
+<li>服务端和客户端拿到的数据不一致（比如登录态只在客户端有）；</li>
+<li>只在浏览器端存在的库在 <code>setup</code> 顶层被访问。</li>
+</ul>
+<p>排查办法是先看警告里指出的节点，再对着上面四条逐一排除。临时方案是把这类渲染挪进 <code>onMounted</code>（此时已在水合之后），本质方案是让两侧输入一致。</p>
+<p>SSG 则是「构建时把 SSR 跑一遍，产出静态文件」。内容型站点（博客、文档、产品介绍）用它几乎零成本：不需要服务端进程，直接放 CDN，还能保住首屏与收录。</p>
+<p>手写 SSR 的入口和客户端不同，是 <code>createSSRApp</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// server.js（Node 侧，简化示意）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { createSSRApp } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'vue'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { renderToString } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'vue/server-renderer'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> App </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> './src/App.vue'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { createAppRouter } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> './src/router'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> async</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">url</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> app</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> createSSRApp</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(App);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">  // 关键：每次请求都新建路由实例，不能复用同一个</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> router</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> createAppRouter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  app.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">use</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(router);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">  // 必须先把路由定位到目标地址，否则渲染出来的是首页</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  await</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> router.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">push</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(url);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  await</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> router.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isReady</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> renderToString</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(app);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>createSSRApp</code> 与 <code>createApp</code> 的差别在于「激活模式」：客户端拿到服务端产出的 HTML 后，用同一个组件树去<strong>水合</strong>（hydrate）而不是重建 DOM。这个「同一棵树」是硬要求，一旦服务端与客户端渲染结果不一致，Vue 就会警告 mismatch，并在部分场景下丢弃服务端内容重渲染。</p>
+<p>代码里那个 <code>createAppRouter()</code> 工厂函数是 SSR 的一条铁律：<strong>所有持有状态的单例都必须按请求创建</strong>。路由、Pinia 实例、请求客户端、全局计数器，只要在模块作用域里只创建一次，就会在并发请求之间互相串。这也是自己搭 SSR 最容易翻车的地方，Nuxt 之所以省心，正是因为它把这些工厂和上下文都封装好了。</p>
+<p>Vue 生态里，这些能力<strong>不必自己拼</strong>——Nuxt 就是把这些约定打包好的上层框架：文件路由、自动导入、数据获取（<code>useFetch</code>/<code>useAsyncData</code>）、渲染模式切换（一个配置项在 SSR/SSG/SPA 之间切）、部署预设。它和 Vue 的关系类似 Next 与 React。</p>
+<p>结论按场景给：<strong>后台系统继续用 SPA</strong>，登录墙后面没有收录需求，SSR 只是徒增复杂度；<strong>内容站优先 SSG 或 Nuxt</strong>；<strong>首屏敏感又数据实的页面用 SSR</strong>。已有 SPA 不必为了「技术先进」迁移，迁移成本主要在数据获取逻辑的重写和服务端部署。</p>
+<h2 id="部署两个必配项">部署：两个必配项</h2>
+<p>静态托管（Nginx、Vercel、Netlify、对象存储 + CDN）时，只要注意两件事。</p>
+<p><strong>第一，<code>base</code> 与实际路径一致</strong>。部署在 <code>https://example.com/app/</code> 就配 <code>base: '/app/'</code>，路由的 history 也要用 <code>import.meta.env.BASE_URL</code>。资源 404 和白屏，八成是这一处。</p>
+<p><strong>第二，history 模式要重写 404</strong>。<code>/orders/42</code> 在服务端并不存在这个文件，必须把所有未命中的路径回落到 <code>index.html</code>，让前端路由接手：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span># Nginx</span></span>
+<span class="line"><span>location / {</span></span>
+<span class="line"><span>  try_files $uri $uri/ /index.html;</span></span>
+<span class="line"><span>}</span></span>
+<span class="line"><span></span></span>
+<span class="line"><span># 放在子路径时</span></span>
+<span class="line"><span>location /app/ {</span></span>
+<span class="line"><span>  try_files $uri $uri/ /app/index.html;</span></span>
+<span class="line"><span>}</span></span></code></pre>
+<p>用 hash 模式（<code>createWebHashHistory</code>）就没有这个问题，但 URL 里带 <code>#</code>，代价是分享和 SEO 都不好看。现代项目基本都配重写，用 history。</p>
+<h2 id="上线前检查清单">上线前检查清单</h2>
+<table>
+<thead>
+<tr>
+<th>检查项</th>
+<th>具体动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>类型</td>
+<td><code>vue-tsc --noEmit</code> 通过，无 <code>any</code> 兜底</td>
+</tr>
+<tr>
+<td>规范</td>
+<td>ESLint 零 error，Prettier 已格式化</td>
+</tr>
+<tr>
+<td>环境变量</td>
+<td>生产接口地址正确，<code>VITE_</code> 里没有密钥</td>
+</tr>
+<tr>
+<td>接口</td>
+<td>生产域名跨域已放行，或已走同域代理</td>
+</tr>
+<tr>
+<td>路由</td>
+<td>404 重写已配，深链刷新不白屏</td>
+</tr>
+<tr>
+<td>资源路径</td>
+<td><code>base</code> 与部署路径一致，图片走 CDN</td>
+</tr>
+<tr>
+<td>体积</td>
+<td>主 chunk 已分包，首屏 gzip 后体积可接受</td>
+</tr>
+<tr>
+<td>图片</td>
+<td>已压缩，非首屏图片懒加载</td>
+</tr>
+<tr>
+<td>缓存</td>
+<td>带哈希的静态资源长缓存，<code>index.html</code> 不缓存</td>
+</tr>
+<tr>
+<td>错误监控</td>
+<td>已接入错误上报，<code>app.config.errorHandler</code> 有兜底</td>
+</tr>
+<tr>
+<td>埋点</td>
+<td>路由切换有 <code>afterEach</code> 上报，避免只统计首屏</td>
+</tr>
+<tr>
+<td>兼容性</td>
+<td>目标浏览器范围确认，必要时补 polyfill</td>
+</tr>
+</tbody>
+</table>
+<h2 id="代码组织建议">代码组织建议</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>src/</span></span>
+<span class="line"><span>├── components/    # 通用展示组件</span></span>
+<span class="line"><span>├── composables/   # 可复用逻辑函数</span></span>
+<span class="line"><span>├── views/         # 路由页面</span></span>
+<span class="line"><span>├── stores/        # Pinia 仓库</span></span>
+<span class="line"><span>├── router/        # 路由配置</span></span>
+<span class="line"><span>├── api/           # 请求封装</span></span>
+<span class="line"><span>├── assets/        # 样式与静态资源</span></span>
+<span class="line"><span>├── utils/         # 纯工具函数</span></span>
+<span class="line"><span>└── main.js        # 入口</span></span></code></pre>
+<p>划分原则只有一条：<strong>按「变化原因」分目录，不按文件类型无限细分</strong>。通用组件与业务页面分开，复用逻辑进 <code>composables</code>，全局状态进 <code>stores</code>，工具函数保持无副作用（不碰 DOM、不发请求、不读全局变量），接口请求统一收在 <code>api</code> 里便于加拦截与 mock。目录层级控制在三层以内，超过三层通常说明某个目录该拆成独立模块了。</p>
+<h2 id="系列收尾">系列收尾</h2>
+<p>这十篇走完了一条完整链路：先搭工程与模板语法，再理解响应式、条件与列表、组件通信、生命周期与侦听、逻辑复用、内置能力、路由与状态，最后收束到工程化。</p>
+<p>回头看，Vue 的设计其实一直围绕两条线：<strong>数据驱动界面</strong>（状态变了，视图自己跟上）和<strong>单向数据流</strong>（谁持有谁修改）。模板语法、响应式、props/emit、provide/inject、Pinia 都是这两条线在不同尺度上的实现。工程化则是把这些抽象落到可交付的产物上。</p>
+<p>实际项目遇到问题时，可以先问三个问题：这份状态该由谁持有？这段逻辑该在哪个时机执行？这个产物该在哪一端生成？三个问题答对了，大部分架构选择也就定了。</p>
+<h2 id="参考资料">参考资料</h2>
+<ul>
+<li>Vite 配置参考：<a href="https://vite.dev/config/">https://vite.dev/config/</a></li>
+<li>Vite 环境变量与模式：<a href="https://vite.dev/guide/env-and-mode">https://vite.dev/guide/env-and-mode</a></li>
+<li>Vite 构建与静态部署：<a href="https://vite.dev/guide/build">https://vite.dev/guide/build</a></li>
+<li>Vue 服务端渲染：<a href="https://cn.vuejs.org/guide/scaling-up/ssr.html">https://cn.vuejs.org/guide/scaling-up/ssr.html</a></li>
+<li>Vue 生产部署：<a href="https://cn.vuejs.org/guide/best-practices/production-deployment.html">https://cn.vuejs.org/guide/best-practices/production-deployment.html</a></li>
+<li>工具链与 TypeScript：<a href="https://cn.vuejs.org/guide/scaling-up/tooling.html">https://cn.vuejs.org/guide/scaling-up/tooling.html</a></li>
+<li>Nuxt：<a href="https://nuxt.com/docs/getting-started/introduction">https://nuxt.com/docs/getting-started/introduction</a></li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>工程化收尾：Vite 配置、环境变量、构建与 SSR/SSG 选型</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/vue-10-tooling-ssr/">https://zhanzhenguan.github.io/blog/vue-10-tooling-ssr/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2023-10-15T00:00:00.000Z">2023-10-15</time> </div> <a class="title" href="/blog/vue-01-overview-setup/">Vue 是什么：渐进式定位、版本与工程搭建</a> <p>Vue 是一套基于标准 HTML/CSS/JavaScript 的声明式组件框架，核心能力是声明式渲染、响应式状态与组件化复用。它可以渐进增强静态页面，也能支撑完整单页应用。Vue 3.5 提供 Options API 与 Composition API 两套写法，新项目以组合式 API 加单文件组件为主。工程用 Vite 脚手架生成，SFC 把模板、逻辑、样式收进同一个 .vue 文件，编译成 setup 函数与 render 函数，再通过 createApp 挂载到页面节点。</p> </li><li> <div class="meta"> <time datetime="2023-10-15T00:00:00.000Z">2023-10-15</time> </div> <a class="title" href="/blog/vue-02-template-syntax/">模板语法：插值、属性绑定、事件绑定与双向绑定</a> <p>Vue 模板在 HTML 之上扩展了一套指令语法：双花括号做文本插值，v-bind 绑定属性，v-on 监听事件，v-model 在表单上建立双向绑定。指令以 v- 前缀标识，可带参数、动态参数和修饰符。模板表达式只做简单求值，逻辑判断和复杂计算放到脚本或计算属性。v-html 会绕过转义，用之前必须确认内容可信。</p> </li><li> <div class="meta"> <time datetime="2023-10-15T00:00:00.000Z">2023-10-15</time> </div> <a class="title" href="/blog/vue-03-reactive-state/">响应式基础：ref、reactive、computed 与追踪触发</a> <p>Composition API 用 ref 包装任意类型状态，用 reactive 让对象本身可响应，computed 声明随依赖派生的缓存值。Vue 响应式基于依赖追踪：读取状态时收集依赖，修改时触发对应界面更新。解构 reactive 会断开连接，要用 toRef 或 toRefs 救回；大数据对象用 shallowRef 减少递归代理开销。watch 显式声明依赖，watchEffect 自动收集；DOM 更新是异步批量的，读最新节点要等 nextTick。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/vue-09-router-pinia/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">路由与状态管理：Vue Router 4 与 Pinia 3 基本接法</div> </a> <a class="next" href="/blog/vue-01-overview-setup/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">Vue 是什么：渐进式定位、版本与工程搭建</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"工程化收尾：Vite 配置、环境变量、构建与 SSR/SSG 选型","description":"工程化解决的是「代码怎么组织、怎么构建、怎么上线」。Vite 配置管别名、代理、base 与分包；环境变量靠 import.meta.env 与 VITE_ 前缀区分环境；TypeScript 用 lang=ts 与 vue-tsc 做类型检查；ESLint 查错、Prettier 排版分工明确。构建产物通过分包与按需引入控制体积。渲染形态在 SPA、SSR、SSG 之间按首屏与收录需求选，Nuxt 是上层框架。部署则要处理 base 路径与 history 模式的 404 重写。","datePublished":"2023-10-15T00:00:00.000Z","dateModified":"2023-10-15T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/vue-10-tooling-ssr/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

@@ -1,0 +1,369 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="几何体描述物体的顶点与三角面，Mesh 把几何体和材质绑定成可挂载对象。three.js 内置立方体、球体、圆柱、平面、圆环、胶囊等一批基本几何体，几何体与材质都可以在多个 Mesh 之间共享。理解 BufferGeometry 里 position、normal、uv、index 的结构，后面自定义形状和性能优化才有基础。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="几何体与网格模型：内置形状、顶点数据与多实例复用"><meta property="og:description" content="几何体描述物体的顶点与三角面，Mesh 把几何体和材质绑定成可挂载对象。three.js 内置立方体、球体、圆柱、平面、圆环、胶囊等一批基本几何体，几何体与材质都可以在多个 Mesh 之间共享。理解 BufferGeometry 里 position、normal、uv、index 的结构，后面自定义形状和性能优化才有基础。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/three-04-geometry-mesh/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>几何体与网格模型：内置形状、顶点数据与多实例复用</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/three-js/">Three.js</a>  <span class="sep">/</span> <span class="current">几何体与网格模型：内置形状、顶点数据与多实例复用</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>几何体与网格模型：内置形状、顶点数据与多实例复用</h1> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026年12月15日</time>  <span>· 约 9 分钟</span> <span>· 3094 字</span> <span class="meta-tags"> <a class="tag" href="/tags/three-js/">#Three.js</a><a class="tag" href="/tags/webgl/">#WebGL</a><a class="tag" href="/tags/javascript/">#JavaScript</a><a class="tag" href="/tags/3d/">#3D</a><a class="tag" href="/tags/geometry/">#Geometry</a><a class="tag" href="/tags/mesh/">#Mesh</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Three.js 学习笔记 </div> <ol> <li><a href="/blog/three-01-overview-setup/">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</a></li><li><a href="/blog/three-02-first-scene/">第一个 3D 场景：场景、相机、渲染器与渲染循环</a></li><li><a href="/blog/three-03-coordinate-scenegraph/">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</a></li><li class="current">几何体与网格模型：内置形状、顶点数据与多实例复用（本文）</li><li><a href="/blog/three-05-materials-textures/">材质与贴图：Basic、Lambert、Phong、Standard 怎么选，纹理怎么贴</a></li><li><a href="/blog/three-06-lights-shadows/">灯光与阴影：环境光、平行光、点光源、聚光，阴影怎么真正投出来</a></li><li><a href="/blog/three-07-camera-controls/">相机与交互控制器：透视/正交投影、视锥范围与 OrbitControls 拖拽</a></li><li><a href="/blog/three-08-animation-clock/">动画循环与时间：Clock 帧间隔、状态推进与 AnimationMixer</a></li><li><a href="/blog/three-09-vector-picking/">三维向量与射线拾取：Vector3 运算、Raycaster 点中物体</a></li><li><a href="/blog/three-10-model-loader/">加载 3D 模型：GLTF/OBJ、Draco 压缩、背景天空盒与资源释放</a></li><li><a href="/blog/three-11-post-processing/">后期处理与界面叠加：EffectComposer 通道、HTML 对齐 3D、透明排序</a></li><li><a href="/blog/three-12-optimization-webgpu/">性能优化、调试排错与 WebGPU/WebXR 方向</a></li> </ol> </div> <p>上一篇把物体的空间变换讲清了，这一篇看物体本身：形状从哪来、怎么变成一个可渲染的模型，以及多个相同物体怎么复用同一套数据。three.js 里可见对象的标准组合是 <code>Mesh = Geometry + Material</code>，几何体管形状，材质管外观。这个分工贯穿整个系列，先把它看透，后面材质、阴影、性能优化都会顺很多。</p>
+<h2 id="内置基本几何体">内置基本几何体</h2>
+<p>常用几何体都在 <code>THREE</code> 命名空间下，构造参数控制尺寸、分段与弧度。它们都是 <code>BufferGeometry</code> 的子类，只是提前把顶点算好了：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 立方体：宽、高、深</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">BoxGeometry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 球体：半径、水平分段、垂直分段</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">SphereGeometry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">32</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">16</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 圆柱：顶半径、底半径、高、径向分段</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">CylinderGeometry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">24</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 圆锥：底半径、高、径向分段</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">ConeGeometry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">24</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 平面（默认在 XY 平面）：宽、高</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">PlaneGeometry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 圆环（甜甜圈）：半径、管半径、分段</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">TorusGeometry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.6</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">16</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">48</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 胶囊体：半径、长度、半球分段（capSegments）、径向分段（radialSegments）</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">CapsuleGeometry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">16</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p>参数记不住没关系，记住每个类的”前两个参数是什么”就够写 90% 的场景：</p>
+<table>
+<thead>
+<tr>
+<th>几何体</th>
+<th>关键参数</th>
+<th>典型用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>BoxGeometry</code></td>
+<td>宽、高、深、各向分段</td>
+<td>建筑体块、箱子、占位方块</td>
+</tr>
+<tr>
+<td><code>SphereGeometry</code></td>
+<td>半径、水平分段、垂直分段</td>
+<td>球体、环境球、粒子载体</td>
+</tr>
+<tr>
+<td><code>CylinderGeometry</code></td>
+<td>顶半径、底半径、高、径向分段</td>
+<td>柱子、管件、圆台</td>
+</tr>
+<tr>
+<td><code>ConeGeometry</code></td>
+<td>底半径、高、径向分段</td>
+<td>锥体、箭头、树冠</td>
+</tr>
+<tr>
+<td><code>PlaneGeometry</code></td>
+<td>宽、高、分段</td>
+<td>地面、墙面、贴图广告牌</td>
+</tr>
+<tr>
+<td><code>TorusGeometry</code></td>
+<td>半径、管半径、两个方向分段</td>
+<td>圆环、甜甜圈、光环</td>
+</tr>
+<tr>
+<td><code>CapsuleGeometry</code></td>
+<td>半径、柱段长度、capSegments、radialSegments</td>
+<td>角色胶囊体、圆角柱</td>
+</tr>
+<tr>
+<td><code>TorusKnotGeometry</code></td>
+<td>半径、管半径、分段、p、q</td>
+<td>测试材质的光滑扭结</td>
+</tr>
+<tr>
+<td><code>RingGeometry</code></td>
+<td>内半径、外半径、分段</td>
+<td>圆环面片、进度环、光晕</td>
+</tr>
+<tr>
+<td><code>CircleGeometry</code></td>
+<td>半径、分段</td>
+<td>圆形面片、贴图圆牌</td>
+</tr>
+<tr>
+<td><code>IcosahedronGeometry</code></td>
+<td>半径、细分层级</td>
+<td>低多边形球、不规则装饰</td>
+</tr>
+</tbody>
+</table>
+<p>两个容易忽略的参数：</p>
+<ul>
+<li><code>CylinderGeometry</code> 的顶底半径不同就是圆台，顶半径设 0 就退化成圆锥——所以很多时候不需要换类，调参数就行；</li>
+<li><code>openEnded</code> 控制圆柱、圆锥是否封口。只要侧面、不要上下盖时设 <code>true</code>，能省一批三角形，也能避免从内部看到盖子的怪现象。</li>
+</ul>
+<p>另外 <code>CircleGeometry</code>、<code>RingGeometry</code> 默认正面朝 +Z，<code>PlaneGeometry</code> 也是。从背面看它们会消失（背面剔除），需要双面显示时把材质设为 <code>side: THREE.DoubleSide</code>，这一点第 5 篇讲材质时细说。</p>
+<p>还有几个参数能省掉”自己拼形状”的功夫：</p>
+<ul>
+<li>球体的 <code>phiStart / phiLength / thetaStart / thetaLength</code> 可以切出一块球面，做半球、四分之一球壳、扇形穹顶都不必自己算顶点；</li>
+<li>圆柱和圆锥的 <code>thetaLength</code> 设成 <code>Math.PI</code> 就是半个柱体或锥体，配合 <code>openEnded</code> 做成弧形墙面、弯管；</li>
+<li>圆环的最后一个参数 <code>arc</code> 控制环绕角度，取 <code>Math.PI * 1.5</code> 就能画出”缺一个口”的进度环；</li>
+<li><code>IcosahedronGeometry</code> 的 <code>detail</code> 每加一级，三角面数量翻四倍，是低多边形风格的首选球体。</li>
+</ul>
+<p>这些参数都是”一次算好、之后不用管”的静态几何，比运行时改顶点划算得多。</p>
+<h2 id="几何体自身的几个方法">几何体自身的几个方法</h2>
+<p><code>BufferGeometry</code> 不只是一个数据容器，它还带了一批直接操作顶点的方法。这些方法<strong>改的是顶点数据本身</strong>，不是物体的变换矩阵——这是和 <code>mesh.position</code> 最本质的差别：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> geo</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">BoxGeometry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">geo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">center</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();                  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 把几何体中心平移到原点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">geo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">translate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 烘焙一段平移，等同于把顶点整体上移</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">geo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">rotateX</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Math.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">PI</span><span style="color:#D73A49;--shiki-dark:#F97583"> /</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 烘焙一次旋转</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">geo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">computeBoundingBox</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 计算包围盒，用于碰撞、自动取景</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(geo.boundingBox);  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// Box3，含 min / max</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> flat</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> geo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">toNonIndexed</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 拆掉索引，每个三角面独立顶点</span></span></code></pre>
+<p>什么时候用它们，什么时候用物体的变换？</p>
+<table>
+<thead>
+<tr>
+<th>需求</th>
+<th>用什么</th>
+<th>原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>物体在场景里移动、旋转</td>
+<td><code>mesh.position</code> / <code>rotation</code></td>
+<td>走矩阵，开销小，随时可改可动画</td>
+</tr>
+<tr>
+<td>一份几何被多个 Mesh 共享，但都要偏一点</td>
+<td><code>geometry.translate()</code></td>
+<td>烘进顶点，所有引用者一致偏移</td>
+</tr>
+<tr>
+<td>让模型”原点在脚底”而不是几何中心</td>
+<td><code>geometry.center()</code> 后再调 <code>translate()</code></td>
+<td>校正基准点，方便摆放和旋转</td>
+</tr>
+<tr>
+<td>需要拿到尺寸做碰撞或自动取景</td>
+<td><code>computeBoundingBox()</code></td>
+<td>引擎不常驻计算，需要时手动算</td>
+</tr>
+</tbody>
+</table>
+<p>注意烘焙是不可逆的：执行完 <code>translate()</code> 之后，顶点数据就变了，想还原只能重新构造几何体。所以做法上更稳妥的是——<strong>能用变换解决的就用变换</strong>，确实需要改基准点时再动几何体。</p>
+<p>资源释放也挂在这一层。几何体、材质、贴图在 GPU 上都占显存，删物体只是断了引用，显存要显式释放：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">remove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(mesh);      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 先从场景图摘掉</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mesh.geometry.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">dispose</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 释放顶点缓冲</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mesh.material.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">dispose</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 释放材质与着色器程序</span></span></code></pre>
+<p>共享的资源只能释放一次，且要确认没有其他 Mesh 还在用。这也是为什么”共享”和”清理”要一起考虑。</p>
+<h2 id="分段数光滑度换顶点数">分段数：光滑度换顶点数</h2>
+<p>分段数影响曲面光滑度：分段越高越圆滑，顶点数也越多。这个关系是平方级的，不是一个”调大点更好看”的旋钮。</p>
+<p>以球体为例，顶点数约等于 <code>(widthSegments + 1) × (heightSegments + 1)</code>。<code>SphereGeometry(1, 32, 16)</code> 是 33 × 17 = 561 个顶点；把分段翻倍到 64 × 32，顶点就变成 65 × 33 = 2145，接近四倍。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> low</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">SphereGeometry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">6</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> high</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">SphereGeometry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">64</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">32</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(low.attributes.position.count);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 9 × 7 = 63</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(high.attributes.position.count);  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 65 × 33 = 2145</span></span></code></pre>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>建议分段</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>远处背景物体</td>
+<td>8 ~ 16</td>
+<td>屏幕上只占几十像素，多给顶点是浪费</td>
+</tr>
+<tr>
+<td>常规展示物体</td>
+<td>24 ~ 32</td>
+<td>轮廓够圆滑，性能可控</td>
+</tr>
+<tr>
+<td>近景主角、特写</td>
+<td>48 ~ 64</td>
+<td>边缘不能露棱角</td>
+</tr>
+<tr>
+<td>程序化装饰（大量重复）</td>
+<td>8 以下</td>
+<td>数量比质量重要</td>
+</tr>
+</tbody>
+</table>
+<p>立方体是个特例：<code>BoxGeometry(1, 1, 1)</code> 只有 24 个顶点、12 个三角面，因为每个面是独立四边形，法线不共享。给立方体加分段（比如 <code>8, 8, 8</code>）只有在需要顶点变形、或者要用顶点色做渐变时才有意义，否则纯属增加负担。</p>
+<p>调试阶段先用低分段确认形状对不对，再往上提。反过来做——一上来就用 64 分段，改参数时卡到不想试——是新手常见的自伤。</p>
+<h2 id="mesh把两半拼起来">Mesh：把两半拼起来</h2>
+<p>几何体和材质创建出来后，由 <code>Mesh</code> 打包：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart LR</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G["Geometry&#x3C;br/>顶点 / 法线 / uv / 索引"] --> M["Mesh"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    Mat["Material&#x3C;br/>颜色 / 粗糙度 / 贴图"] --> M</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    M --> S["加入场景图"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    S --> R["渲染器逐帧绘制"]</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> geometry</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">BoxGeometry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> material</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">MeshStandardMaterial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ color: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0x3366aa</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> });</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> mesh</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Mesh</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(geometry, material);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mesh.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(mesh);</span></span></code></pre>
+<p><code>Mesh</code> 继承 <code>Object3D</code>，位置、旋转、缩放、父子层级都沿用前一篇的规则；它自己额外提供几个与渲染相关的开关：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mesh.visible </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;        </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 设为 false 后不再绘制，但仍在场景图里</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mesh.castShadow </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;     </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 参与投射阴影（需要有光源开启 shadowMap）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mesh.receiveShadow </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 表面接收其他物体的阴影</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mesh.frustumCulled </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 默认开，视锥外的物体会被跳过</span></span></code></pre>
+<p><code>visible = false</code> 和从场景里 <code>remove()</code> 的区别值得说清：前者只是跳过绘制，物体的变换、父子关系、后续计算都还在，切回来是零成本的；后者会把物体从树上摘掉，位置信息虽然保留，但世界矩阵不再更新。做显隐切换（比如切换零件、开关标注）用 <code>visible</code>，做真正的资源清理用 <code>remove()</code>。</p>
+<p><code>frustumCulled</code> 默认开启，是引擎自带的第一道性能保护：物体完全在相机视锥外就不提交绘制。偶尔会遇到”物体明明该出现却被剪掉”，通常是顶点数据算错了导致包围球异常，可以临时关掉它确认——但别把它当常规解法。</p>
+<h2 id="共享几何体与材质">共享几何体与材质</h2>
+<p>同一个几何体或材质可以被多个 Mesh 引用，这是省内存最直接的方式：形状数据只在显存里存一份，材质参数也只存一份。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> sharedGeometry</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">BoxGeometry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> sharedMaterial</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">MeshStandardMaterial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ color: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0x88cc55</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> });</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">let</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; i </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; i</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> cube</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Mesh</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(sharedGeometry, sharedMaterial);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  cube.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(i </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.7</span><span style="color:#D73A49;--shiki-dark:#F97583"> -</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1.4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.25</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(cube);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>反过来，每个 Mesh 各建一份几何体或材质，顶点缓冲和材质参数都会重复占内存。一百个立方体各自 <code>new BoxGeometry()</code> 就是一百份顶点数据，一份够用的东西被复制了一百次。</p>
+<p>共享的边界也要清楚，下面这些情况<strong>不能</strong>共享：</p>
+<table>
+<thead>
+<tr>
+<th>情况</th>
+<th>为什么不能共享</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>只想改其中一个物体的颜色</td>
+<td>材质共享，改一处所有引用它的 Mesh 一起变</td>
+</tr>
+<tr>
+<td>需要对某个物体做顶点变形</td>
+<td>几何体共享，改顶点会影响所有实例</td>
+</tr>
+<tr>
+<td>需要不同贴图或不同 uv 变换</td>
+<td>贴图挂在材质上，uv 存在几何体上</td>
+</tr>
+<tr>
+<td>要单独释放某个物体</td>
+<td><code>dispose()</code> 会释放整份资源，其他引用者随之失效</td>
+</tr>
+</tbody>
+</table>
+<p>判断方法很简单：<strong>这个属性是”形状/外观的共性”还是”个体的差异”</strong>。共性共享，差异各建。当差异只是”同一形状摆在不同位置”时，最该想到的其实是实例化渲染——一份几何、一份材质、一次绘制画出几百个，<code>InstancedMesh</code> 在优化篇展开，这里先留个印象。</p>
+<h2 id="buffergeometry-里到底有什么">BufferGeometry 里到底有什么</h2>
+<p>内置几何体底层都是 <code>BufferGeometry</code>，核心是几组顶点缓冲。理解这四组数据，等于理解了”形状”在 three.js 里的真实形态：</p>
+<ul>
+<li><code>position</code>：每个顶点的三维坐标，itemSize 为 3；</li>
+<li><code>normal</code>：法线，供光照计算，itemSize 为 3；</li>
+<li><code>uv</code>：贴图坐标，把贴图贴到表面，itemSize 为 2；</li>
+<li><code>index</code>：三角面索引，用重复引用顶点的方式减少数据量。</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart LR</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    P["position&#x3C;br/>顶点坐标数组"] --> B["BufferGeometry"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    N["normal&#x3C;br/>法线数组"] --> B</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    U["uv&#x3C;br/>贴图坐标数组"] --> B</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    I["index&#x3C;br/>三角面索引数组"] --> B</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> M["Mesh"]</span></span></code></pre>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> geo</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">BoxGeometry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(geo.attributes.position.count);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 24，顶点数</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(geo.attributes.position.itemSize); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 3，每个顶点三个分量</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(geo.attributes.position.array);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// Float32Array，长度 72 = 24 × 3</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(geo.index.count);                 </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 36 = 12 个三角面 × 3 个索引</span></span></code></pre>
+<p>这几个数字不是摆设。<code>count</code> 是顶点数，<code>itemSize</code> 是”一个顶点用几个数表示”，所以 <code>array.length === count * itemSize</code>。<code>index</code> 存的是顶点编号，不是坐标——它把”哪些顶点组成一个三角形”这件事单独抽出来，让相邻的三角形能共享顶点。立方体 24 个顶点听起来比 8 个多，是因为每个面要独立法线，无法共享顶点；而一个细分球，同一个顶点会被周围六个三角形复用，索引的价值就体现出来了。</p>
+<p>内置几何体已经把法线和 uv 算好；自定义形状时才需要手动填这些缓冲。下一篇材质与贴图会依赖 <code>uv</code>，所以这里先记住它的存在：<strong>没有 uv，贴图就贴不上去</strong>。</p>
+<h2 id="手写一个三角形">手写一个三角形</h2>
+<p>想确认自己真的懂了上面四组数据，最好的方式是手写一个最简几何体。下面这段是完整可运行的，不依赖任何内置几何体：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> THREE </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> geometry</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">BufferGeometry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 三个顶点，每个三点坐标，逆时针排列即为正面</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> positions</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Float32Array</span><span style="color:#24292E;--shiki-dark:#E1E4E8">([</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">   0.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,  </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 顶点 0：上</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  -</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 顶点 1：左下</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">   1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 顶点 2：右下</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">]);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// itemSize 为 3，表示每三个数是一个顶点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">geometry.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'position'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">BufferAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(positions, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 索引：一个三角面，按 0 → 1 → 2 连接</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">geometry.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setIndex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">([</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 自动算好法线，否则受光材质会全黑</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">geometry.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">computeVertexNormals</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> material</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">MeshBasicMaterial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  color: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0x44aa88</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  side: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.DoubleSide, </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 先双面显示，方便确认顶点顺序</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> triangle</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Mesh</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(geometry, material);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(triangle);</span></span></code></pre>
+<p>几个必须理解的细节：</p>
+<ul>
+<li><strong>顶点顺序决定正面</strong>。WebGL 默认逆时针（从正面看）为正面，顺时针会被当作背面剔除。如果三角形”看不见”，先把 <code>side</code> 改成 <code>DoubleSide</code> 确认它存在，再调顶点顺序；</li>
+<li><strong><code>setIndex</code> 接受普通数组</strong>，内部会自动转成 <code>Uint16BufferAttribute</code> 之类的索引缓冲，不需要手动构造；</li>
+<li><strong>索引是复用工具</strong>。上面只有一个三角形，用索引显得多余；但当四个顶点拼两个三角形时，<code>[0, 1, 2, 0, 2, 3]</code> 就比写六组坐标省下了两个顶点的存储；</li>
+<li><strong><code>computeVertexNormals()</code> 不能省</strong>。<code>MeshBasicMaterial</code> 不需要法线，换成 <code>MeshStandardMaterial</code> 后没有法线就是一片黑——光照计算完全是靠法线算出来的。</li>
+</ul>
+<p>想改成两个三角形，只要扩顶点数组、改索引：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> positions</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Float32Array</span><span style="color:#24292E;--shiki-dark:#E1E4E8">([</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  -</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 0 左下</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">   1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 1 右下</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">   1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,  </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 2 右上</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  -</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,  </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 3 左上</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">]);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">geometry.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'position'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">BufferAttribute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(positions, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">geometry.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setIndex</span><span style="color:#24292E;--shiki-dark:#E1E4E8">([</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">]); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 两个三角形，共用顶点 0 和 2</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">geometry.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">computeVertexNormals</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span></code></pre>
+<p>这就是”正方形由两个三角面组成”的全部秘密。所有模型，无论多复杂，最终都只是这份数据的规模更大而已。</p>
+<h2 id="一个-mesh-一次绘制调用">一个 Mesh 一次绘制调用</h2>
+<p>几何体和材质共享省的是内存，绘制次数是另一回事。默认情况下，<strong>一个可见的 Mesh 至少产生一次绘制调用</strong>（Draw Call），引擎要在这时把材质、几何体、变换矩阵都提交给 GPU。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 在渲染循环里观察当前帧提交了多少次绘制</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(renderer.info.render.calls);</span></span></code></pre>
+<p>场景里放 5 个共享几何体的立方体，<code>calls</code> 是 5 而不是 1——共享数据不代表共享绘制。想真正把 500 个相同物体压到一次绘制，得用 <code>InstancedMesh</code> 或者合批（<code>BatchedMesh</code>）。这部分在第 12 篇优化里讲，现在只需建立一个直觉：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>物体数量 ↑ → 绘制调用 ↑ → CPU 提交开销 ↑</span></span></code></pre>
+<p>还有一个会悄悄翻倍的细节：<code>Mesh</code> 的材质参数可以传数组，几何体上又有对应的分组（group），一个 Mesh 就会被拆成多次绘制。单材质物体不存在这个问题，遇到 <code>calls</code> 比物体数多的情况时，先检查是不是用了多材质。</p>
+<p>当场景从 10 个物体涨到 1000 个，帧率掉下去往往不是”三角形太多”，而是”提交太频繁”。这也是为什么第 12 篇第一条优化就是减少绘制调用。</p>
+<h2 id="辅助观察">辅助观察</h2>
+<p>调试摆放时，坐标轴辅助和网格地面很有用：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 坐标轴：X 红、Y 绿、Z 蓝</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">AxesHelper</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 网格地面：大小、分段</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> grid</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">GridHelper</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">20</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0x444444</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0x222222</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(grid);</span></span></code></pre>
+<p><code>AxesHelper</code> 帮你确认物体朝向有没有偏，<code>GridHelper</code> 给出地面参照，避免物体悬浮或陷进地里。把几何体按行排开做对比实验时，这两个辅助几乎必开——尤其是对比”分段数 8 和 32 的球体差多少”，有没有地面参照，肉眼判断完全不同。</p>
+<h2 id="收尾">收尾</h2>
+<p>基本几何体、Mesh 绑定、数据共享这三层清楚后，摆场景就是「选形状、配材质、放位置」的重复操作。动手时把这几种几何体都加进场景、按不同 <code>position</code> 排开，就能直观看出分段数对光滑度的影响；再手写一遍那个三角形，<code>BufferGeometry</code> 就不再是黑盒。</p>
+<p>预期效果：一排形状各异的物体立在网格地面上，坐标轴一眼能看出朝向；控制台里能打印出每个几何体的顶点数与索引数。</p>
+<p>材质表面表现差异很大——纯色不受光、金属粗糙怎么调、贴图怎么贴、为什么贴图会发灰，是下一篇的内容。</p>
+<h2 id="参考资料">参考资料</h2>
+<ul>
+<li><a href="https://threejs.org/docs/#api/en/core/BufferGeometry">BufferGeometry</a></li>
+<li><a href="https://threejs.org/docs/#api/en/objects/Mesh">Mesh</a></li>
+<li><a href="https://threejs.org/docs/#api/en/geometries/BoxGeometry">内置几何体列表</a></li>
+<li><a href="https://threejs.org/docs/#api/en/core/BufferAttribute">BufferAttribute</a></li>
+<li><a href="https://threejs.org/docs/#api/en/helpers/AxesHelper">AxesHelper</a></li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>几何体与网格模型：内置形状、顶点数据与多实例复用</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/three-04-geometry-mesh/">https://zhanzhenguan.github.io/blog/three-04-geometry-mesh/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-01-overview-setup/">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</a> <p>three.js 把底层 WebGL/WebGPU 的缓冲、矩阵、着色器封装成一套 JS API，让场景、相机、材质、灯光都能用对象组合出来。先分清它站在哪一层、能做什么、不做什么，再用 npm + Vite 或 CDN importmap 把工程搭起来，最后对齐版本、addons 路径、本地服务器这几件容易踩的事。</p> </li><li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-02-first-scene/">第一个 3D 场景：场景、相机、渲染器与渲染循环</a> <p>three.js 出画面只需要三样东西：装物体的 Scene、决定视角的 Camera、把两者投影到画布的 Renderer。用一个旋转立方体串起几何体、材质、网格模型的组合方式，再讲清 setAnimationLoop 的动画循环、Clock 的 delta 推进、画布尺寸与像素比这几块必备的样板代码，最后给出白屏问题的排查表。</p> </li><li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-03-coordinate-scenegraph/">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</a> <p>three.js 使用右手坐标系，X 朝右、Y 朝上、Z 朝向观察者，正旋转遵循右手定则。每个物体继承 Object3D 的 position、rotation、quaternion、scale，本地矩阵按 T·R·S 合成后逐级叠加到世界坐标。用 Group 把物体组织成场景树，父节点变换作用于全部子节点，这是搭复合模型的基础。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/three-03-coordinate-scenegraph/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</div> </a> <a class="next" href="/blog/three-05-materials-textures/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">材质与贴图：Basic、Lambert、Phong、Standard 怎么选，纹理怎么贴</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"几何体与网格模型：内置形状、顶点数据与多实例复用","description":"几何体描述物体的顶点与三角面，Mesh 把几何体和材质绑定成可挂载对象。three.js 内置立方体、球体、圆柱、平面、圆环、胶囊等一批基本几何体，几何体与材质都可以在多个 Mesh 之间共享。理解 BufferGeometry 里 position、normal、uv、index 的结构，后面自定义形状和性能优化才有基础。","datePublished":"2026-12-15T00:00:00.000Z","dateModified":"2026-12-15T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/three-04-geometry-mesh/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

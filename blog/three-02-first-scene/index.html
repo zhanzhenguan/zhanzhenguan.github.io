@@ -1,0 +1,374 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="three.js 出画面只需要三样东西：装物体的 Scene、决定视角的 Camera、把两者投影到画布的 Renderer。用一个旋转立方体串起几何体、材质、网格模型的组合方式，再讲清 setAnimationLoop 的动画循环、Clock 的 delta 推进、画布尺寸与像素比这几块必备的样板代码，最后给出白屏问题的排查表。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="第一个 3D 场景：场景、相机、渲染器与渲染循环"><meta property="og:description" content="three.js 出画面只需要三样东西：装物体的 Scene、决定视角的 Camera、把两者投影到画布的 Renderer。用一个旋转立方体串起几何体、材质、网格模型的组合方式，再讲清 setAnimationLoop 的动画循环、Clock 的 delta 推进、画布尺寸与像素比这几块必备的样板代码，最后给出白屏问题的排查表。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/three-02-first-scene/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>第一个 3D 场景：场景、相机、渲染器与渲染循环</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/three-js/">Three.js</a>  <span class="sep">/</span> <span class="current">第一个 3D 场景：场景、相机、渲染器与渲染循环</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>第一个 3D 场景：场景、相机、渲染器与渲染循环</h1> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026年12月15日</time>  <span>· 约 10 分钟</span> <span>· 3292 字</span> <span class="meta-tags"> <a class="tag" href="/tags/three-js/">#Three.js</a><a class="tag" href="/tags/webgl/">#WebGL</a><a class="tag" href="/tags/javascript/">#JavaScript</a><a class="tag" href="/tags/3d/">#3D</a><a class="tag" href="/tags/canvas/">#Canvas</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Three.js 学习笔记 </div> <ol> <li><a href="/blog/three-01-overview-setup/">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</a></li><li class="current">第一个 3D 场景：场景、相机、渲染器与渲染循环（本文）</li><li><a href="/blog/three-03-coordinate-scenegraph/">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</a></li><li><a href="/blog/three-04-geometry-mesh/">几何体与网格模型：内置形状、顶点数据与多实例复用</a></li><li><a href="/blog/three-05-materials-textures/">材质与贴图：Basic、Lambert、Phong、Standard 怎么选，纹理怎么贴</a></li><li><a href="/blog/three-06-lights-shadows/">灯光与阴影：环境光、平行光、点光源、聚光，阴影怎么真正投出来</a></li><li><a href="/blog/three-07-camera-controls/">相机与交互控制器：透视/正交投影、视锥范围与 OrbitControls 拖拽</a></li><li><a href="/blog/three-08-animation-clock/">动画循环与时间：Clock 帧间隔、状态推进与 AnimationMixer</a></li><li><a href="/blog/three-09-vector-picking/">三维向量与射线拾取：Vector3 运算、Raycaster 点中物体</a></li><li><a href="/blog/three-10-model-loader/">加载 3D 模型：GLTF/OBJ、Draco 压缩、背景天空盒与资源释放</a></li><li><a href="/blog/three-11-post-processing/">后期处理与界面叠加：EffectComposer 通道、HTML 对齐 3D、透明排序</a></li><li><a href="/blog/three-12-optimization-webgpu/">性能优化、调试排错与 WebGPU/WebXR 方向</a></li> </ol> </div> <p>上一篇把工程搭好了，这一篇让画面真正出来。three.js 渲染一张图，概念上只缺三样：一个装着物体的场景、一台从某个角度看过去的相机、一个把两者画到网页画布上的渲染器。物体本身由几何体和材质拼成网格模型，挂到场景里，相机对着场景，渲染器每帧把结果投到画布。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart LR</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    S["Scene 场景&#x3C;br/>挂 Mesh / Light / Group"] --> R["Renderer 渲染器"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C["Camera 相机&#x3C;br/>位置 / 朝向 / 视锥"] --> R</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    R --> V["Canvas 画布"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    M["Mesh&#x3C;br/>Geometry + Material"] --> S</span></span></code></pre>
+<p>理解这张图的关键是”渲染器不持有状态”。场景和相机都只是普通对象，每帧 <code>renderer.render(scene, camera)</code> 时被重新读一遍。所以你随时能改物体的位置、换相机的角度，下一次渲染就会体现出来——这也是 three.js 用起来像”声明式布局”的原因。</p>
+<h2 id="三要素各管什么">三要素各管什么</h2>
+<table>
+<thead>
+<tr>
+<th>角色</th>
+<th>职责</th>
+<th>常见错误</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Scene</code></td>
+<td>场景图的根节点，物体、灯光、分组都挂在它下面</td>
+<td>建了 Mesh 忘了 <code>scene.add()</code></td>
+</tr>
+<tr>
+<td><code>Camera</code></td>
+<td>定义视点与投影方式，决定”从哪看、看多远”</td>
+<td>位置在原点，和物体重叠导致看不到</td>
+</tr>
+<tr>
+<td><code>Renderer</code></td>
+<td>持有 WebGL 上下文，把场景光栅化到 canvas</td>
+<td>忘了把 <code>domElement</code> 插进页面</td>
+</tr>
+</tbody>
+</table>
+<p>先看各自的最小写法，注意 <code>scene.background</code> 是可以直接赋颜色值的，默认是 <code>null</code>（透明，会透出页面背景）：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> THREE </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> scene</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Scene</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.background </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Color</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0x111418</span><span style="color:#24292E;--shiki-dark:#E1E4E8">); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 深色背景，便于观察亮色物体</span></span></code></pre>
+<p>三者里只有 <code>Scene</code> 是容器。相机和渲染器都不需要挂到场景里，它们通过 <code>render(scene, camera)</code> 这一次调用的参数建立联系。这也是为什么”场景里有东西但没图像”时，第一个要确认的不是场景，而是这次调用有没有真的执行。</p>
+<h3 id="camera-相机">Camera 相机</h3>
+<p><code>PerspectiveCamera</code> 模拟人眼透视效果，近大远小。构造参数依次是视角（fov，单位度）、宽高比、近裁剪面、远裁剪面：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> camera</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">PerspectiveCamera</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  75</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,                                    </span><span style="color:#6A737D;--shiki-dark:#6A737D">// fov：垂直方向的视角</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  window.innerWidth </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerHeight, </span><span style="color:#6A737D;--shiki-dark:#6A737D">// aspect：必须与画布一致</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,                                    </span><span style="color:#6A737D;--shiki-dark:#6A737D">// near：近裁剪面</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  1000</span><span style="color:#6A737D;--shiki-dark:#6A737D">                                    // far：远裁剪面</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">camera.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">camera.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">lookAt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);                   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 看向原点</span></span></code></pre>
+<p>四个参数各有讲究：</p>
+<ul>
+<li><strong>fov</strong> 是<strong>垂直</strong>视角，不是水平。常见取值 45~60 用于产品展示（透视变形小、显得稳重），75 左右接近第一人称游戏视野。数值越大，同样距离下看到的范围越广，物体显得越小；</li>
+<li><strong>aspect</strong> 必须等于画布的宽高比。不一致的直接后果是画面被横向或纵向拉伸，圆形变椭圆；</li>
+<li><strong>near</strong> 不要设成 <code>0.0001</code> 这种极小值。深度缓冲的精度是非线性的，near 越小，远处的面越容易出现深度冲突（闪面）；</li>
+<li><strong>far</strong> 只需要覆盖到最远物体。<code>near = 0.1</code>、<code>far = 1000</code> 是安全区间，跨度再大就要考虑分层渲染。</li>
+</ul>
+<p>估算物体在画面里的大小，可以用这个小公式：<code>可见高度 ≈ 2 × 距离 × tan(fov / 2)</code>。fov 为 75 度、相机距离 5 时，画面高度约 <code>2 × 5 × 0.767 ≈ 7.7</code> 个单位——边长 1 的立方体只占画面很小一块，觉得”东西太小”时先算一下，比盲目调位置快。</p>
+<h3 id="什么时候换成正交相机">什么时候换成正交相机</h3>
+<p>透视相机有近大远小，看着自然，但做工程图、等轴测场景、2D 风格的 UI 面板时，这种变形反而是干扰。<code>OrthographicCamera</code> 用六面体视景体代替视锥，平行线永远平行：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> aspect</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerWidth </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerHeight;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> d</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 视景体半高，决定"能看多大范围"</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> ortho</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">OrthographicCamera</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  -</span><span style="color:#24292E;--shiki-dark:#E1E4E8">d </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> aspect, d </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> aspect, </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 左右边界</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  d, </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8">d,                   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 上下边界</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">100</span><span style="color:#6A737D;--shiki-dark:#6A737D">                 // 近 / 远裁剪面</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">ortho.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">ortho.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">lookAt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p>它没有 fov，画面范围由 <code>left/right/top/bottom</code> 直接给出，因此 resize 时不仅要改宽高比，还要重算这四个值。选型规则很简单：要”看起来真实”用透视，要”尺寸可比、不随距离变化”用正交。第 7 篇会把两者的参数与控制器一起展开。</p>
+<h3 id="renderer-渲染器">Renderer 渲染器</h3>
+<p><code>WebGLRenderer</code> 创建画布并把场景渲染上去。默认生成的 <code>&#x3C;canvas></code> 不在 DOM 里，必须手动挂载：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> renderer</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">WebGLRenderer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ antialias: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> });</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(window.innerWidth, window.innerHeight);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setPixelRatio</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">min</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(window.devicePixelRatio, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">document.body.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">appendChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(renderer.domElement);</span></span></code></pre>
+<p>构造参数里常用的四个：</p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>默认值</th>
+<th>作用与建议</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>antialias</code></td>
+<td><code>false</code></td>
+<td>开多重采样抗锯齿，斜边不再锯齿。桌面端建议开，低端移动端可关掉换帧率</td>
+</tr>
+<tr>
+<td><code>alpha</code></td>
+<td><code>false</code></td>
+<td>画布是否带透明通道。要叠在页面背景或视频上时设为 <code>true</code></td>
+</tr>
+<tr>
+<td><code>powerPreference</code></td>
+<td><code>'default'</code></td>
+<td>提示浏览器选哪块 GPU，可选 <code>'high-performance'</code> 或 <code>'low-power'</code></td>
+</tr>
+<tr>
+<td><code>preserveDrawingBuffer</code></td>
+<td><code>false</code></td>
+<td>是否保留绘制缓冲。只有需要用 <code>toDataURL()</code> 截图时再开，开了会掉性能</td>
+</tr>
+</tbody>
+</table>
+<p><code>alpha: true</code> 时通常还要配一句 <code>renderer.setClearAlpha(0)</code>，或者干脆不设 <code>scene.background</code>，让画布保持透明。</p>
+<p>另外两个属性不在构造参数里，但属于必修项：</p>
+<ul>
+<li><code>setPixelRatio()</code> 按设备像素比放大内部缓冲。取 <code>Math.min(devicePixelRatio, 2)</code> 是常用折中——4K 屏上 DPR 可能是 3，像素数翻 9 倍，填充率压力直接吃满；</li>
+<li><code>outputColorSpace</code> 在 r152 之后的默认值就是 <code>THREE.SRGBColorSpace</code>，一般不用改。手工设成 <code>LinearSRGBColorSpace</code> 会让整体变暗，这是排查”颜色发灰/发暗”的第一个检查点。</li>
+</ul>
+<h2 id="第一个物体几何体--材质--网格">第一个物体：几何体 + 材质 + 网格</h2>
+<p>一个可见的物体由三部分组成：几何体描述顶点形状，材质描述颜色与表面表现，<code>Mesh</code> 把两者打包成一个可挂载的对象。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> geometry</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">BoxGeometry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);        </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 边长 1 的立方体</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> material</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">MeshBasicMaterial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ color: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0x44aa88</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> });</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> cube</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Mesh</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(geometry, material);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">cube.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(cube); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 不加这一行，场景里什么都没有</span></span></code></pre>
+<p><code>MeshBasicMaterial</code> 是最基础的材质，不受光照影响，颜色就是给定值，因此现在不需要加任何灯。这一点新手最容易搞混：用了 <code>MeshStandardMaterial</code> 却没加灯，画面就是纯黑——不是代码错了，是场景里没有光源。接灯光篇再换 Lambert、Standard 这类会响应光照的材质。</p>
+<p>一个场景里可以放任意多个 <code>Mesh</code>，每个都有自己的变换和材质，互不影响。渲染时引擎会按材质和透明状态做排序，不透明物体大体按从前到后画以省下无效像素，透明物体则必须从后往前画才能得到正确叠色——这也是后面把材质设成 <code>transparent: true</code> 之后偶尔出现”叠错层次”的原因。现在只有一个物体，还碰不到这些规则。</p>
+<h2 id="渲染循环">渲染循环</h2>
+<p>只调一次 <code>renderer.render(scene, camera)</code> 只会画出静态一帧。要让画面持续更新，需要一个循环。three.js 推荐用渲染器自带的 <code>setAnimationLoop</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> clock</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Clock</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAnimationLoop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">time</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> delta</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> clock.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getDelta</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 距上一帧的秒数</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  cube.rotation.x </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> delta </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  cube.rotation.y </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> delta </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, camera);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p><code>setAnimationLoop</code> 内部就是 <code>requestAnimationFrame</code> 的封装，另外多做了一件事：当页面进入 WebXR 会话时，它会自动切到 XR 的帧回调。所以同一段代码在普通页面和 VR 里都能跑，不需要改循环结构。如果项目里已有统一的 <code>requestAnimationFrame</code> 主循环（比如和别的动画库共用），直接用 rAF 也完全没问题，两者不冲突。</p>
+<p>但两者不要同时开：各跑一套循环会让同一帧渲染两次，开销直接翻倍。二选一，定了就不要回头改。</p>
+<p>它有两个现成的行为值得知道：</p>
+<ul>
+<li><strong>后台自动暂停</strong>。浏览器对隐藏标签页的 rAF 是停掉的，切回来才继续。这既是好事（不白耗电），也带来一个坑：切回来时第一帧的 <code>delta</code> 可能是几秒甚至几十秒，旋转会”跳”一大步；</li>
+<li><strong>停止循环用 <code>renderer.setAnimationLoop(null)</code></strong>。传 <code>null</code> 就解绑回调，比记 <code>cancelAnimationFrame</code> 的 id 更干净。</li>
+</ul>
+<p>暂停是浏览器的行为，不由你控制。如果切走后还要做清理（停音频、停网络轮询、标记”用户暂时离开”），得自己监听 <code>document.visibilitychange</code>，读 <code>document.hidden</code> 判断状态，别指望循环回调里能感知到。</p>
+<h2 id="用-clock-按-delta-推进">用 Clock 按 delta 推进</h2>
+<p>回调拿到的 <code>time</code> 是毫秒时间戳，直接拿它做角度会受”起始时间”影响；固定加 <code>0.01</code> 又会受帧率影响——60 帧和 120 帧下速度差一倍。正确做法是按帧间隔累加：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> clock</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Clock</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAnimationLoop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">  // 夹住上限，防止切回标签页时的巨幅跳变</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> delta</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">min</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(clock.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getDelta</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  cube.rotation.y </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> delta </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 约 0.8 弧度/秒</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, camera);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p><code>Clock</code> 的几个细节：<code>getDelta()</code> 返回<strong>秒</strong>；<code>clock.start()</code> 一般不用手动调，第一次 <code>getDelta()</code> 会自动起表；如果需要在某个时刻归零，用 <code>clock.start()</code> 重开。<code>clock.elapsedTime</code> 是累计运行时间，注意它由 <code>getDelta()</code> 更新，不调用就不会走。</p>
+<p><code>Math.min(delta, 0.1)</code> 这一行不是防御性编程的洁癖，而是实际会遇到的：用户切走标签页十秒再回来，不夹住的话物体会瞬间转好几圈，视觉上像 bug。</p>
+<h2 id="把更新和渲染分开">把更新和渲染分开</h2>
+<p>现在循环里只有一行动画逻辑，怎么写都行。但只要物体增加到几个、又接入了控制器和模型动画，就必须有个固定结构：先更新状态，再统一渲染。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> update</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">delta</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  cube.rotation.y </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> delta </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 这里只改数据</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAnimationLoop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> delta</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">min</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(clock.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getDelta</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  update</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(delta);                  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 1. 推进状态</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, camera); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 2. 画一帧</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p>这么拆的好处是后续扩展有位置可放：OrbitControls 的 <code>update()</code>、<code>AnimationMixer.update(delta)</code>、物理引擎的步进，全都插进 <code>update()</code> 里，顺序永远是”先算后画”。反过来，如果渲染散落在多处、或者在 <code>update()</code> 中间就 <code>render()</code>，画面会出现”上半帧新、下半帧旧”的撕裂感，排查起来非常费劲。</p>
+<h2 id="循环里该做什么不该做什么">循环里该做什么，不该做什么</h2>
+<p>渲染循环每秒跑 60 次以上，是典型的热路径。规则只有一条：<strong>循环里不做分配，不做 IO</strong>。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 反例：每帧都 new 一个向量，触发垃圾回收抖动</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// mesh.position.set(v.x + 1, 0, 0);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 正例：循环外创建，循环内复用</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> offset</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Vector3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAnimationLoop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> delta</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">min</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(clock.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getDelta</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  offset.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sin</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(clock.elapsedTime), </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 只改值，不建对象</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  cube.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">copy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(offset);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  cube.rotation.y </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> delta </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, camera);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p>具体几类常见误操作：</p>
+<ul>
+<li>在循环里 <code>new THREE.Vector3()</code>、<code>new THREE.Color()</code>、<code>geometry.clone()</code>，形成稳定垃圾流，表现为帧率忽高忽低；</li>
+<li>在循环里创建或销毁材质、加载贴图。资源加载是异步 IO，应该在进入循环前完成，或者用事件回调触发；</li>
+<li>在循环里查 DOM、读 <code>window.innerWidth</code>。尺寸变化用 <code>resize</code> 事件缓存下来，循环里用缓存值；</li>
+<li>在循环里调用 <code>console.log</code>。控制台输出本身有开销，调试完记得清掉。</li>
+</ul>
+<p>一个粗判标准：如果某个操作的结果在一次循环内没变，就把它提到循环外面。</p>
+<h2 id="窗口自适应">窗口自适应</h2>
+<p>浏览器尺寸变化时，相机宽高比和画布尺寸都要跟着更新，否则拉伸或留白：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">window.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addEventListener</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'resize'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  camera.aspect </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerWidth </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerHeight;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  camera.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">updateProjectionMatrix</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 改完 aspect 必须重算投影矩阵</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(window.innerWidth, window.innerHeight);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p><code>updateProjectionMatrix()</code> 不能漏。<code>aspect</code> 只是相机对象上的一个普通属性，投影矩阵是它算出来的结果，改属性不会自动触发重算。</p>
+<p><code>setSize</code> 会同时改画布的 CSS 尺寸和内部渲染尺寸，所以 resize 时不需要再重复设像素比；只有把窗口拖到另一块不同 DPR 的屏幕上时，才需要补一次 <code>renderer.setPixelRatio(...)</code>。这类场景可以用 <code>matchMedia</code> 监听分辨率变化，属于细枝末节，先不做也不会出错。</p>
+<p>如果画布不是全屏而是嵌在某个容器里，把 <code>window.innerWidth / innerHeight</code> 换成容器的尺寸，并用 <code>ResizeObserver</code> 代替 <code>resize</code> 事件。侧边栏展开、折叠面板、拖拽分栏都不会触发 <code>resize</code>，但会改变容器尺寸，只有 <code>ResizeObserver</code> 能感知：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> container</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> document.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getElementById</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'viewport'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> resize</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> w</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> container.clientWidth;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> h</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> container.clientHeight;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  camera.aspect </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> w </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> h;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  camera.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">updateProjectionMatrix</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(w, h);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">};</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ResizeObserver</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(resize).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">observe</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(container);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">resize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 先跑一次，避免初始尺寸为 0 导致画面空白</span></span></code></pre>
+<p>有个细节值得注意：容器用 <code>clientWidth/clientHeight</code>（不含边框），画布用 <code>setSize</code> 同步，两者必须统一口径。混用 <code>offsetWidth</code> 和 <code>clientWidth</code>，边框宽度就会变成画布上的一条黑边。</p>
+<h2 id="把代码拼起来">把代码拼起来</h2>
+<p>到这里所有零件齐了，一个完整的最小 <code>main.js</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> THREE </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 1. 场景</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> scene</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Scene</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.background </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Color</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0x111418</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 2. 相机</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> camera</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">PerspectiveCamera</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  60</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  window.innerWidth </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerHeight,</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  1000</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">camera.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">camera.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">lookAt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 3. 渲染器</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> renderer</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">WebGLRenderer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ antialias: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> });</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(window.innerWidth, window.innerHeight);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setPixelRatio</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">min</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(window.devicePixelRatio, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">document.body.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">appendChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(renderer.domElement);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 4. 物体</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> cube</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Mesh</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">BoxGeometry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">),</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">MeshBasicMaterial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ color: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0x44aa88</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> })</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(cube);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 5. 循环</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> clock</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Clock</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAnimationLoop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> delta</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">min</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(clock.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getDelta</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  cube.rotation.x </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> delta </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  cube.rotation.y </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> delta </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, camera);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 6. 自适应</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">window.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addEventListener</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'resize'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  camera.aspect </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerWidth </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerHeight;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  camera.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">updateProjectionMatrix</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(window.innerWidth, window.innerHeight);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<h2 id="观察帧率与绘制调用">观察帧率与绘制调用</h2>
+<p>判断”卡不卡”不能只靠肉眼。每帧记一次数、每秒汇总一次，成本和收益都很划算：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">let</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> frames </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">let</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> lastCheck </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> performance.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">now</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAnimationLoop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> delta</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">min</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(clock.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getDelta</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(), </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  cube.rotation.y </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> delta </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, camera);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  frames</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> now</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> performance.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">now</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (now </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> lastCheck </span><span style="color:#D73A49;--shiki-dark:#F97583">>=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1000</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">      'FPS'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, frames,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">      'draw calls'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, renderer.info.render.calls,</span></span>
+<span class="line"><span style="color:#032F62;--shiki-dark:#9ECBFF">      'triangles'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, renderer.info.render.triangles</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    );</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    frames </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    lastCheck </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> now;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p><code>renderer.info</code> 是引擎自己维护的计数器，每帧归零后累加。<code>calls</code> 是这一帧发出的绘制调用次数，<code>triangles</code> 是提交的三角形数量。两个数字一对照，就能判断瓶颈在”CPU 提交次数太多”还是”GPU 处理的面太多”——这是第 12 篇优化的起点，现在先把它当体检指标用。</p>
+<p>顺带一个经验值：一个只有几个物体的场景，<code>calls</code> 低于 20 都算正常；如果只有十几个物体而 <code>calls</code> 上百，通常是把阴影、透明、多材质用过头了，或者每帧都在重建对象。</p>
+<h2 id="白屏排查">白屏排查</h2>
+<p>画面全白或全黑时，按顺序过一遍这张表，九成问题在前四行：</p>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>可能原因</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>纯白页面，无报错</td>
+<td><code>renderer.domElement</code> 没挂进 DOM</td>
+<td><code>document.body.appendChild(renderer.domElement)</code></td>
+</tr>
+<tr>
+<td>纯白页面，有 404 报错</td>
+<td>脚本路径错，<code>main.js</code> 没加载</td>
+<td>看 Network 面板，确认模块请求 200</td>
+</tr>
+<tr>
+<td>纯黑，物体看不见</td>
+<td>用了受光材质但场景没有灯</td>
+<td>换 <code>MeshBasicMaterial</code>，或加 <code>AmbientLight</code></td>
+</tr>
+<tr>
+<td>有背景色无物体</td>
+<td>相机位置在物体内部，或物体在 <code>far</code> 之外</td>
+<td>调 <code>camera.position</code>，打印物体 <code>position</code></td>
+</tr>
+<tr>
+<td>物体被拉伸变形</td>
+<td><code>aspect</code> 与画布宽高比不一致</td>
+<td>同步修改 <code>camera.aspect</code> 并 <code>updateProjectionMatrix()</code></td>
+</tr>
+<tr>
+<td>画面一像素宽或有黑边</td>
+<td>画布 CSS 尺寸被外部样式覆盖</td>
+<td>检查容器宽高，<code>canvas { display: block }</code></td>
+</tr>
+<tr>
+<td>完全没渲染</td>
+<td>渲染循环没启动</td>
+<td>确认 <code>setAnimationLoop</code> 被调用，回调里确实执行了 <code>render</code></td>
+</tr>
+<tr>
+<td>报 <code>WebGL context lost</code></td>
+<td>GPU 资源被回收或显卡驱动异常</td>
+<td>监听 <code>webglcontextlost</code>，降低负载后重建</td>
+</tr>
+</tbody>
+</table>
+<p>调试习惯上多做一步：在循环外打印一次 <code>renderer.info.render.calls</code>，值为 0 说明根本没画东西，定位范围立刻缩小到”场景/相机/渲染”三选一。</p>
+<p>排查时用二分法比逐行读代码快得多。先把材质换成 <code>MeshBasicMaterial({ color: 0xff0000 })</code>，红色纯色不受光照影响——还是看不到，问题在几何体、相机或渲染器；能看到红色了，问题就锁定在材质或灯光上。再把相机退远到 <code>(0, 0, 10)</code> 并 <code>lookAt(0, 0, 0)</code>，还看不到就说明物体根本没进场景，去检查 <code>scene.add()</code>。</p>
+<p>关于第三点还有一个隐含前提：<code>renderer.domElement</code> 挂载后，如果它被页面样式压成了 <code>width: 0</code>，或者被 <code>position: absolute</code> 挪到屏幕外，画面同样是白的。开发时打开 DevTools 的元素面板看一眼 canvas 的实际尺寸，比猜快。</p>
+<h2 id="收尾">收尾</h2>
+<p>预期效果是页面上一个缓慢自转的绿色立方体，窗口放大缩小不变形，切到别的标签页再回来转动是连续的。最小闭环的结构很固定：建场景、建相机、建渲染器、放网格、起循环、监听 resize，六步缺一不可。</p>
+<p>下一篇进入空间本身：坐标系、位置、旋转、缩放，以及多个物体怎么通过父子层级变成一棵树——那时你会发现，今天这个立方体之所以待在原点，是 <code>position</code> 的默认值在起作用。</p>
+<h2 id="参考资料">参考资料</h2>
+<ul>
+<li><a href="https://threejs.org/docs/#api/en/scenes/Scene">Scene</a></li>
+<li><a href="https://threejs.org/docs/#api/en/cameras/PerspectiveCamera">PerspectiveCamera</a></li>
+<li><a href="https://threejs.org/docs/#api/en/renderers/WebGLRenderer">WebGLRenderer</a></li>
+<li><a href="https://threejs.org/docs/#api/en/core/Clock">Clock</a></li>
+<li><a href="https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame">MDN: requestAnimationFrame</a></li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>第一个 3D 场景：场景、相机、渲染器与渲染循环</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/three-02-first-scene/">https://zhanzhenguan.github.io/blog/three-02-first-scene/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-01-overview-setup/">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</a> <p>three.js 把底层 WebGL/WebGPU 的缓冲、矩阵、着色器封装成一套 JS API，让场景、相机、材质、灯光都能用对象组合出来。先分清它站在哪一层、能做什么、不做什么，再用 npm + Vite 或 CDN importmap 把工程搭起来，最后对齐版本、addons 路径、本地服务器这几件容易踩的事。</p> </li><li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-03-coordinate-scenegraph/">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</a> <p>three.js 使用右手坐标系，X 朝右、Y 朝上、Z 朝向观察者，正旋转遵循右手定则。每个物体继承 Object3D 的 position、rotation、quaternion、scale，本地矩阵按 T·R·S 合成后逐级叠加到世界坐标。用 Group 把物体组织成场景树，父节点变换作用于全部子节点，这是搭复合模型的基础。</p> </li><li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-04-geometry-mesh/">几何体与网格模型：内置形状、顶点数据与多实例复用</a> <p>几何体描述物体的顶点与三角面，Mesh 把几何体和材质绑定成可挂载对象。three.js 内置立方体、球体、圆柱、平面、圆环、胶囊等一批基本几何体，几何体与材质都可以在多个 Mesh 之间共享。理解 BufferGeometry 里 position、normal、uv、index 的结构，后面自定义形状和性能优化才有基础。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/three-01-overview-setup/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</div> </a> <a class="next" href="/blog/three-03-coordinate-scenegraph/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"第一个 3D 场景：场景、相机、渲染器与渲染循环","description":"three.js 出画面只需要三样东西：装物体的 Scene、决定视角的 Camera、把两者投影到画布的 Renderer。用一个旋转立方体串起几何体、材质、网格模型的组合方式，再讲清 setAnimationLoop 的动画循环、Clock 的 delta 推进、画布尺寸与像素比这几块必备的样板代码，最后给出白屏问题的排查表。","datePublished":"2026-12-15T00:00:00.000Z","dateModified":"2026-12-15T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/three-02-first-scene/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

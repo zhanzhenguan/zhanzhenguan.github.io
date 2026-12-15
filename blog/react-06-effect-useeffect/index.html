@@ -1,0 +1,357 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="useEffect 负责把组件与外部系统同步：订阅、定时器、DOM 操作、数据请求。它排在 DOM 提交之后执行，依赖数组决定何时重跑，回调返回的清理函数在下一次执行前与卸载时调用。依赖要写全，请求要防竞态，StrictMode 双跑是检查清理完整性的手段；能由状态算出的派生值、事件响应、父子状态同步都不该用 Effect。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="useEffect 副作用：依赖数组、清理函数与请求竞态"><meta property="og:description" content="useEffect 负责把组件与外部系统同步：订阅、定时器、DOM 操作、数据请求。它排在 DOM 提交之后执行，依赖数组决定何时重跑，回调返回的清理函数在下一次执行前与卸载时调用。依赖要写全，请求要防竞态，StrictMode 双跑是检查清理完整性的手段；能由状态算出的派生值、事件响应、父子状态同步都不该用 Effect。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/react-06-effect-useeffect/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>useEffect 副作用：依赖数组、清理函数与请求竞态</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/react/">React</a>  <span class="sep">/</span> <span class="current">useEffect 副作用：依赖数组、清理函数与请求竞态</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>useEffect 副作用：依赖数组、清理函数与请求竞态</h1> <div class="meta"> <time datetime="2023-10-20T00:00:00.000Z">2023年10月20日</time>  <span>· 约 10 分钟</span> <span>· 3369 字</span> <span class="meta-tags"> <a class="tag" href="/tags/react/">#React</a><a class="tag" href="/tags/javascript/">#JavaScript</a><a class="tag" href="/tags/9abfe4a0/">#前端</a><a class="tag" href="/tags/useeffect/">#useEffect</a><a class="tag" href="/tags/fe55650d/">#副作用</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：React 学习笔记 </div> <ol> <li><a href="/blog/react-01-overview-setup/">React 是什么：组件模型、React 19 与 Vite 工程搭建</a></li><li><a href="/blog/react-02-jsx-rendering/">JSX 标记：表达式嵌入、样式绑定、条件与列表渲染</a></li><li><a href="/blog/react-03-props/">Props：向下传数据、只读约定、默认值与 children</a></li><li><a href="/blog/react-04-state-usestate/">状态与 useState：不可变更新、状态提升与受控组件</a></li><li><a href="/blog/react-05-event-handlers/">事件处理：合成事件、传参与表单提交</a></li><li class="current">useEffect 副作用：依赖数组、清理函数与请求竞态（本文）</li><li><a href="/blog/react-07-ref-context/">ref 与 Context：引用 DOM、持久值与跨层传值</a></li><li><a href="/blog/react-08-custom-hooks/">自定义 Hook 与 Hooks 规则：逻辑复用、返回值设计与组合</a></li><li><a href="/blog/react-09-router-data-error/">路由、loader 与错误边界：React Router v7 的数据模式</a></li><li><a href="/blog/react-10-performance-build/">渲染性能、样式方案与构建部署：React 工程化收尾</a></li> </ol> </div> <p>上一篇把用户动作接进了事件处理函数，处理的结果是状态变化。状态一变，组件函数重新执行，界面跟着更新——这条链路完全在 React 手里，可预测、可重放。</p>
+<p>但不是所有事都在 React 手里。订阅外部数据源、启动定时器、连接 WebSocket、读取元素尺寸、向接口发请求，这些发生在 React 之外，需要一个固定的时机去同步一次，不需要时再撤销。这一类事情叫副作用，入口是 <code>useEffect</code>。</p>
+<p>这一篇讲六件事：为什么需要 Effect、它到底排在哪一步执行、依赖数组怎么写、清理函数为什么必须返回、请求竞态怎么防、以及哪些地方压根不该用 Effect。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sequenceDiagram</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant R as 渲染阶段</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant D as 提交到 DOM</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant L as useLayoutEffect</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant P as 浏览器绘制</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant E as useEffect</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    R->>D: 算出差异，写入真实节点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D->>L: 绘制之前同步执行</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    L->>P: 可测量布局并立即修正</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    P->>E: 绘制之后异步执行</span></span></code></pre>
+<p>图中两个 Hook 的位置差，就是它们最本质的区别：<code>useLayoutEffect</code> 卡在绘制之前，<code>useEffect</code> 排在绘制之后。</p>
+<h2 id="为什么需要-effect">为什么需要 Effect</h2>
+<p>组件函数最理想的工作只有一件：根据当前的 props 和 state 算出一份界面描述。这件事必须纯粹——同样的输入给出同样的输出，不碰浏览器、不发请求、不改全局变量。因为 React 随时可能多次调用它（开发模式的 StrictMode 就真的会调两次），任何”顺手做点事”都会被执行多次。</p>
+<p>真实应用又必须和外界打交道。React 把这类事统称为「与外部系统同步」，方向有两个：</p>
+<ul>
+<li><strong>把 React 的状态推给外部</strong>：把主题写进 <code>localStorage</code>、把当前页面名改成文档标题、把播放状态推给 <code>&#x3C;video></code> 元素；</li>
+<li><strong>把外部的变化拉进 React</strong>：订阅一个数据源、监听窗口尺寸与在线状态、绑定 WebSocket 消息。</li>
+</ul>
+<p><code>useEffect</code> 就是声明这份同步关系的地方：组件出现在屏幕上之后跑一次，依赖变化时重跑，离开时清理。一句话区分职责——<strong>渲染决定界面是什么，Effect 让外部世界跟上界面。</strong></p>
+<h2 id="执行时机">执行时机</h2>
+<p>一次更新分三段：渲染阶段（调用组件函数，算出新描述）、提交阶段（把差异写进真实 DOM）、绘制（浏览器把像素刷到屏幕）。Effect 回调排在提交阶段结束之后。</p>
+<p>由此得到两条实用结论：</p>
+<ul>
+<li><strong>Effect 里读到的 DOM 已经是更新后的 DOM</strong>。测量尺寸、读滚动位置、聚焦元素，写在 Effect 里拿到的一定是新结果，不会读到上一帧。</li>
+<li><strong>Effect 默认不阻塞绘制</strong>，它在浏览器绘制之后才运行。代价是可能看到一帧旧画面：先闪一下没样式的状态，再跳到最终位置。</li>
+</ul>
+<p>第二条正是 <code>useLayoutEffect</code> 存在的理由——把执行时机挪到绘制之前，代价是阻塞绘制，后面单独讲。</p>
+<p>还有第三条结论和运行环境有关：<strong>Effect 只在浏览器里执行，服务端渲染时不会跑</strong>。所以把数据请求写在 Effect 里，服务端输出的永远是”加载中”那份 HTML——这也是 SSR 场景要改用路由 loader 或框架数据能力的原因。</p>
+<p>更重要的是建立一个正确的心智模型：Effect 不是”生命周期钩子”，而是<strong>一句声明</strong>——“这块界面依赖的外部资源是 X，请在我出现时建立，在我离开或依赖变化时撤销”。按这个角度写，清理函数就不会忘，因为它和建立动作本来就是一对。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { useEffect } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'react'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Room</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ </span><span style="color:#E36209;--shiki-dark:#FFAB70">roomId</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> }) {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  useEffect</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> socket</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> WebSocket</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">`/ws/rooms/${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">roomId</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}`</span><span style="color:#24292E;--shiki-dark:#E1E4E8">); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 外部系统：建立</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    socket.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addEventListener</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'message'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, (</span><span style="color:#E36209;--shiki-dark:#FFAB70">event</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'收到消息'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, event.data);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    });</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> socket.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">close</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(); </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 外部系统：撤销</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }, [roomId]);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">h2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>房间 {roomId}&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">h2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>这段代码里，Effect 的依赖和清理函数是同一个事实的两面：<strong>进入哪个房间，就离开哪个房间</strong>。</p>
+<h2 id="依赖数组的三种形态">依赖数组的三种形态</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { useEffect } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'react'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> VideoPlayer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ </span><span style="color:#E36209;--shiki-dark:#FFAB70">src</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">isPlaying</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> }) {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  useEffect</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'挂载完成，或 isPlaying 变了'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }, [isPlaying]);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">video</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> src</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{src} />;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<table>
+<thead>
+<tr>
+<th>依赖数组</th>
+<th>重跑时机</th>
+<th>典型用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>省略</td>
+<td>每次渲染提交后都执行</td>
+<td>极少；通常说明依赖写错了</td>
+</tr>
+<tr>
+<td><code>[]</code> 空数组</td>
+<td>仅挂载后执行一次</td>
+<td>一次性的全局订阅、初始化</td>
+</tr>
+<tr>
+<td><code>[a, b]</code></td>
+<td>任一依赖变化时执行</td>
+<td>绝大多数场景</td>
+</tr>
+</tbody>
+</table>
+<p>React 用 <code>Object.is</code> 逐个比较依赖。对象、数组、函数每次渲染都是新引用，直接写进依赖会永远判定为”变了”，Effect 每次都跑，于是出现无限循环。遇到这种情况先想清楚该依赖的到底是什么：是对象里的某个字段，还是整个对象，还是本该把创建过程移进 Effect 内部。</p>
+<p>依赖不用手工维护，交给 ESLint 的 <code>eslint-plugin-react-hooks</code>（规则 <code>react-hooks/exhaustive-deps</code>）。它会指出漏写和多余的依赖。<strong>建议把这个规则当错误级别处理</strong>，因为漏依赖产生的是最难查的一类 bug：不报错，只是偶尔用旧值算错结果。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Profile</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ </span><span style="color:#E36209;--shiki-dark:#FFAB70">userId</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> }) {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  useEffect</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 漏了 userId，切换用户后标题不会更新</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    document.title </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> `用户 ${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">userId</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}`</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }, []);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<h2 id="清理函数">清理函数</h2>
+<p>Effect 回调返回一个函数，React 在两个时间点调用它：<strong>下一次 Effect 执行之前</strong>，以及<strong>组件卸载时</strong>。</p>
+<p>先清理再执行，而不是执行完再清理，这个顺序保证了同一时刻只有一个订阅、一个定时器在跑。想象一个按 <code>roomId</code> 订阅聊天室的组件：切到新房间时，旧订阅必须先断开，否则两个房间的消息会一起涌进来。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { useEffect, useState } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'react'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useWindowWidth</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#005CC5;--shiki-dark:#79B8FF">width</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">setWidth</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useState</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(window.innerWidth);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  useEffect</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> handleResize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">      setWidth</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(window.innerWidth);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    window.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addEventListener</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'resize'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, handleResize);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 交接：监听器随组件一起消失</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      window.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">removeEventListener</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'resize'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, handleResize);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    };</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }, []);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> width;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>需要清理的资源有一份固定清单：定时器（<code>clearInterval</code> / <code>clearTimeout</code>）、事件监听（<code>removeEventListener</code>）、订阅（退订函数）、WebSocket 与 SSE 连接（<code>close</code>）、<code>IntersectionObserver</code> 与 <code>ResizeObserver</code>（<code>disconnect</code>）、未完成的请求（<code>AbortController</code>）。</p>
+<p>判断标准很简单：<strong>这个 Effect 向外要了一个东西，清理函数就负责把它还回去。</strong> 拿不到配对关系的地方，泄漏就已经发生了——组件反复挂载几十次之后，定时器还在跑，内存还在涨，而且没有任何报错。</p>
+<p>另外，一个 Effect 最好只承担一份同步关系。把订阅、定时器、日志上报塞进同一个 Effect，清理函数里就要写三段互不相关的代码，依赖数组也不知道该列什么。拆成三个，各自依赖明确、清理独立，读起来也清楚——<strong>Effect 的数量不是问题，混乱才是。</strong></p>
+<h2 id="strictmode-的重复执行">StrictMode 的重复执行</h2>
+<p>开发模式下打开 <code>&#x3C;StrictMode></code>，React 会把组件挂载、卸载、再挂载一次，Effect 因此执行两轮：连接、清理、再连接。</p>
+<p>这个行为是刻意的探针，专门用来暴露”清理不完整”的问题。如果第一次连接没有断开，双跑之后就会看到两条连接、两个定时器、两倍日志——问题在开发阶段就被迫显形，而不是留到生产环境。</p>
+<p>所以：</p>
+<ul>
+<li>控制台里出现两次请求、两次连接，是正常现象，<strong>不要为了消掉日志去删清理函数</strong>；</li>
+<li>真正需要修的是”清理写漏了”，而不是”React 怎么跑两次”；</li>
+<li>生产构建不会双跑，不必担心线上重复执行。</li>
+</ul>
+<h2 id="闭包与旧值">闭包与旧值</h2>
+<p>Effect 捕获的是它那一轮渲染的作用域。回调里引用的每个变量，都是当次渲染的快照。漏写依赖，等于让 Effect 永远停在第一次的快照上。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Counter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#005CC5;--shiki-dark:#79B8FF">count</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">setCount</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useState</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  useEffect</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> id</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> setInterval</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">      // 这里的 count 永远是 0</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">      setCount</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(count </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1000</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#6F42C1;--shiki-dark:#B392F0"> clearInterval</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(id);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }, []);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>{count}&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>修法有两种，看意图选：</p>
+<ul>
+<li><strong>想跟随最新值</strong>：把 <code>count</code> 写进依赖，定时器每次计数后重建一次——功能正确，但会频繁开关定时器；</li>
+<li><strong>只想基于上一个值计算</strong>：用函数式更新 <code>setCount((c) => c + 1)</code>，依赖数组就真的是空的。</li>
+</ul>
+<p>第二种更好，因为它把”要不要最新值”这个需求消灭了。凡是新状态只依赖旧状态的更新，都该写成函数式。</p>
+<h2 id="请求竞态与-abortcontroller">请求竞态与 AbortController</h2>
+<p>请求是 Effect 里最典型的坑。用户在搜索框里连续输入，每次输入都发一个请求，但网络返回顺序并不保证：先发的慢请求可能后到，把新结果覆盖成一个过时的列表。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">sequenceDiagram</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant U as 用户输入</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant A as 请求 A（关键词 re）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant B as 请求 B（关键词 rea）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    participant S as 组件状态</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    U->>A: 发起</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    U->>B: 再发起</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B->>S: 先返回，写入结果 rea</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A->>S: 后返回，覆盖成过时的 re</span></span></code></pre>
+<p>两种防法。轻量的做法是闭包里放一个标记位，清理时置为 <code>true</code>，回来的结果看到标记就不再写入：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">useEffect</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  let</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> cancelled </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  async</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> load</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> res</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> await</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> fetch</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">`/api/items/${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">id</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}`</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> json</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> await</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> res.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">json</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#24292E;--shiki-dark:#E1E4E8">cancelled) </span><span style="color:#6F42C1;--shiki-dark:#B392F0">setItems</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(json);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  load</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    cancelled </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  };</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}, [id]);</span></span></code></pre>
+<p>这个写法挡住了”写状态”，但请求本身还在跑，白白占用带宽。更完整的做法用 <code>AbortController</code>，连请求一起取消：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { useEffect, useState } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'react'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> default</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UserCard</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ </span><span style="color:#E36209;--shiki-dark:#FFAB70">userId</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> }) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#005CC5;--shiki-dark:#79B8FF">user</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">setUser</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useState</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#005CC5;--shiki-dark:#79B8FF">error</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">setError</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useState</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#005CC5;--shiki-dark:#79B8FF">loading</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">setLoading</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useState</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  useEffect</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> controller</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> AbortController</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    setLoading</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    setError</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    async</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> load</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">      try</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> res</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> await</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> fetch</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">`/api/users/${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">userId</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}`</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, { signal: controller.signal });</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#24292E;--shiki-dark:#E1E4E8">res.ok) </span><span style="color:#D73A49;--shiki-dark:#F97583">throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Error</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">`请求失败：${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">res</span><span style="color:#032F62;--shiki-dark:#9ECBFF">.</span><span style="color:#24292E;--shiki-dark:#E1E4E8">status</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}`</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> json</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> await</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> res.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">json</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        setUser</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(json);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      } </span><span style="color:#D73A49;--shiki-dark:#F97583">catch</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (err) {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">        // 主动取消不是错误，不要展示给用户</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (err.name </span><span style="color:#D73A49;--shiki-dark:#F97583">===</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'AbortError'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        setError</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(err);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      } </span><span style="color:#D73A49;--shiki-dark:#F97583">finally</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">        if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#24292E;--shiki-dark:#E1E4E8">controller.signal.aborted) </span><span style="color:#6F42C1;--shiki-dark:#B392F0">setLoading</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    load</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 依赖变化或卸载时，取消这次请求</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> controller.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">abort</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }, [userId]);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (loading) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>加载中…&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (error) </span><span style="color:#D73A49;--shiki-dark:#F97583">return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>出错了：{error.message}&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>{user?.name}&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>四个细节决定了这段代码是否可靠：<code>signal</code> 必须真的传给 <code>fetch</code>，否则 <code>abort()</code> 只是空调用；<code>AbortError</code> 要单独放过，它是预期内的取消；<code>finally</code> 里要再判断一次 <code>aborted</code>，否则被取消的那次仍会把 <code>loading</code> 关掉；错误信息在渲染时才读 <code>error.message</code>，别在 Effect 里拼好字符串再存。</p>
+<p>这套样板写第三遍就应该抽成 <code>useFetch</code>——第 08 篇会给出完整版本。项目里有统一的数据请求库时（点名 TanStack Query），缓存、重试、失效、去重都由它处理，Effect 里只剩声明式的调用。</p>
+<h2 id="uselayouteffect-与-useeffect">useLayoutEffect 与 useEffect</h2>
+<p>两者的 API 完全一样，差别只在执行时机：<code>useLayoutEffect</code> 在 DOM 更新后、浏览器绘制前同步执行，<code>useEffect</code> 在绘制后异步执行。</p>
+<p>选择标准只看一个问题：<strong>这段代码是否需要”在用户看到之前”完成？</strong></p>
+<p>需要，就用 <code>useLayoutEffect</code>。典型场景是测量和避免闪烁：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { useLayoutEffect, useRef, useState } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'react'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> default</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Tooltip</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ </span><span style="color:#E36209;--shiki-dark:#FFAB70">text</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> }) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> boxRef</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useRef</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#005CC5;--shiki-dark:#79B8FF">offset</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">setOffset</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useState</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  useLayoutEffect</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // 绘制前测量宽度，把超出视口的部分挪回来</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> width</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> boxRef.current.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getBoundingClientRect</span><span style="color:#24292E;--shiki-dark:#E1E4E8">().width;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (width </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 240</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#6F42C1;--shiki-dark:#B392F0">setOffset</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">240</span><span style="color:#D73A49;--shiki-dark:#F97583"> -</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> width);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }, [text]);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">div</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ref</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{boxRef} </span><span style="color:#6F42C1;--shiki-dark:#B392F0">style</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{{ transform: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">`translateX(${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">offset</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}px)`</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> }}></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      {text}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">div</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  );</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>换成 <code>useEffect</code>，用户会先看到一次错位、再看到修正，肉眼可见地抖一下。</p>
+<p>其余场景一律用 <code>useEffect</code>。<code>useLayoutEffect</code> 是同步阻塞绘制的，里面做重活会直接拖慢首屏；另外它在服务端渲染时不会执行，还会打印告警，所以默认选项永远是 <code>useEffect</code>。</p>
+<h2 id="你可能不需要-effect">你可能不需要 Effect</h2>
+<p>这一节比前面所有内容都重要。React 官方文档专门有一篇《You Might Not Need an Effect》，因为大部分写错的 Effect 都来自”用副作用去凑结果”。</p>
+<p>四个典型反例：</p>
+<p><strong>1. 派生状态。</strong> 能从现有 state 或 props 算出来的值，不该再存一份。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 不要：多余的状态 + 多余的同步</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#005CC5;--shiki-dark:#79B8FF">fullName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">setFullName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useState</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">''</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">useEffect</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  setFullName</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">`${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">first</span><span style="color:#032F62;--shiki-dark:#9ECBFF">} ${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">last</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}`</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}, [first, last]);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 要：渲染期直接算</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> fullName</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> `${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">first</span><span style="color:#032F62;--shiki-dark:#9ECBFF">} ${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">last</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}`</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>多一份状态就多一处可能不一致的地方，还多一次渲染（Effect 里 <code>setState</code> 会触发级联渲染）。</p>
+<p><strong>2. 事件响应。</strong> 用户点了按钮触发的逻辑，写在事件处理函数里，不要”先把动作记进状态，再用 Effect 监听状态变化”。后者会让一次点击变成两轮渲染，还会让逻辑难以追溯。</p>
+<p><strong>3. 父子状态同步。</strong> 子组件状态要跟着 prop 变，说明这份状态本该放在父级。用 Effect 双向回写，很容易写成互相触发的死循环。</p>
+<p><strong>4. 用 key 重置状态。</strong> 想让组件在切换对象时清空内部状态，不用 Effect 手动重置，给组件换个 <code>key</code> 即可——<code>key</code> 变了，React 直接丢弃旧实例重建，所有状态自然归零。</p>
+<p>还有一类常见误解：把初始化写在 Effect 里。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 不要：先渲染一次空数组，再渲染一次真实数据</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#005CC5;--shiki-dark:#79B8FF">items</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">setItems</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useState</span><span style="color:#24292E;--shiki-dark:#E1E4E8">([]);</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">useEffect</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  setItems</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#6F42C1;--shiki-dark:#B392F0">buildItems</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(props.count));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}, [props.count]);</span></span></code></pre>
+<p>要在渲染期算的初始值，用 <code>useState</code> 的惰性初始化函数，一次就位。</p>
+<h2 id="effect-与事件处理函数的边界">Effect 与事件处理函数的边界</h2>
+<p>两者的分界线可以浓缩成一个问句：<strong>这段代码是因为”组件出现在屏幕上”要跑，还是因为”用户做了某个动作”要跑？</strong></p>
+<ul>
+<li>出现在屏幕上就要跑：订阅、同步到外部存储、拉取首屏数据 → Effect；</li>
+<li>用户做了某个动作才跑：提交表单、点击收藏、删除条目 → 事件处理函数。</li>
+</ul>
+<p>一个容易混淆的例子是”提交表单后发通知”。放在事件处理函数里，逻辑清晰；如果改成”提交时 set 一个 <code>submitted</code> 状态，Effect 里监听它发通知”，就多绕了一层，还可能因为状态没重置而重复发送。判断依据仍然是触发源，不是”要不要发请求”。</p>
+<p>反过来的错误也存在：在 Effect 里发请求时顺手处理用户交互。Effect 不知道自己是被谁的哪次动作触发的，它只知道”依赖变了”，把业务语义塞进去必然含混。</p>
+<h2 id="常见坑">常见坑</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>原因</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>定时器越跑越快，计数翻倍</td>
+<td>没返回清理函数</td>
+<td>返回 <code>clearInterval</code></td>
+</tr>
+<tr>
+<td>旧请求覆盖新结果</td>
+<td>请求竞态</td>
+<td><code>AbortController</code> 或 <code>cancelled</code> 标记</td>
+</tr>
+<tr>
+<td>请求无限循环</td>
+<td>依赖里有每次渲染新建的对象或函数</td>
+<td>依赖到具体字段，或把创建移进 Effect</td>
+</tr>
+<tr>
+<td>Effect 里读到旧值</td>
+<td>漏写依赖，闭包停在首次快照</td>
+<td>依赖写全，或改函数式更新</td>
+</tr>
+<tr>
+<td>开发环境日志、请求都是两份</td>
+<td>StrictMode 故意双跑</td>
+<td>正常行为，检查清理是否完整</td>
+</tr>
+<tr>
+<td>首屏闪一下才定位或校正</td>
+<td>需要绘制前测量</td>
+<td>改用 <code>useLayoutEffect</code></td>
+</tr>
+<tr>
+<td>只想跑一次却每次都跑</td>
+<td>漏写依赖数组</td>
+<td>补 <code>[]</code>，但要先确认真的用不到外部值</td>
+</tr>
+<tr>
+<td>改完状态界面要多刷一次</td>
+<td>在 Effect 里 <code>setState</code> 做派生</td>
+<td>渲染期直接算，或惰性初始化</td>
+</tr>
+<tr>
+<td>卸载后仍尝试更新状态</td>
+<td>没取消订阅或请求</td>
+<td>清理函数里 abort / 退订</td>
+</tr>
+<tr>
+<td>服务端渲染报 <code>useLayoutEffect</code> 告警</td>
+<td>服务端不存在布局阶段</td>
+<td>默认用 <code>useEffect</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="收尾">收尾</h2>
+<p>副作用的三要素记牢就够用：<strong>回调做外部同步，依赖数组控制重跑，清理函数释放资源。</strong> 再加上三条纪律——依赖写全交给 ESLint、请求必须防竞态、能算出来的值不要用 Effect 去同步。</p>
+<p>到这里，组件的”数据”和”外部世界”都接通了。还有一类东西既不是要展示的状态，也不该触发渲染：DOM 节点本身、计时器实例、上一次的值。下一篇讲 <code>useRef</code>，以及用 Context 把数据跨层送下去。</p>
+<h2 id="参考资料">参考资料</h2>
+<ul>
+<li>使用 Effect 同步：<a href="https://react.dev/learn/synchronizing-with-effects">https://react.dev/learn/synchronizing-with-effects</a></li>
+<li>你可能不需要 Effect：<a href="https://react.dev/learn/you-might-not-need-an-effect">https://react.dev/learn/you-might-not-need-an-effect</a></li>
+<li>useEffect 参考：<a href="https://react.dev/reference/react/useEffect">https://react.dev/reference/react/useEffect</a></li>
+<li>useLayoutEffect 参考：<a href="https://react.dev/reference/react/useLayoutEffect">https://react.dev/reference/react/useLayoutEffect</a></li>
+<li>React API 参考：<a href="https://react.dev/reference/react">https://react.dev/reference/react</a></li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>useEffect 副作用：依赖数组、清理函数与请求竞态</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/react-06-effect-useeffect/">https://zhanzhenguan.github.io/blog/react-06-effect-useeffect/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2023-10-20T00:00:00.000Z">2023-10-20</time> </div> <a class="title" href="/blog/react-01-overview-setup/">React 是什么：组件模型、React 19 与 Vite 工程搭建</a> <p>React 是一套用于构建界面的 JavaScript 库，核心思路是把 UI 拆成返回标记的组件函数，由状态驱动界面更新。当前主线版本为 React 19，react 与 react-dom 必须同版本，浏览器挂载由 react-dom 渲染器完成。工程用 Vite 的 React 模板生成，入口通过 createRoot 建立根并渲染根组件，StrictMode 只在开发期开启额外检查，生产构建不会重复执行。</p> </li><li> <div class="meta"> <time datetime="2023-10-20T00:00:00.000Z">2023-10-20</time> </div> <a class="title" href="/blog/react-02-jsx-rendering/">JSX 标记：表达式嵌入、样式绑定、条件与列表渲染</a> <p>JSX 是写在 JavaScript 里的类 HTML 标记，编译后只是一次 jsx() 函数调用，产物是普通对象而不是 DOM。花括号里只能放表达式，不能写语句；标签必须闭合，多个片段要包进父节点或空标签。属性走驼峰，类名用 className，内联样式传对象。条件渲染用提前 return、三元或逻辑与组合，注意 0 &amp;&amp; 会渲染出 0；列表用 map 生成元素，并给每项稳定且唯一的 key。</p> </li><li> <div class="meta"> <time datetime="2023-10-20T00:00:00.000Z">2023-10-20</time> </div> <a class="title" href="/blog/react-03-props/">Props：向下传数据、只读约定、默认值与 children</a> <p>组件通过 props 接收父组件传入的数据和回调，props 是一次渲染的只读快照，子组件不直接修改，变更通过回调上交。默认值写在解构参数里，React 19 已不支持函数组件上的 defaultProps；children 接住夹在标签之间的内容，组合可以替代层层透传。能用 props 算出来的值不要再存成 state。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/react-05-event-handlers/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">事件处理：合成事件、传参与表单提交</div> </a> <a class="next" href="/blog/react-07-ref-context/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">ref 与 Context：引用 DOM、持久值与跨层传值</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"useEffect 副作用：依赖数组、清理函数与请求竞态","description":"useEffect 负责把组件与外部系统同步：订阅、定时器、DOM 操作、数据请求。它排在 DOM 提交之后执行，依赖数组决定何时重跑，回调返回的清理函数在下一次执行前与卸载时调用。依赖要写全，请求要防竞态，StrictMode 双跑是检查清理完整性的手段；能由状态算出的派生值、事件响应、父子状态同步都不该用 Effect。","datePublished":"2023-10-20T00:00:00.000Z","dateModified":"2023-10-20T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/react-06-effect-useeffect/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

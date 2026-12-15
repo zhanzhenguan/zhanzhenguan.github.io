@@ -1,0 +1,361 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="后期处理把渲染结果当一张图再过若干通道：EffectComposer 串起 RenderPass、泛光、抗锯齿和 OutputPass。网页里常需要把文字标签贴在模型上，CSS2D/CSS3D 叠加层把 3D 坐标映射到页面元素。多个透明物体交叠时，渲染顺序、深度写入和 alphaTest 会直接影响是否穿帮。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="后期处理与界面叠加：EffectComposer 通道、HTML 对齐 3D、透明排序"><meta property="og:description" content="后期处理把渲染结果当一张图再过若干通道：EffectComposer 串起 RenderPass、泛光、抗锯齿和 OutputPass。网页里常需要把文字标签贴在模型上，CSS2D/CSS3D 叠加层把 3D 坐标映射到页面元素。多个透明物体交叠时，渲染顺序、深度写入和 alphaTest 会直接影响是否穿帮。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/three-11-post-processing/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>后期处理与界面叠加：EffectComposer 通道、HTML 对齐 3D、透明排序</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/three-js/">Three.js</a>  <span class="sep">/</span> <span class="current">后期处理与界面叠加：EffectComposer 通道、HTML 对齐 3D、透明排序</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>后期处理与界面叠加：EffectComposer 通道、HTML 对齐 3D、透明排序</h1> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026年12月15日</time>  <span>· 约 9 分钟</span> <span>· 3217 字</span> <span class="meta-tags"> <a class="tag" href="/tags/three-js/">#Three.js</a><a class="tag" href="/tags/webgl/">#WebGL</a><a class="tag" href="/tags/javascript/">#JavaScript</a><a class="tag" href="/tags/3d/">#3D</a><a class="tag" href="/tags/38ba109a/">#后期处理</a><a class="tag" href="/tags/effectcomposer/">#EffectComposer</a><a class="tag" href="/tags/html/">#HTML</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Three.js 学习笔记 </div> <ol> <li><a href="/blog/three-01-overview-setup/">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</a></li><li><a href="/blog/three-02-first-scene/">第一个 3D 场景：场景、相机、渲染器与渲染循环</a></li><li><a href="/blog/three-03-coordinate-scenegraph/">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</a></li><li><a href="/blog/three-04-geometry-mesh/">几何体与网格模型：内置形状、顶点数据与多实例复用</a></li><li><a href="/blog/three-05-materials-textures/">材质与贴图：Basic、Lambert、Phong、Standard 怎么选，纹理怎么贴</a></li><li><a href="/blog/three-06-lights-shadows/">灯光与阴影：环境光、平行光、点光源、聚光，阴影怎么真正投出来</a></li><li><a href="/blog/three-07-camera-controls/">相机与交互控制器：透视/正交投影、视锥范围与 OrbitControls 拖拽</a></li><li><a href="/blog/three-08-animation-clock/">动画循环与时间：Clock 帧间隔、状态推进与 AnimationMixer</a></li><li><a href="/blog/three-09-vector-picking/">三维向量与射线拾取：Vector3 运算、Raycaster 点中物体</a></li><li><a href="/blog/three-10-model-loader/">加载 3D 模型：GLTF/OBJ、Draco 压缩、背景天空盒与资源释放</a></li><li class="current">后期处理与界面叠加：EffectComposer 通道、HTML 对齐 3D、透明排序（本文）</li><li><a href="/blog/three-12-optimization-webgpu/">性能优化、调试排错与 WebGPU/WebXR 方向</a></li> </ol> </div> <p>上一篇把外部模型接进了场景，画面终于有内容。但「有内容」和「能交付」之间还差一层：画面要不要泛光、要不要抗锯齿、模型上方要不要挂文字标签、玻璃叠在一起为什么穿帮。</p>
+<p>这一篇解决三件事：后期处理的通道结构、HTML 元素和 3D 坐标怎么对齐、透明物体交叠时怎么排。三者看起来无关，其实是同一个问题的三个面——<strong>它们都在处理「一层盖一层」时的顺序问题</strong>。</p>
+<h2 id="后期处理在做什么">后期处理在做什么</h2>
+<p>不开后期时，渲染器直接把场景画到屏幕。开了后期，流程变成：先把场景画到一张离屏纹理（render target），再把这张纹理当作输入，经过一个或多个通道处理，最后画到屏幕。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart LR</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["场景 + 相机"] --> B["RenderPass&#x3C;br/>把场景画进离屏纹理"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C["效果通道&#x3C;br/>泛光 / 抗锯齿 / 调色"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D["OutputPass&#x3C;br/>色调映射 + 颜色空间"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E["屏幕画布"]</span></span></code></pre>
+<p>这个结构决定了后期的两个固有代价：</p>
+<ul>
+<li><strong>多一次全屏拷贝</strong>。场景要先写进纹理，再读出来处理，带宽开销比直出高；</li>
+<li><strong>原生多重采样失效</strong>。<code>new WebGLRenderer({ antialias: true })</code> 只对「直接画到屏幕」有效，一旦中间隔了离屏纹理，MSAA 就不生效了，边缘会明显变硬。</li>
+</ul>
+<p>所以后期不是「越多越好」。先问一句：这个效果值不值得付出这两项代价。</p>
+<h2 id="effectcomposer-接入">EffectComposer 接入</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> THREE </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { EffectComposer } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/postprocessing/EffectComposer.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { RenderPass } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/postprocessing/RenderPass.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { OutputPass } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/postprocessing/OutputPass.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { UnrealBloomPass } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/postprocessing/UnrealBloomPass.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> composer</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> EffectComposer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(renderer);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">composer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> RenderPass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, camera));</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> bloom</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> UnrealBloomPass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Vector2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(window.innerWidth, window.innerHeight),</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  0.6</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,    </span><span style="color:#6A737D;--shiki-dark:#6A737D">// strength 强度</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  0.4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,    </span><span style="color:#6A737D;--shiki-dark:#6A737D">// radius 扩散半径</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  0.85</span><span style="color:#6A737D;--shiki-dark:#6A737D">    // threshold 亮度阈值</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">composer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(bloom);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">composer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> OutputPass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 必须放在最后</span></span></code></pre>
+<p>循环里换成 composer 渲染：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAnimationLoop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  controls.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">update</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  composer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();     </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 不要同时再调 renderer.render</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p><code>composer.render()</code> 内部会把所有通道依次执行，最后一个通道自动设成「画到屏幕」。所以<strong>不要</strong>在循环里同时调 <code>renderer.render()</code> 和 <code>composer.render()</code>，那样会多画一遍，帧率直接砍半，而且画面可能闪。</p>
+<p>尺寸变化时要同步两层：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> onResize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> width</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> container.clientWidth;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> height</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> container.clientHeight;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  camera.aspect </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> width </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> height;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  camera.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">updateProjectionMatrix</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(width, height);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setPixelRatio</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">min</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(window.devicePixelRatio, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  composer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(width, height);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  composer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setPixelRatio</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">min</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(window.devicePixelRatio, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 别漏</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">  // 通道里有分辨率相关 uniform 的，要手动更新（见下面的 FXAA）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  fxaaPass.material.uniforms[</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'resolution'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">].value.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    1</span><span style="color:#D73A49;--shiki-dark:#F97583"> /</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (width </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPixelRatio</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()),</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">    1</span><span style="color:#D73A49;--shiki-dark:#F97583"> /</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (height </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPixelRatio</span><span style="color:#24292E;--shiki-dark:#E1E4E8">())</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  );</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>composer.setSize</code> 和 <code>composer.setPixelRatio</code> 是两个不同的入口：前者改「逻辑分辨率」，后者改「渲染倍数」。只调 <code>setSize</code> 会让后期管线在半分辨率下工作，画面明显糊；调了 <code>setPixelRatio</code> 后某些通道的 uniform 还得自己更新——这是后期最常见的「改窗口后模糊一次」的原因。</p>
+<h2 id="什么时候不需要后期">什么时候不需要后期</h2>
+<p>判断标准很朴素：<strong>只有抗锯齿需求时，不要上后期</strong>。</p>
+<p>原生 MSAA 是硬件做的，开销低、质量高，边缘干净。为此专门搭一套 composer 只为了跑一个抗锯齿通道，等于放弃了免费方案。真要在后期里保留 MSAA，可以给 composer 传一个带采样的渲染目标（WebGL2 支持）：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> renderTarget</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">WebGLRenderTarget</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(width, height, {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  type: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.HalfFloatType,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  samples: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,           </span><span style="color:#6A737D;--shiki-dark:#6A737D">// MSAA 采样数，WebGL2 下生效</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> composer</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> EffectComposer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(renderer, renderTarget);</span></span></code></pre>
+<p>带了 <code>samples</code> 之后，<code>RenderPass</code> 画进去的那一步就有硬件抗锯齿，后面叠加泛光也不会破坏边缘。代价是显存和带宽增加，移动端 <code>samples: 4</code> 要谨慎。</p>
+<p>结论：只想要抗锯齿 → 直接 <code>antialias: true</code>；需要泛光、景深、调色盘这类逐像素加工 → 上后期，然后按需在里面补抗锯齿。</p>
+<h2 id="bloom-的三个参数">Bloom 的三个参数</h2>
+<p><code>UnrealBloomPass</code> 只有三个旋钮，但互相影响，单独调一个往往越调越糟。</p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>含义</th>
+<th>调大的后果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>strength</code></td>
+<td>辉光叠加的强度</td>
+<td>整体发白、暗部失去层次</td>
+</tr>
+<tr>
+<td><code>radius</code></td>
+<td>扩散半径，影响模糊范围</td>
+<td>光晕变糊，细节被吃掉</td>
+</tr>
+<tr>
+<td><code>threshold</code></td>
+<td>亮度阈值，只有亮于此的部分发光</td>
+<td>发光区域变少，暗部干净但可能完全不发光</td>
+</tr>
+</tbody>
+</table>
+<p>调参顺序建议<strong>先定阈值，再定强度，最后调半径</strong>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">bloom.threshold </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 只让超白的部分发光（自发光、灯带、高光）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">bloom.strength </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">bloom.radius </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p><code>threshold</code> 是最容易被忽略的一个。如果场景里的颜色都在 0~1 之间（灯光强度不高、材质不发光），把阈值设成 0.85 会让几乎所有亮面都在发光，画面像蒙了一层雾。这时正确的做法不是调小 <code>strength</code>，而是把阈值提到 1.0 附近，再单独给需要发光的材质提高颜色值：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> glowMat</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">MeshBasicMaterial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ color: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0x66ddff</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> });</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">glowMat.color.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">multiplyScalar</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">2.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 超过 1，只有这类材质会被阈值选中</span></span></code></pre>
+<p>这也是为什么后期管线内部要用半浮点纹理：普通 8 位纹理把颜色卡在 0~1，超过 1 的亮度会被截断，泛光就失去了「只挑最亮处」的能力。</p>
+<h2 id="通道顺序与颜色空间">通道顺序与颜色空间</h2>
+<p>通道是流水线，<strong>顺序决定结果</strong>，而且不能随便换：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart LR</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["RenderPass"] --> B["泛光 / 景深等效果"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C["抗锯齿 FXAA"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D["OutputPass&#x3C;br/>色调映射 + sRGB"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E["屏幕"]</span></span></code></pre>
+<p>三条硬规则：</p>
+<ul>
+<li><strong><code>RenderPass</code> 必须第一个</strong>。它是唯一把场景画进管线的通道，放后面等于前面都在处理空白；</li>
+<li><strong>抗锯齿放在效果之后</strong>。泛光会重新引入硬边和高对比区域，先抗锯齿再泛光，锯齿又回来了；</li>
+<li><strong><code>OutputPass</code> 必须最后一个</strong>。它负责把线性颜色转成 sRGB，并应用色调映射。放在中间会让后续通道在错误的色彩空间里算，颜色整体偏灰或过曝。</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.toneMapping </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.ACESFilmicToneMapping;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 相机式的高光压缩</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.toneMappingExposure </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p><code>OutputPass</code> 会读取渲染器上的 <code>toneMapping</code> 和 <code>outputColorSpace</code>，所以这两个属性要在渲染器上设，而不是在通道里设。不开后期时这两件事由 <code>renderer.render</code> 自己做；开了后期就必须显式补一个 <code>OutputPass</code>，否则输出会被当成线性数据直接显示，画面明显发暗。</p>
+<p>调试期有个好用的办法：先只留 <code>RenderPass + OutputPass</code>，确认画面和直接 <code>renderer.render</code> 完全一致，再逐个加效果。这样一旦颜色不对，立刻能判断是新加的那个通道引入的，而不是在五个通道里猜。</p>
+<h2 id="后期的开关与降级">后期的开关与降级</h2>
+<p>后期不是永远开着的。两个真实需求：低端设备降级、静止画面省电。</p>
+<p>按需渲染（第 8 篇）和后期天然冲突：画面不变的时候可以不画，但一旦要画，<code>composer.render()</code> 就得把整条管线跑完。写法上不用改，把 <code>composer.render()</code> 当成原来的 <code>renderer.render()</code> 即可，只是单帧成本更高，触发渲染的条件要更保守一些。</p>
+<p>降级用两级开关。通道加进 composer 之后，用 <code>pass.enabled</code> 控制是否执行：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> isLowEnd</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> navigator.hardwareConcurrency </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 4</span><span style="color:#D73A49;--shiki-dark:#F97583"> ||</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.devicePixelRatio </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">bloom.enabled </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> !</span><span style="color:#24292E;--shiki-dark:#E1E4E8">isLowEnd;      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 低端设备直接不跑泛光</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">fxaaPass.enabled </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> !</span><span style="color:#24292E;--shiki-dark:#E1E4E8">isLowEnd;</span></span></code></pre>
+<p><code>enabled = false</code> 的通道会被跳过，不产生开销。这比重建一个 composer 便宜得多，运行中来回切换也没有状态残留——渲染目标的尺寸和内容都还在，画面不会闪一下。</p>
+<h2 id="后期里的抗锯齿">后期里的抗锯齿</h2>
+<p>不想用 MSAA 时，接一个屏幕空间的抗锯齿通道。FXAA 最便宜，一行着色器，对静态画面效果够用：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { ShaderPass } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/postprocessing/ShaderPass.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { FXAAShader } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/shaders/FXAAShader.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> fxaaPass</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ShaderPass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(FXAAShader);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">fxaaPass.material.uniforms[</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'resolution'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">].value.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  1</span><span style="color:#D73A49;--shiki-dark:#F97583"> /</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (window.innerWidth </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPixelRatio</span><span style="color:#24292E;--shiki-dark:#E1E4E8">()),</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  1</span><span style="color:#D73A49;--shiki-dark:#F97583"> /</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (window.innerHeight </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getPixelRatio</span><span style="color:#24292E;--shiki-dark:#E1E4E8">())</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">composer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addPass</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(fxaaPass);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 加在效果之后、OutputPass 之前</span></span></code></pre>
+<p>分辨率 uniform 必须乘上 <code>pixelRatio</code>。FXAA 是在<strong>物理像素</strong>上找边缘，用 CSS 尺寸去算会算错步长，高清屏上表现为「抗锯齿几乎没效果，还带一点模糊」。</p>
+<p>FXAA 的代价是把所有边缘都轻微模糊，细线和小字会发虚。需要更干净的结果就用 <code>SMAAPass</code>，它找边缘更准，开销也高一些。这两个通道都是「时域不稳定的场景慎用」——快速移动的细几何体在 FXAA 下会出现轻微的边缘闪烁。</p>
+<h2 id="css2d-标签把-dom-贴到-3d-坐标">CSS2D 标签：把 DOM 贴到 3D 坐标</h2>
+<p>把文字标签放在模型上方，不需要在 3D 里画字，<code>CSS2DRenderer</code> 会把一个 DOM 元素的位置每帧算成屏幕坐标：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> THREE </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { CSS2DRenderer, CSS2DObject } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/renderers/CSS2DRenderer.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 画布和标签层必须放进同一个定位容器</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> container</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> document.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getElementById</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'app'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);       </span><span style="color:#6A737D;--shiki-dark:#6A737D">// CSS: position: relative</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">container.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">appendChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(renderer.domElement);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> labelRenderer</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> CSS2DRenderer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">labelRenderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(window.innerWidth, window.innerHeight);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">labelRenderer.domElement.style.position </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'absolute'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;    </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 与画布重叠</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">labelRenderer.domElement.style.top </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '0'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">labelRenderer.domElement.style.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '0'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">labelRenderer.domElement.style.pointerEvents </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'none'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 不抢画布事件</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">container.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">appendChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(labelRenderer.domElement);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> div</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> document.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">createElement</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'div'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">div.className </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'tag'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">div.textContent </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '设备 A'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">div.style.pointerEvents </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'auto'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;                        </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 需要点的标签单独放开</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> label</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> CSS2DObject</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(div);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">label.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);                           </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 相对父节点的局部坐标</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">label.center.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);                                </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 锚点：底部中点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">mesh.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(label);                                         </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 跟着模型一起变换</span></span></code></pre>
+<p>循环里同步渲染。注意 <code>composer.render()</code> 之后还要再渲染标签层，两层各自独立：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAnimationLoop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  composer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();                 </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 3D 画面</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  labelRenderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, camera);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// DOM 标签</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p>叠加层的三个必查项：</p>
+<ul>
+<li><strong>容器定位</strong>。标签层是 <code>position: absolute</code>，它的参考系是最近的定位祖先。父容器忘了 <code>position: relative</code>，标签会以整个页面为参考，滚动时整体偏移；</li>
+<li><strong><code>pointer-events</code></strong>。标签层默认铺满父容器，会吃掉画布上的拖拽和滚轮。整层设 <code>none</code>，需要交互的标签元素单独设回 <code>auto</code>；</li>
+<li><strong>尺寸同步</strong>。<code>labelRenderer.setSize</code> 必须和 <code>renderer.setSize</code> 用同一组尺寸，resize 时两层一起更新，否则标签和模型对不上。用了 <code>setPixelRatio</code> 时标签层不用跟着调——DOM 用的是 CSS 像素。</li>
+</ul>
+<p>标签的隐藏也有讲究。<code>label.visible = false</code> 只影响标签，不影响挂载它的模型；反过来模型隐藏时，子节点标签也会跟着不渲染，因为 CSS2D 渲染器遍历的是场景树。</p>
+<p><code>CSS3DObject</code> 是另一条路：它把 DOM 当成真正的 3D 平面，随相机做透视变换。适合做「贴在墙上的网页面板」「可 3D 倾斜的卡片」；文字标签一般不需要 Perspective 变形，用 CSS2D 更清楚、性能也更好。</p>
+<h2 id="手动投影-3d-坐标">手动投影 3D 坐标</h2>
+<p>不想引入 CSS 渲染器时，手动把世界坐标投影成屏幕坐标即可：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> projected</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Vector3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> toScreenPosition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">object</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">container</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  object.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getWorldPosition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(projected);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  projected.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">project</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(camera);        </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 世界坐标 → NDC</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> rect</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> container.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getBoundingClientRect</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    x: (projected.x </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rect.width </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rect.left,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    y: </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(projected.y </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rect.height </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> rect.top,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    visible: projected.z </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,       </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 小于 1 表示在近远平面之间</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  };</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><code>project</code> 之后，<code>z &#x3C; 1</code> 表示落在相机的近远平面内；物体转到相机背后时 <code>z</code> 会大于 1，此时 <code>x/y</code> 是镜像的，必须把标签隐藏掉，否则会出现「标签在屏幕另一侧乱跑」。</p>
+<p>投影用的是 NDC，<code>x/y</code> 在 <code>-1 ~ 1</code>，所以换算回像素要 <code>(x + 1) / 2 * 宽度</code>，<code>y</code> 轴再取一次反。这里同样要用容器的矩形而不是窗口尺寸——和第 9 篇射线拾取的坑一模一样。</p>
+<p>标签被模型挡住时的处理：从相机往标签位置发一条射线，如果命中的距离比标签距离更近，说明中间有东西挡着。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> raycaster</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Raycaster</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> occluders</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [model, walls];          </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 只把可能遮挡的物体放进来</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> labelWorld</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Vector3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> dir</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Vector3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> isOccluded</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">labelObject</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  labelObject.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getWorldPosition</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(labelWorld);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  dir.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">copy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(labelWorld).</span><span style="color:#6F42C1;--shiki-dark:#B392F0">sub</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(camera.position);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> dist</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> dir.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">length</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  raycaster.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(camera.position, dir.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">normalize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  raycaster.far </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> dist </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 留一点余量，避免测到自己</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> raycaster.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">intersectObjects</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(occluders, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">).</span><span style="color:#005CC5;--shiki-dark:#79B8FF">length</span><span style="color:#D73A49;--shiki-dark:#F97583"> ></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>这套检测每帧对每个标签都要跑一次射线，标签多了要先做距离剔除（太远的直接不测）。</p>
+<h2 id="透明物体排序">透明物体排序</h2>
+<p>半透明物体交叠时的穿帮，根源在于<strong>透明的表面之间没有正确的前后关系</strong>。不透明物体靠深度缓冲，谁在前谁后由 z 值决定；透明的必须从后往前画，而 GPU 没有「全局排序」这个概念，顺序由渲染器按物体中心到相机的距离近似决定，物体一多就不准了。</p>
+<p>几个处理原则：</p>
+<ul>
+<li><strong><code>transparent: true</code> 只给真透明</strong>。把不透明材质误开透明会进入透明队列，重新排序、关闭深度写入，性能变差还容易穿帮；</li>
+<li><strong><code>depthWrite: false</code></strong> 给玻璃、水、烟雾这类「看穿过去」的表面，避免它把深度写死导致后面的东西被剔掉；</li>
+<li><strong><code>renderOrder</code></strong> 手排。<code>renderOrder</code> 优先于距离排序，数值大的后画。同一场景里给「贴地标记」设 <code>renderOrder = 1</code>，让它盖在地面上；</li>
+<li><strong><code>alphaTest</code> 处理镂空</strong>。树叶、栅栏、铁丝网这类只有「全透」和「全不透」的贴图，用 <code>alphaTest</code> 而不是 <code>transparent</code>，直接走不透明管线，不参与排序，也就不会穿帮。</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 玻璃：半透明，不写深度</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> glass</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">MeshPhysicalMaterial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  color: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0xaad4ff</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  transparent: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  opacity: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.35</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  depthWrite: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  roughness: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.05</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  metalness: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  side: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.DoubleSide,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 树叶：镂空用 alphaTest，避免排序问题</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> leaf</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">MeshStandardMaterial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  map: leafTexture,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  transparent: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 关键：不开透明</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  alphaTest: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,       </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 低于 0.5 的像素直接丢弃</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  side: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.DoubleSide,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p><code>renderOrder</code> 既可以设在材质上，也可以设在物体上。物体上的优先：<code>mesh.renderOrder = 2</code>。渲染器先按 <code>renderOrder</code> 分组，组内再按距离排，所以给整批透明物体设同一个 <code>renderOrder</code> 等于「自己接管顺序」。</p>
+<p>双面透明材质是另一个放大器：<code>side: DoubleSide</code> 会让同一个物体的正反面都参与绘制，前后两面自己就能穿帮。能用单面就别用双面。</p>
+<p>还有一条容易被误解的边界：渲染器内部会<strong>先画完所有不透明物体，再按距离从远到近画透明物体</strong>。这条分界线在 <code>renderOrder</code> 之前。所以「给地面标记设 <code>renderOrder = -1</code> 想让它先画」是无效的，它只是在不透明批次里排到了前面，仍然挡不住透明物体按距离排序的结果。贴在地面上的贴花类效果，正确做法是用 <code>polygonOffset</code> 让深度稍微靠前：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> decal</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">MeshStandardMaterial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  map: decalTexture,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  transparent: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  depthWrite: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  polygonOffset: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  polygonOffsetFactor: </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 深度往相机方向偏一点，避免和地面 z-fighting</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p><code>polygonOffsetFactor</code> 为负是「拉近」，正值是「推远」。贴花、地面裂纹、路面标线都用这一招，比调整 <code>position.y</code> 可靠得多——后者换个视角就会露馅。</p>
+<h2 id="穿帮排查表">穿帮排查表</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>最可能的原因</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>玻璃后面的物体消失</td>
+<td>玻璃写了深度</td>
+<td><code>depthWrite: false</code></td>
+</tr>
+<tr>
+<td>半透明物体互相遮挡错乱</td>
+<td>渲染顺序与距离不一致</td>
+<td>设 <code>renderOrder</code>，或拆成多个物体排序</td>
+</tr>
+<tr>
+<td>玻璃边缘有黑边</td>
+<td>双面透明叠加</td>
+<td>改单面，或降低 <code>opacity</code></td>
+</tr>
+<tr>
+<td>树叶边缘一圈黑框</td>
+<td>用了 <code>transparent</code> + 低分辨率 alpha</td>
+<td>改 <code>alphaTest</code>，贴图开 <code>premultiplyAlpha</code></td>
+</tr>
+<tr>
+<td>标签被模型挡住仍然显示</td>
+<td>DOM 在画布之上，不参与深度</td>
+<td>射线检测遮挡后隐藏</td>
+</tr>
+<tr>
+<td>标签位置整体偏移</td>
+<td>容器没有 <code>position: relative</code></td>
+<td>给父容器加定位</td>
+</tr>
+<tr>
+<td>标签挡住拖拽</td>
+<td>标签层抢了指针事件</td>
+<td><code>pointer-events: none</code></td>
+</tr>
+<tr>
+<td>改窗口后画面变糊</td>
+<td>只调了 <code>composer.setSize</code></td>
+<td>补 <code>setPixelRatio</code> 与 uniform</td>
+</tr>
+<tr>
+<td>开了后期后锯齿明显</td>
+<td>离屏渲染丢失 MSAA</td>
+<td>给 composer 传 <code>samples</code> 的 RT，或加 FXAA</td>
+</tr>
+<tr>
+<td>颜色整体发灰</td>
+<td>缺 <code>OutputPass</code></td>
+<td>末尾补一个</td>
+</tr>
+<tr>
+<td>泛光糊成一片</td>
+<td><code>threshold</code> 太低</td>
+<td>提到 1.0 附近，只让高亮材质发光</td>
+</tr>
+<tr>
+<td>后期帧率腰斩</td>
+<td>循环里同时调了两次渲染</td>
+<td>只保留 <code>composer.render()</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="收尾">收尾</h2>
+<p>后期是「先出基础画面，再逐通道加工」：<code>RenderPass</code> 打头，效果居中，<code>OutputPass</code> 收尾，顺序和尺寸都要对上。标签用 CSS2D 把 DOM 挂到 3D 节点上，容器定位、<code>pointer-events</code>、<code>setSize</code> 三件事必须查。透明穿帮先怀疑深度写入和绘制顺序，镂空贴图直接上 <code>alphaTest</code>。</p>
+<p>预期效果：开启泛光后，只有灯带和自发光材质发亮，暗部依然干净；窗口缩放后画面不糊、标签位置不偏；把鼠标拖到标签上时相机照样能转（除了显式放开的那几个标签）；玻璃叠在一起从任意角度看都没有「后画的盖住先画的」这种跳变。</p>
+<p>最后一篇进入工程化视角：物体变多之后帧率怎么稳住、画面不对时按什么顺序查，以及 WebGPU、WebXR 这两个方向该怎么判断要不要上。</p>
+<h2 id="参考资料">参考资料</h2>
+<ul>
+<li><a href="https://threejs.org/docs/#api/en/postprocessing/EffectComposer">EffectComposer</a></li>
+<li><a href="https://threejs.org/docs/#api/en/postprocessing/RenderPass">RenderPass</a></li>
+<li><a href="https://threejs.org/docs/#api/en/postprocessing/OutputPass">OutputPass</a></li>
+<li><a href="https://threejs.org/docs/#api/en/postprocessing/UnrealBloomPass">UnrealBloomPass</a></li>
+<li><a href="https://threejs.org/docs/#api/en/renderers/CSS2DRenderer">CSS2DRenderer</a></li>
+<li><a href="https://threejs.org/docs/#api/en/renderers/CSS3DRenderer">CSS3DRenderer</a></li>
+<li><a href="https://threejs.org/examples/?q=postprocessing">后期处理官方示例</a></li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>后期处理与界面叠加：EffectComposer 通道、HTML 对齐 3D、透明排序</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/three-11-post-processing/">https://zhanzhenguan.github.io/blog/three-11-post-processing/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-01-overview-setup/">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</a> <p>three.js 把底层 WebGL/WebGPU 的缓冲、矩阵、着色器封装成一套 JS API，让场景、相机、材质、灯光都能用对象组合出来。先分清它站在哪一层、能做什么、不做什么，再用 npm + Vite 或 CDN importmap 把工程搭起来，最后对齐版本、addons 路径、本地服务器这几件容易踩的事。</p> </li><li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-02-first-scene/">第一个 3D 场景：场景、相机、渲染器与渲染循环</a> <p>three.js 出画面只需要三样东西：装物体的 Scene、决定视角的 Camera、把两者投影到画布的 Renderer。用一个旋转立方体串起几何体、材质、网格模型的组合方式，再讲清 setAnimationLoop 的动画循环、Clock 的 delta 推进、画布尺寸与像素比这几块必备的样板代码，最后给出白屏问题的排查表。</p> </li><li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-03-coordinate-scenegraph/">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</a> <p>three.js 使用右手坐标系，X 朝右、Y 朝上、Z 朝向观察者，正旋转遵循右手定则。每个物体继承 Object3D 的 position、rotation、quaternion、scale，本地矩阵按 T·R·S 合成后逐级叠加到世界坐标。用 Group 把物体组织成场景树，父节点变换作用于全部子节点，这是搭复合模型的基础。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/three-10-model-loader/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">加载 3D 模型：GLTF/OBJ、Draco 压缩、背景天空盒与资源释放</div> </a> <a class="next" href="/blog/three-12-optimization-webgpu/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">性能优化、调试排错与 WebGPU/WebXR 方向</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"后期处理与界面叠加：EffectComposer 通道、HTML 对齐 3D、透明排序","description":"后期处理把渲染结果当一张图再过若干通道：EffectComposer 串起 RenderPass、泛光、抗锯齿和 OutputPass。网页里常需要把文字标签贴在模型上，CSS2D/CSS3D 叠加层把 3D 坐标映射到页面元素。多个透明物体交叠时，渲染顺序、深度写入和 alphaTest 会直接影响是否穿帮。","datePublished":"2026-12-15T00:00:00.000Z","dateModified":"2026-12-15T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/three-11-post-processing/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

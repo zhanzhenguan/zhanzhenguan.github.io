@@ -1,0 +1,439 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="透视相机近大远小，正交相机平行投影保持尺寸不变，按可视化场景选择。相机由位置、朝向、视锥（fov、宽高比、近远裁剪）共同决定看到什么，near 给得太小会带来 z-fighting。OrbitControls 把拖拽、缩放、旋转封装好，配合阻尼、极角限制、距离限制和 saveState/reset 才能做出稳定的查看器。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="相机与交互控制器：透视/正交投影、视锥范围与 OrbitControls 拖拽"><meta property="og:description" content="透视相机近大远小，正交相机平行投影保持尺寸不变，按可视化场景选择。相机由位置、朝向、视锥（fov、宽高比、近远裁剪）共同决定看到什么，near 给得太小会带来 z-fighting。OrbitControls 把拖拽、缩放、旋转封装好，配合阻尼、极角限制、距离限制和 saveState/reset 才能做出稳定的查看器。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/three-07-camera-controls/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>相机与交互控制器：透视/正交投影、视锥范围与 OrbitControls 拖拽</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/three-js/">Three.js</a>  <span class="sep">/</span> <span class="current">相机与交互控制器：透视/正交投影、视锥范围与 OrbitControls 拖拽</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>相机与交互控制器：透视/正交投影、视锥范围与 OrbitControls 拖拽</h1> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026年12月15日</time>  <span>· 约 9 分钟</span> <span>· 3026 字</span> <span class="meta-tags"> <a class="tag" href="/tags/three-js/">#Three.js</a><a class="tag" href="/tags/webgl/">#WebGL</a><a class="tag" href="/tags/javascript/">#JavaScript</a><a class="tag" href="/tags/3d/">#3D</a><a class="tag" href="/tags/camera/">#Camera</a><a class="tag" href="/tags/orbitcontrols/">#OrbitControls</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Three.js 学习笔记 </div> <ol> <li><a href="/blog/three-01-overview-setup/">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</a></li><li><a href="/blog/three-02-first-scene/">第一个 3D 场景：场景、相机、渲染器与渲染循环</a></li><li><a href="/blog/three-03-coordinate-scenegraph/">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</a></li><li><a href="/blog/three-04-geometry-mesh/">几何体与网格模型：内置形状、顶点数据与多实例复用</a></li><li><a href="/blog/three-05-materials-textures/">材质与贴图：Basic、Lambert、Phong、Standard 怎么选，纹理怎么贴</a></li><li><a href="/blog/three-06-lights-shadows/">灯光与阴影：环境光、平行光、点光源、聚光，阴影怎么真正投出来</a></li><li class="current">相机与交互控制器：透视/正交投影、视锥范围与 OrbitControls 拖拽（本文）</li><li><a href="/blog/three-08-animation-clock/">动画循环与时间：Clock 帧间隔、状态推进与 AnimationMixer</a></li><li><a href="/blog/three-09-vector-picking/">三维向量与射线拾取：Vector3 运算、Raycaster 点中物体</a></li><li><a href="/blog/three-10-model-loader/">加载 3D 模型：GLTF/OBJ、Draco 压缩、背景天空盒与资源释放</a></li><li><a href="/blog/three-11-post-processing/">后期处理与界面叠加：EffectComposer 通道、HTML 对齐 3D、透明排序</a></li><li><a href="/blog/three-12-optimization-webgpu/">性能优化、调试排错与 WebGPU/WebXR 方向</a></li> </ol> </div> <p>上一篇把灯摆好了，场景亮起来了。但「看到什么」完全由相机决定：摆错 fov 物体会变形，near 给小了远处会闪，控制器没配好则拖两下就转到地底下。</p>
+<p>这一篇解决三件事：两种投影相机怎么选、视锥的四个参数各自影响什么、以及用 <code>OrbitControls</code> 把一个能用的查看器配完整——包括阻尼、范围和复位。</p>
+<h2 id="相机怎么选">相机怎么选</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["相机需求"] --> B{"需要近大远小的纵深？"}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -- 是 --> C["PerspectiveCamera&#x3C;br/>fov + aspect 定义视锥"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -- 否，尺寸要恒定 --> D["OrthographicCamera&#x3C;br/>四个边界直接定义范围"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> E{"视角谁控制？"}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> E</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E -- 鼠标拖拽查看 --> F["OrbitControls&#x3C;br/>环绕目标点"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E -- 第一人称漫游 --> G["PointerLockControls&#x3C;br/>锁定指针 + WASD"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E -- 固定或跟随 --> H["直接改 position + lookAt"]</span></span></code></pre>
+<p>判断标准很简单：<strong>要不要「近大远小」</strong>。产品展示、建筑漫游、游戏场景要，用透视；工程图、2D 俯视、等距视角的仪表盘、需要像素级对齐的标注场景不要，用正交。</p>
+<p>还有一个容易被忽略的前提：相机也是 <code>Object3D</code>，它有 <code>position</code>、<code>rotation</code>、<code>up</code>，也可以挂到父节点下。相机<strong>不需要</strong> <code>scene.add()</code> 才能渲染（渲染器直接拿着它算视图矩阵），但把它加进场景的好处是能用父子关系做「相机跟车」「相机挂手」这类跟随。<code>camera.up</code> 默认 <code>(0, 1, 0)</code>，决定了「上」是哪边；把它改成 <code>(0, 0, 1)</code> 时 <code>lookAt</code> 的滚转结果会完全不同，这是画面莫名倾斜的常见原因。</p>
+<p>也要注意正交相机不是「简化版透视」。它没有灭点，任意两个平行面在画面上永远平行，所以做等距视角（2.5D 场景）时能保持工整的网格感；反过来，正交画面里的前后遮挡关系会变得难判断，需要靠明暗、描边或者阴影补足深度信息。</p>
+<h2 id="透视相机与视锥">透视相机与视锥</h2>
+<p>透视相机模拟人眼和镜头，同样大小的物体越远越小：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> camera</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">PerspectiveCamera</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  50</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,                                          </span><span style="color:#6A737D;--shiki-dark:#6A737D">// fov 垂直视角（度）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  window.innerWidth </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerHeight,      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// aspect 宽高比</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,                                         </span><span style="color:#6A737D;--shiki-dark:#6A737D">// near 近裁剪面</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  1000</span><span style="color:#6A737D;--shiki-dark:#6A737D">                                         // far 远裁剪面</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">camera.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">6</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">camera.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">lookAt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p>四个参数里，<code>fov</code> 和 <code>aspect</code> 决定「看到多宽」，<code>near</code> 和 <code>far</code> 决定「看到多远」。</p>
+<p><code>fov</code> 是<strong>垂直</strong>视角，这一点最容易搞错。它和可视范围的关系是一条几何公式：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>距离 d 处的可视高度 = 2 × d × tan(fov / 2)</span></span>
+<span class="line"><span>可视宽度 = 可视高度 × aspect</span></span></code></pre>
+<p>代入数字感受一下：<code>fov = 50</code>、距离 10 时，可视高度约 <code>2 × 10 × 0.466 ≈ 9.3</code>。想让一个直径 2 的球在画面上占三分之一高度，相机就该摆在 6 左右。这比反复试位置快得多。</p>
+<p><code>fov</code> 的另一面是透视强度：<code>fov</code> 越大，边缘拉伸越夸张（广角鱼眼感）；<code>fov</code> 越小，画面越平（长焦压缩感）。室内常用 45~60，室外开阔场景可以到 70，需要「镜头感」时反而要往小里调。</p>
+<p><code>fov</code> 是垂直方向，这带来一个跨屏差异：同一台手机竖屏时，垂直视野不变、水平视野被压窄，物体看起来会比横屏「更大更挤」。做响应式场景时要么按屏幕比例微调 <code>fov</code>，要么按可视高度反推相机距离，别只测一种屏幕就定稿。</p>
+<p><code>aspect</code> 必须跟随画布尺寸更新，否则窗口一缩放画面就被拉扁：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">window.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addEventListener</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'resize'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  camera.aspect </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerWidth </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerHeight;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  camera.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">updateProjectionMatrix</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 改完参数必须调用</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(window.innerWidth, window.innerHeight);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p><code>updateProjectionMatrix()</code> 是高频漏项。改 <code>fov</code>、<code>aspect</code>、<code>near</code>、<code>far</code> 之后不调它，画面不会有任何变化——投影矩阵还是旧的。</p>
+<h2 id="正交相机尺寸恒定">正交相机：尺寸恒定</h2>
+<p>正交相机没有透视，物体远近一样大，四个边界直接定义可见范围：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> aspect</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerWidth </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerHeight;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> viewSize</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 垂直方向显示 10 个单位高</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> camera</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">OrthographicCamera</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  -</span><span style="color:#24292E;--shiki-dark:#E1E4E8">viewSize </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> aspect, viewSize </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> aspect,   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// left, right</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  viewSize, </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#24292E;--shiki-dark:#E1E4E8">viewSize,                     </span><span style="color:#6A737D;--shiki-dark:#6A737D">// top, bottom</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">100</span><span style="color:#6A737D;--shiki-dark:#6A737D">                                 // near, far</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">camera.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p>要点：</p>
+<ul>
+<li>上下边界 <code>top - bottom</code> 就是可视高度，左右边界由 <code>aspect</code> 推导，<strong>窗口变化时必须重算</strong>，否则圆形会变成椭圆；</li>
+<li>正交相机的缩放靠 <code>camera.zoom</code>，不改位置距离。<code>OrbitControls</code> 滚轮在正交相机上调的就是 <code>zoom</code>；</li>
+<li>改完四个边界或 <code>zoom</code> 同样要 <code>updateProjectionMatrix()</code>。</li>
+</ul>
+<p>正交场景的 resize 处理要重算边界：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">window.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addEventListener</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'resize'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> aspect</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerWidth </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerHeight;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  camera.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> -</span><span style="color:#24292E;--shiki-dark:#E1E4E8">viewSize </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> aspect;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  camera.right </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> viewSize </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> aspect;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  camera.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">updateProjectionMatrix</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(window.innerWidth, window.innerHeight);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<h2 id="near-与-far深度精度不是无限的">near 与 far：深度精度不是无限的</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart LR</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["相机位置"] --> B["near 近裁剪面"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C["可见空间（视锥）"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> D["far 远裁剪面"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E["near 之内 / far 之外"] --> F["不渲染"]</span></span></code></pre>
+<p>落在视锥外的物体被裁剪，这很直观。不直观的是<strong>深度缓冲精度</strong>：它按 <code>far / near</code> 的比值分配，<code>near</code> 越小，精度越集中在相机跟前，远处的两个面就分不出谁前谁后，出现闪烁、条纹、斑驳——也就是 z-fighting。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 反例：为了让近处不穿帮，near 给了 0.001</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> bad</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">PerspectiveCamera</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">50</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.001</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1000</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// ratio = 1,000,000</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 正解：按场景实际尺度给，ratio 控制在 1,000 以内</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> good</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">PerspectiveCamera</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">50</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">100</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);     </span><span style="color:#6A737D;--shiki-dark:#6A737D">// ratio = 1,000</span></span></code></pre>
+<p>处理顺序：先把 <code>near</code> / <code>far</code> 收到实际需要的范围，其次再考虑错开重叠面（把共面的两块面片错开 0.001 个单位），最后才是打开对数深度缓冲：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> renderer</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">WebGLRenderer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ logarithmicDepthBuffer: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> });</span></span></code></pre>
+<p>它能把精度分布拉平，代价是片元着色多一段计算，并且和某些自定义 shader 的 <code>gl_FragDepth</code> 写法冲突。能靠调 <code>near</code> / <code>far</code> 解决，就别开。</p>
+<p>正交相机同样有 <code>near</code> / <code>far</code>。它虽然不影响「大小」，但物体落在相机背后或超出远平面依然会被裁掉；做俯视工程图时 <code>near</code> 给负数反而更安全（<code>near = -100</code>），这样相机不用刻意抬高就能看到「脚下」的内容。</p>
+<h2 id="lookat-与-target-不是一回事">lookAt 与 target 不是一回事</h2>
+<p>这两个词在文档里到处出现，含义不同：</p>
+<table>
+<thead>
+<tr>
+<th>对象</th>
+<th>是什么</th>
+<th>会持续跟踪吗</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>camera.lookAt(v)</code></td>
+<td>一次性把相机朝向某个点</td>
+<td>不会，点移动了相机不跟</td>
+</tr>
+<tr>
+<td><code>OrbitControls.target</code></td>
+<td>控制器围绕旋转的中心点，每帧把相机朝向它</td>
+<td>会</td>
+</tr>
+<tr>
+<td><code>DirectionalLight.target</code></td>
+<td>一个 <code>Object3D</code>，光的方向是 <code>position → target</code></td>
+<td>会（读世界矩阵）</td>
+</tr>
+</tbody>
+</table>
+<p>所以「相机跟随移动的物体」有两种写法：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 写法一：控制器目标点跟随，用户仍然可以拖拽</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">controls.target.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">copy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(targetObject.position);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">controls.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">update</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 写法二：直接改相机位置并朝向，适合固定机位跟拍</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">camera.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(targetObject.position.x, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">camera.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">lookAt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(targetObject.position);</span></span></code></pre>
+<p>第一种是查看器场景的常规做法，第二种适合过场和固定构图。混用容易出问题：已经用了 <code>OrbitControls</code>，又在循环里 <code>lookAt</code>，两者每帧互相覆盖，画面会抖。</p>
+<h2 id="orbitcontrols把参数一次配全">OrbitControls：把参数一次配全</h2>
+<p><code>OrbitControls</code> 在 <code>three/addons</code> 里，围绕一个目标点做球面运动：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { OrbitControls } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/controls/OrbitControls.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> controls</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> OrbitControls</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(camera, renderer.domElement);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">controls.target.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);        </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 观察中心，不是相机位置</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">controls.enableDamping </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;       </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 松开后带惯性</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">controls.dampingFactor </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.05</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;       </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 越小越「滑」</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">controls.minDistance </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;            </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 最近能推多近</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">controls.maxDistance </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 20</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;           </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 最远能拉多远</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">controls.maxPolarAngle </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">PI</span><span style="color:#D73A49;--shiki-dark:#F97583"> /</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 不允许钻到地面以下</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">controls.enablePan </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;           </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 右键/双指平移</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">controls.autoRotate </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>完整参数表（默认值来自构造时的初始配置）：</p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>默认值</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>target</code></td>
+<td><code>(0, 0, 0)</code></td>
+<td>环绕中心点</td>
+</tr>
+<tr>
+<td><code>enableDamping</code></td>
+<td><code>false</code></td>
+<td>松开指针后是否继续滑行</td>
+</tr>
+<tr>
+<td><code>dampingFactor</code></td>
+<td><code>0.05</code></td>
+<td>阻尼系数，越小越滑、越慢停</td>
+</tr>
+<tr>
+<td><code>minDistance</code> / <code>maxDistance</code></td>
+<td><code>0</code> / <code>Infinity</code></td>
+<td>推拉距离限制</td>
+</tr>
+<tr>
+<td><code>minPolarAngle</code> / <code>maxPolarAngle</code></td>
+<td><code>0</code> / <code>Math.PI</code></td>
+<td>俯仰角限制（0 是正上方）</td>
+</tr>
+<tr>
+<td><code>minAzimuthAngle</code> / <code>maxAzimuthAngle</code></td>
+<td><code>-Infinity</code> / <code>Infinity</code></td>
+<td>水平旋转角限制</td>
+</tr>
+<tr>
+<td><code>enablePan</code></td>
+<td><code>true</code></td>
+<td>是否允许平移</td>
+</tr>
+<tr>
+<td><code>enableZoom</code></td>
+<td><code>true</code></td>
+<td>是否允许缩放</td>
+</tr>
+<tr>
+<td><code>enableRotate</code></td>
+<td><code>true</code></td>
+<td>是否允许旋转</td>
+</tr>
+<tr>
+<td><code>rotateSpeed</code></td>
+<td><code>1.0</code></td>
+<td>旋转灵敏度</td>
+</tr>
+<tr>
+<td><code>zoomSpeed</code></td>
+<td><code>1.0</code></td>
+<td>缩放灵敏度</td>
+</tr>
+<tr>
+<td><code>panSpeed</code></td>
+<td><code>1.0</code></td>
+<td>平移灵敏度</td>
+</tr>
+<tr>
+<td><code>autoRotate</code></td>
+<td><code>false</code></td>
+<td>自动环绕</td>
+</tr>
+<tr>
+<td><code>autoRotateSpeed</code></td>
+<td><code>2.0</code></td>
+<td>自动环绕速度（30 秒一圈约为 2.0）</td>
+</tr>
+<tr>
+<td><code>screenSpacePanning</code></td>
+<td><code>true</code></td>
+<td>平移沿屏幕方向还是沿地面</td>
+</tr>
+<tr>
+<td><code>keyPanSpeed</code></td>
+<td><code>7.0</code></td>
+<td>键盘平移速度（需 <code>listenToKeyEvents</code>）</td>
+</tr>
+</tbody>
+</table>
+<p>几个值需要解释：</p>
+<ul>
+<li><code>maxPolarAngle = Math.PI / 2</code> 是最常用的一条限制，它让相机停在地平面以上，不会钻到物体底部。做建筑展示时几乎必设；</li>
+<li><code>minAzimuthAngle</code> / <code>maxAzimuthAngle</code> 用来做「只能看正面 180 度」的展台；</li>
+<li><code>screenSpacePanning</code> 为 <code>true</code> 时，平移跟着屏幕走（斜着拖就斜着移）；为 <code>false</code> 时沿地面方向平移，做地形浏览更自然；</li>
+<li><code>rotateSpeed</code> 一般不用动，觉得太快先调 <code>dampingFactor</code>，手感更接近原生。</li>
+</ul>
+<p>触屏上的行为也要考虑。单指拖动是旋转、双指捏合是缩放、双指拖动是平移，这三套手势由控制器的 <code>touches</code> 配置决定：<code>controls.touches.ONE</code>、<code>.TWO</code> 可以分别设成 <code>THREE.TOUCH.ROTATE</code>、<code>THREE.TOUCH.PAN</code>、<code>THREE.TOUCH.DOLLY_PAN</code> 之类。移动端最常见的投诉是「页面滚不动」——因为整个画布都在吃手势，这时要么限制画布尺寸，要么在特定区域禁用控制器。</p>
+<h2 id="阻尼为什么必须每帧-update">阻尼：为什么必须每帧 update</h2>
+<p>开了 <code>enableDamping</code> 之后，惯性是<strong>逐帧衰减</strong>算出来的，所以每帧都得调用 <code>controls.update()</code>；否则松手那一刻的位移会立刻停住，等于没开阻尼：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAnimationLoop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  controls.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">update</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();                  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 阻尼和 autoRotate 都靠它推进</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, camera);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p><code>update()</code> 返回布尔值，表示相机状态是否发生了变化。这个返回值是按需渲染的天然开关：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAnimationLoop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> changed</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> controls.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">update</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (changed) renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, camera);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<h2 id="事件changestartend">事件：change、start、end</h2>
+<p>控制器对外提供三个事件：</p>
+<table>
+<thead>
+<tr>
+<th>事件</th>
+<th>触发时机</th>
+<th>典型用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>start</code></td>
+<td>用户开始拖拽/滚轮</td>
+<td>暂停自动旋转、显示操作提示</td>
+</tr>
+<tr>
+<td><code>change</code></td>
+<td>相机状态发生变化</td>
+<td>标记需要重绘、同步 UI</td>
+</tr>
+<tr>
+<td><code>end</code></td>
+<td>交互结束</td>
+<td>记录视角、触发懒加载</td>
+</tr>
+</tbody>
+</table>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">let</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> needsRender </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 按需渲染的标记位，第 8 篇会用它</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">controls.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addEventListener</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'start'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  controls.autoRotate </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 用户一动手就停自动环绕</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">controls.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addEventListener</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'change'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  needsRender </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p>注意 <code>change</code> 在阻尼滑行期间会连续触发，别在里面做重活（比如重建几何体）。它只适合打标记。</p>
+<h2 id="复位savestate-与-reset">复位：saveState 与 reset</h2>
+<p>「回到初始视角」不该靠重建控制器。<code>reset()</code> 回到的是<strong>控制器构造时</strong>保存的状态，所以正确的顺序是：先摆好相机和 <code>target</code>，再 <code>saveState()</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> camera</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">PerspectiveCamera</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  50</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  window.innerWidth </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerHeight,</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#005CC5;--shiki-dark:#79B8FF">  500</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">camera.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">6</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 先摆好初始机位</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> controls</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> OrbitControls</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(camera, renderer.domElement);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">controls.target.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 再摆好观察中心</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">controls.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">saveState</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();           </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 把当前 position / target / zoom 存为复位点</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 之后任意时刻</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">controls.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">reset</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();               </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 回到 saveState 那一刻的状态</span></span></code></pre>
+<p>如果先 <code>new OrbitControls(...)</code> 之后才改相机位置，却没有再次 <code>saveState()</code>，<code>reset()</code> 会跳回构造时的默认视角（通常是原点方向），看起来就像「复位失灵」。<code>saveState()</code> 可以在任何时刻重复调用，用来重新定义复位点。</p>
+<p>复位和自动环绕一起用时有个顺序问题：<code>reset()</code> 只改相机和 <code>target</code>，不碰 <code>autoRotate</code>。如果希望「复位后重新开始自动旋转」，要在 <code>reset()</code> 之后把 <code>autoRotate</code> 置回 <code>true</code>，否则用户手动停下后就再也转不起来。</p>
+<p>销毁时别忘了解绑：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">controls.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">dispose</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 移除 DOM 事件监听，页面卸载或切换场景时调用</span></span></code></pre>
+<h2 id="第一人称漫游pointerlockcontrols">第一人称漫游：PointerLockControls</h2>
+<p>需要「走进场景」而不是「绕着一个物体看」，用 <code>PointerLockControls</code>。它把鼠标锁定到画布中心，鼠标位移直接转成相机朝向，移动要自己写：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { PointerLockControls } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/controls/PointerLockControls.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> controls</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> PointerLockControls</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(camera, renderer.domElement);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 必须在用户手势里触发，否则浏览器会拒绝锁定</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.domElement.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addEventListener</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'click'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> controls.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">lock</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">controls.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addEventListener</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'lock'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'已进入漫游'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">controls.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addEventListener</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'unlock'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'已退出漫游'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAnimationLoop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> delta</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> clock.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getDelta</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (controls.isLocked) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    controls.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">moveForward</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">3</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> delta);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 按当前朝向前进</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    controls.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">moveRight</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);             </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 需要左右平移时再用</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, camera);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p><code>moveForward()</code> / <code>moveRight()</code> 按相机朝向移动，天然避开了「自己算方向向量」这件事。碰撞、重力、楼梯都要自己加，这是它和游戏引擎最大差别。灵敏度用 <code>controls.pointerSpeed</code> 调。</p>
+<p>第一人称对 <code>near</code> 更敏感：相机贴墙站立时，<code>near</code> 给 0.1 就已经能把墙「看穿」；给 0.01 又会让远处 z-fighting。实际做法是给角色留个体积（不让相机真的贴到墙面），而不是一味压小 <code>near</code>。</p>
+<h2 id="双视图一台渲染器两个相机">双视图：一台渲染器两个相机</h2>
+<p>做「主视图 + 小地图」或「透视 + 正交对照」时，不需要两个渲染器，用裁剪矩形在同一次循环里画两遍即可：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> cameraA</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">PerspectiveCamera</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">50</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">500</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">cameraA.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> cameraB</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">OrthographicCamera</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF">5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">500</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">cameraB.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">10</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">cameraB.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">lookAt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> halfW</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerWidth </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setScissorTest</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 开启裁剪，避免清屏互相覆盖</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setViewport</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, halfW, window.innerHeight);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setScissor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, halfW, window.innerHeight);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">cameraA.aspect </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> halfW </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerHeight;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">cameraA.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">updateProjectionMatrix</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, cameraA);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setViewport</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(halfW, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, halfW, window.innerHeight);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setScissor</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(halfW, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, halfW, window.innerHeight);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">cameraB.aspect </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> halfW </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> window.innerHeight;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">cameraB.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">updateProjectionMatrix</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, cameraB);</span></span></code></pre>
+<p>三个必须做的配套：视口的宽高比要同步给相机、<code>setScissorTest(true)</code> 要开着、清屏（<code>autoClear</code>）的时机要留意——默认每次 <code>render</code> 都会清屏，如果两个视图互相擦掉，就把 <code>renderer.autoClear = false</code> 并自己管理清屏。</p>
+<p>注意 <code>setViewport</code> 和 <code>setScissor</code> 的坐标原点在<strong>左下角</strong>，和 CSS 的左上角原点相反。做「右下角小地图」时，y 方向要想清楚，否则小窗会出现在意想不到的位置。</p>
+<p>视图多了，控制器的归属也要定清楚：<code>OrbitControls</code> 一次只服务一个相机。常见做法是只给主视图绑控制器，小窗相机每帧跟随主相机的位置和朝向，或者干脆给小窗一个固定的俯视机位。两个相机都绑同一个 DOM 事件，会互相抢指针，表现为「两个画面一起乱转」。</p>
+<h2 id="控制器与-css2d-标签的事件冲突">控制器与 CSS2D 标签的事件冲突</h2>
+<p>用 <code>CSS2DRenderer</code> 把 HTML 标签挂到三维坐标上时，它会创建一个覆盖在画布之上的绝对定位 <code>div</code>。这个覆盖层默认<strong>没有</strong> <code>pointer-events: none</code>，于是鼠标事件全被它吃掉，控制器完全拖不动。</p>
+<p>处理方式是在样式里显式声明：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="html"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">style</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">  /* 覆盖层整体不接收指针事件 */</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  #labels</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { </span><span style="color:#005CC5;--shiki-dark:#79B8FF">position</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">absolute</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; </span><span style="color:#005CC5;--shiki-dark:#79B8FF">inset</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; </span><span style="color:#005CC5;--shiki-dark:#79B8FF">pointer-events</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">none</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; }</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">  /* 只有需要点击的标签单独开 */</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  #labels</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> .label--clickable</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { </span><span style="color:#005CC5;--shiki-dark:#79B8FF">pointer-events</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">auto</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">style</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span></code></pre>
+<p>同类问题也会出现在自己叠的 <code>&#x3C;canvas></code>、tools 面板、loading 遮罩上：只要它盖住了画布，<code>OrbitControls</code> 就收不到事件。排查「拖不动」时，第一件事是看画布上方有没有别的元素。</p>
+<p>另一个常被忽略的点：<code>CSS2DRenderer</code> 的 <code>render(scene, camera)</code> 要和 WebGL 渲染在同一次循环里调用。它不会自己跟随相机，如果只在初始化时调一次，标签会永远停在初始位置。</p>
+<h2 id="常见坑排查">常见坑排查</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>原因</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>窗口缩放后画面被拉扁</td>
+<td>没更新 <code>aspect</code></td>
+<td>在 resize 里改并 <code>updateProjectionMatrix()</code></td>
+</tr>
+<tr>
+<td>改了 <code>fov</code> 没有变化</td>
+<td>漏调 <code>updateProjectionMatrix()</code></td>
+<td>补上</td>
+</tr>
+<tr>
+<td>远处表面闪烁、斑驳</td>
+<td><code>near</code> 太小导致深度精度不足</td>
+<td>收紧 <code>near</code> / <code>far</code></td>
+</tr>
+<tr>
+<td>拖起来一顿一顿</td>
+<td>漏了每帧 <code>controls.update()</code></td>
+<td>在循环里补上</td>
+</tr>
+<tr>
+<td>相机能钻到地面以下</td>
+<td>没限制极角</td>
+<td><code>maxPolarAngle = Math.PI / 2</code></td>
+</tr>
+<tr>
+<td>复位跳回奇怪的角度</td>
+<td>构造后改了位置但没 <code>saveState()</code></td>
+<td>重新保存复位点</td>
+</tr>
+<tr>
+<td>完全拖不动</td>
+<td>画布上方有覆盖层吃掉指针事件</td>
+<td>给覆盖层设 <code>pointer-events: none</code></td>
+</tr>
+<tr>
+<td>正交视图被拉伸</td>
+<td>只改了 <code>top/bottom</code> 没同步 <code>left/right</code></td>
+<td>按 <code>aspect</code> 重算左右边界</td>
+</tr>
+</tbody>
+</table>
+<h2 id="收尾">收尾</h2>
+<p>相机选型先看投影：有纵深用透视，要比例用正交。视锥四个参数中，<code>fov</code> 决定视野和透视强度，<code>near</code> / <code>far</code> 决定裁剪和深度精度，改任何一个都要 <code>updateProjectionMatrix()</code>。控制器配四件事：目标点、阻尼、距离与极角限制、复位点。</p>
+<p>预期效果：拖拽环绕时目标点稳在画面中心，松手后带一小段平滑滑行；滚轮推近到极限会停住，不会穿进模型内部；窗口任意缩放，球的轮廓始终是正圆；点一下复位按钮，视角精确回到初始机位。如果目标点跑偏，先确认 <code>controls.target</code> 有没有被别处的 <code>lookAt</code> 覆盖。</p>
+<p>相机和控制器解决了「怎么看」，接下来解决「怎么动」。下一篇讲时间从哪来、状态怎么按帧推进、模型自带的骨骼动画怎么播。</p>
+<h2 id="参考资料">参考资料</h2>
+<ul>
+<li><a href="https://threejs.org/docs/#api/en/cameras/PerspectiveCamera">PerspectiveCamera</a></li>
+<li><a href="https://threejs.org/docs/#api/en/cameras/OrthographicCamera">OrthographicCamera</a></li>
+<li><a href="https://threejs.org/docs/examples/en/controls/OrbitControls.html">OrbitControls</a></li>
+<li><a href="https://threejs.org/docs/examples/en/controls/PointerLockControls.html">PointerLockControls</a></li>
+<li><a href="https://threejs.org/docs/#api/en/cameras/Camera">相机</a></li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>相机与交互控制器：透视/正交投影、视锥范围与 OrbitControls 拖拽</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/three-07-camera-controls/">https://zhanzhenguan.github.io/blog/three-07-camera-controls/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-01-overview-setup/">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</a> <p>three.js 把底层 WebGL/WebGPU 的缓冲、矩阵、着色器封装成一套 JS API，让场景、相机、材质、灯光都能用对象组合出来。先分清它站在哪一层、能做什么、不做什么，再用 npm + Vite 或 CDN importmap 把工程搭起来，最后对齐版本、addons 路径、本地服务器这几件容易踩的事。</p> </li><li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-02-first-scene/">第一个 3D 场景：场景、相机、渲染器与渲染循环</a> <p>three.js 出画面只需要三样东西：装物体的 Scene、决定视角的 Camera、把两者投影到画布的 Renderer。用一个旋转立方体串起几何体、材质、网格模型的组合方式，再讲清 setAnimationLoop 的动画循环、Clock 的 delta 推进、画布尺寸与像素比这几块必备的样板代码，最后给出白屏问题的排查表。</p> </li><li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-03-coordinate-scenegraph/">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</a> <p>three.js 使用右手坐标系，X 朝右、Y 朝上、Z 朝向观察者，正旋转遵循右手定则。每个物体继承 Object3D 的 position、rotation、quaternion、scale，本地矩阵按 T·R·S 合成后逐级叠加到世界坐标。用 Group 把物体组织成场景树，父节点变换作用于全部子节点，这是搭复合模型的基础。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/three-06-lights-shadows/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">灯光与阴影：环境光、平行光、点光源、聚光，阴影怎么真正投出来</div> </a> <a class="next" href="/blog/three-08-animation-clock/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">动画循环与时间：Clock 帧间隔、状态推进与 AnimationMixer</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"相机与交互控制器：透视/正交投影、视锥范围与 OrbitControls 拖拽","description":"透视相机近大远小，正交相机平行投影保持尺寸不变，按可视化场景选择。相机由位置、朝向、视锥（fov、宽高比、近远裁剪）共同决定看到什么，near 给得太小会带来 z-fighting。OrbitControls 把拖拽、缩放、旋转封装好，配合阻尼、极角限制、距离限制和 saveState/reset 才能做出稳定的查看器。","datePublished":"2026-12-15T00:00:00.000Z","dateModified":"2026-12-15T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/three-07-camera-controls/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

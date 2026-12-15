@@ -1,0 +1,477 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="材质决定表面怎么表现：Basic 纯色不受光，Lambert/Phong 做漫反射与高光，Standard/Physical 用粗糙度和金属度逼近真实材质，Normal/Matcap/Toon/ShaderMaterial 各有专用场景。贴图通过 TextureLoader 挂到材质属性，颜色贴图设 sRGB、数据贴图保持线性，配合 uv 变换、透明排序和 LoadingManager 才能真正落地。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="材质与贴图：Basic、Lambert、Phong、Standard 怎么选，纹理怎么贴"><meta property="og:description" content="材质决定表面怎么表现：Basic 纯色不受光，Lambert/Phong 做漫反射与高光，Standard/Physical 用粗糙度和金属度逼近真实材质，Normal/Matcap/Toon/ShaderMaterial 各有专用场景。贴图通过 TextureLoader 挂到材质属性，颜色贴图设 sRGB、数据贴图保持线性，配合 uv 变换、透明排序和 LoadingManager 才能真正落地。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/three-05-materials-textures/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>材质与贴图：Basic、Lambert、Phong、Standard 怎么选，纹理怎么贴</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/three-js/">Three.js</a>  <span class="sep">/</span> <span class="current">材质与贴图：Basic、Lambert、Phong、Standard 怎么选，纹理怎么贴</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>材质与贴图：Basic、Lambert、Phong、Standard 怎么选，纹理怎么贴</h1> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026年12月15日</time>  <span>· 约 10 分钟</span> <span>· 3368 字</span> <span class="meta-tags"> <a class="tag" href="/tags/three-js/">#Three.js</a><a class="tag" href="/tags/webgl/">#WebGL</a><a class="tag" href="/tags/javascript/">#JavaScript</a><a class="tag" href="/tags/3d/">#3D</a><a class="tag" href="/tags/material/">#Material</a><a class="tag" href="/tags/texture/">#Texture</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Three.js 学习笔记 </div> <ol> <li><a href="/blog/three-01-overview-setup/">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</a></li><li><a href="/blog/three-02-first-scene/">第一个 3D 场景：场景、相机、渲染器与渲染循环</a></li><li><a href="/blog/three-03-coordinate-scenegraph/">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</a></li><li><a href="/blog/three-04-geometry-mesh/">几何体与网格模型：内置形状、顶点数据与多实例复用</a></li><li class="current">材质与贴图：Basic、Lambert、Phong、Standard 怎么选，纹理怎么贴（本文）</li><li><a href="/blog/three-06-lights-shadows/">灯光与阴影：环境光、平行光、点光源、聚光，阴影怎么真正投出来</a></li><li><a href="/blog/three-07-camera-controls/">相机与交互控制器：透视/正交投影、视锥范围与 OrbitControls 拖拽</a></li><li><a href="/blog/three-08-animation-clock/">动画循环与时间：Clock 帧间隔、状态推进与 AnimationMixer</a></li><li><a href="/blog/three-09-vector-picking/">三维向量与射线拾取：Vector3 运算、Raycaster 点中物体</a></li><li><a href="/blog/three-10-model-loader/">加载 3D 模型：GLTF/OBJ、Draco 压缩、背景天空盒与资源释放</a></li><li><a href="/blog/three-11-post-processing/">后期处理与界面叠加：EffectComposer 通道、HTML 对齐 3D、透明排序</a></li><li><a href="/blog/three-12-optimization-webgpu/">性能优化、调试排错与 WebGPU/WebXR 方向</a></li> </ol> </div> <p>上一篇把物体的骨架搭好了：几何体给顶点，Mesh 负责把几何体和材质绑在一起。可一个 Mesh 长什么样，几乎完全由材质决定。同样一个球，换成 Basic 是一块平涂的色块，换成 Standard 打上光就是一颗金属球。</p>
+<p>这一篇解决四个问题：十种 Mesh 材质分别是什么定位、Standard 的参数怎么理解、贴图怎么挂上去并且不变形不偏色、透明与加载顺序这些「看起来对但就是不对」的地方怎么排查。</p>
+<h2 id="材质怎么选">材质怎么选</h2>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["表面需求"] --> B{"是否需要响应光照？"}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -- 否 --> C{"需要装什么？"}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C -- 纯色/线框 --> C1["MeshBasicMaterial"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C -- 看模型结构 --> C2["MeshNormalMaterial"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C -- 假光照风格 --> C3["MeshMatcapMaterial"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C -- 自定义 GLSL --> C4["ShaderMaterial"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B -- 是 --> D{"要多真实？"}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D -- 卡通分级 --> E1["MeshToonMaterial"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D -- 只要漫反射 --> E2["MeshLambertMaterial"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D -- 简单高光 --> E3["MeshPhongMaterial"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D -- 写实 PBR --> F["MeshStandardMaterial"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F --> G["MeshPhysicalMaterial&#x3C;br/>清漆/透射/虹彩/各向异性"]</span></span></code></pre>
+<p>先说结论：<strong>新项目默认从 <code>MeshStandardMaterial</code> 起步</strong>，需要特殊效果再往下调或往上加。Lambert、Phong 是历史产物，除非要复刻老项目的观感，否则没必要为了「省性能」特意选它——在同一个场景里，它们的开销差距远小于阴影和后期。</p>
+<h2 id="各材质的定位对比">各材质的定位对比</h2>
+<table>
+<thead>
+<tr>
+<th>材质</th>
+<th>受光照</th>
+<th>高光</th>
+<th>相对开销</th>
+<th>典型用途</th>
+<th>关键参数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MeshBasicMaterial</code></td>
+<td>否</td>
+<td>无</td>
+<td>最低</td>
+<td>线框、纯色背景、图标、遮罩</td>
+<td><code>color</code>、<code>wireframe</code>、<code>map</code>、<code>transparent</code></td>
+</tr>
+<tr>
+<td><code>MeshLambertMaterial</code></td>
+<td>是</td>
+<td>无</td>
+<td>低</td>
+<td>哑光物体、大批量背景物件</td>
+<td><code>color</code>、<code>emissive</code>、<code>map</code></td>
+</tr>
+<tr>
+<td><code>MeshPhongMaterial</code></td>
+<td>是</td>
+<td>有</td>
+<td>中低</td>
+<td>光滑塑料、漆面、老式场景</td>
+<td><code>shininess</code>、<code>specular</code>、<code>map</code></td>
+</tr>
+<tr>
+<td><code>MeshStandardMaterial</code></td>
+<td>是</td>
+<td>有（PBR）</td>
+<td>中</td>
+<td>写实场景主力</td>
+<td><code>roughness</code>、<code>metalness</code>、全套贴图</td>
+</tr>
+<tr>
+<td><code>MeshPhysicalMaterial</code></td>
+<td>是</td>
+<td>有（PBR+）</td>
+<td>高</td>
+<td>车漆、玻璃、织物、肥皂泡</td>
+<td><code>clearcoat</code>、<code>transmission</code>、<code>ior</code>、<code>sheen</code></td>
+</tr>
+<tr>
+<td><code>MeshNormalMaterial</code></td>
+<td>否</td>
+<td>无</td>
+<td>最低</td>
+<td>调试法线朝向、观察网格密度</td>
+<td>无</td>
+</tr>
+<tr>
+<td><code>MeshMatcapMaterial</code></td>
+<td>否</td>
+<td>贴图伪造</td>
+<td>低</td>
+<td>快速预览、风格化雕塑</td>
+<td><code>matcap</code></td>
+</tr>
+<tr>
+<td><code>MeshToonMaterial</code></td>
+<td>是</td>
+<td>无（分级）</td>
+<td>中低</td>
+<td>卡通渲染、赛璐璐风格</td>
+<td><code>gradientMap</code></td>
+</tr>
+<tr>
+<td><code>ShaderMaterial</code></td>
+<td>取决于写法</td>
+<td>取决于写法</td>
+<td>取决于写法</td>
+<td>自定义特效、水面、溶解</td>
+<td><code>uniforms</code>、<code>vertexShader</code>、<code>fragmentShader</code></td>
+</tr>
+</tbody>
+</table>
+<p>几个容易误解的点：</p>
+<ul>
+<li><strong>Basic 完全不受光</strong>。拿 <code>MeshBasicMaterial</code> 调灯光参数是徒劳的，它连法线都不需要。反过来，它是排查「到底是材质黑还是没光」的最好工具——把材质临时换成 Basic，如果还是黑的，问题在颜色或贴图，不在灯光；</li>
+<li><strong>Lambert 没有 <code>shininess</code></strong>。它的光照模型只有漫反射项，<code>specular</code> 这种参数根本不存在。想要「哑光但不死板」，用 Standard 把 <code>roughness</code> 提到 0.9 更省心；</li>
+<li><strong>Phong 的高光不看粗糙度</strong>。它用 <code>shininess</code> 控制高光锐度，和 PBR 的 <code>roughness</code> 不是一个坐标系，两者数值不能互抄；</li>
+<li><strong>Normal 材质是调试工具</strong>。它把视空间法线映射成 RGB 颜色，转一下模型就能看出哪些面的法线反了、<code>computeVertexNormals</code> 是不是漏了；</li>
+<li><strong>Toon 只做分级，不做描边</strong>。卡通描边要靠额外一遍渲染（法线外扩或后处理），<code>MeshToonMaterial</code> 不负责这一块。</li>
+</ul>
+<h2 id="standard-的参数到底在描述什么">Standard 的参数到底在描述什么</h2>
+<p><code>MeshStandardMaterial</code> 是写实场景的地基。它的参数不是一堆开关，而是两组信息：<strong>表面颜色</strong>和<strong>表面微观粗糙程度</strong>。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> material</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">MeshStandardMaterial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  color: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0xb08950</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,        </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 基础颜色（非金属时的漫反射色）</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  roughness: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.6</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,         </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 0 镜面光滑，1 完全粗糙</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  metalness: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,         </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 0 非金属，1 金属</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  emissive: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0x000000</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,     </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 自发光颜色，不受灯光影响</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  opacity: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  transparent: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  side: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.FrontSide,  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 正面渲染，背面剔除</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  flatShading: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,     </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 关闭法线插值，呈现棱角</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  wireframe: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,       </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 画成线框</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p>逐个说清容易含糊的几个：</p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>作用</th>
+<th>常见误用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>color</code></td>
+<td>漫反射基色</td>
+<td>当成「物体最终颜色」，实际上它会被灯光和环境反射上下乘</td>
+</tr>
+<tr>
+<td><code>roughness</code></td>
+<td>微观粗糙度，决定高光扩散程度</td>
+<td>只在 0 和 1 之间挑一个数，却忽略贴图可以逐像素控制</td>
+</tr>
+<tr>
+<td><code>metalness</code></td>
+<td>金属度，决定是否吃掉漫反射项</td>
+<td>金属物体给 0.5 这类中间值，结果既不像金属也不像塑料</td>
+</tr>
+<tr>
+<td><code>emissive</code></td>
+<td>自发光，不参与光照计算</td>
+<td>想用 <code>emissive</code> 当「提亮」，结果物体失去明暗，像贴了个发光贴纸</td>
+</tr>
+<tr>
+<td><code>opacity</code></td>
+<td>透明度，必须配合 <code>transparent</code></td>
+<td>只改 <code>opacity</code> 不设 <code>transparent</code>，完全看不到变化</td>
+</tr>
+<tr>
+<td><code>side</code></td>
+<td>渲染哪一面</td>
+<td>全部设 <code>DoubleSide</code> 图省事，绘制量翻倍还容易出现深度错乱</td>
+</tr>
+<tr>
+<td><code>flatShading</code></td>
+<td>每个三角面用同一法线</td>
+<td>用在高分段球体上，看不出效果还白丢平滑感</td>
+</tr>
+</tbody>
+</table>
+<p><code>emissive</code> 值得单独讲。它的语义是「这个表面自己发光」，所以不受灯光颜色和强度影响，也不会被阴影压暗，同时没有高光。做灯管、屏幕、熔岩时用它，配合 <code>emissiveIntensity</code> 调亮度；做「让物体亮一点」时不该用它，那是灯光和环境光的事。</p>
+<p><code>flatShading</code> 则是低多边形风格的开关。它把顶点法线丢掉、改用面法线，代价是曲面上的平滑过渡消失。想要「低多边形」观感，最好的组合是「低分段几何体 + <code>flatShading: true</code>」；高分段几何体开它是纯浪费。</p>
+<h2 id="粗糙度与金属度二维直觉">粗糙度与金属度：二维直觉</h2>
+<p>这两个参数是 PBR 的全部精髓，用一张二维表记住比背定义有效：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>roughness</code> 接近 0</th>
+<th><code>roughness</code> 接近 1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>metalness</code> = 0</td>
+<td>玻璃、清水、抛光塑料、镜面瓷砖</td>
+<td>木头、石头、布料、橡皮</td>
+</tr>
+<tr>
+<td><code>metalness</code> = 1</td>
+<td>铬、抛光银、镜子</td>
+<td>拉丝铝、铸铁、生锈铁皮</td>
+</tr>
+</tbody>
+</table>
+<p>两个经验法则：</p>
+<ol>
+<li><strong><code>metalness</code> 基本只有 0 和 1</strong>。真实世界里要么是导体要么是绝缘体，中间值只应该出现在过渡区（边缘磨损、贴图上的污渍）。整个物体给 0.5，等于给了个物理上不存在的材质；</li>
+<li><strong>金属没有漫反射</strong>。金属的 <code>color</code> 实际变成了反射光的染色，如果没有环境贴图可反射，金属会黑得很突然。这一点下一篇讲环境贴图时会再遇到。</li>
+</ol>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 金属球：必须有环境贴图，否则只能看到一小块高光</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> chrome</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">MeshStandardMaterial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  color: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0xffffff</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 金属的 color 是反射染色，不是漫反射色</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  metalness: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  roughness: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.15</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 塑料球：同一套灯光下，靠漫反射就有体积感</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> plastic</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">MeshStandardMaterial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  color: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0xdd4455</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  metalness: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  roughness: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.35</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p>调试顺序建议：先定 <code>metalness</code>（是金属还是不是），再把 <code>roughness</code> 从 0.8 往下调到看起来对。反过来先调粗糙度、金属度随手给个数，很容易陷进「怎么调都不像」的死循环。</p>
+<h2 id="贴图颜色贴图与数据贴图">贴图：颜色贴图与数据贴图</h2>
+<p>贴图统一通过 <code>TextureLoader</code> 加载，本篇后面的示例都复用这一个加载器：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> loader</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">TextureLoader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span></code></pre>
+<p>贴图不是只有「贴个图案」一种。Standard 能接十几种贴图，它们分两类，这个区分决定了颜色空间怎么设：</p>
+<ul>
+<li><strong>颜色贴图</strong>（<code>map</code>、<code>emissiveMap</code>）：存的是人眼看到的颜色，要按 sRGB 解释；</li>
+<li><strong>数据贴图</strong>（<code>normalMap</code>、<code>roughnessMap</code>、<code>metalnessMap</code>、<code>aoMap</code>、<code>alphaMap</code>、<code>displacementMap</code>）：存的是数值，必须保持线性，不能被 gamma 曲线动过。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>贴图属性</th>
+<th>提供的信息</th>
+<th>读哪个通道</th>
+<th>颜色空间</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>map</code></td>
+<td>基础颜色</td>
+<td>RGB</td>
+<td><code>SRGBColorSpace</code></td>
+</tr>
+<tr>
+<td><code>emissiveMap</code></td>
+<td>自发光区域和颜色</td>
+<td>RGB</td>
+<td><code>SRGBColorSpace</code></td>
+</tr>
+<tr>
+<td><code>normalMap</code></td>
+<td>切线空间法线扰动</td>
+<td>RGB</td>
+<td><code>NoColorSpace</code></td>
+</tr>
+<tr>
+<td><code>roughnessMap</code></td>
+<td>逐像素粗糙度</td>
+<td>G</td>
+<td><code>NoColorSpace</code></td>
+</tr>
+<tr>
+<td><code>metalnessMap</code></td>
+<td>逐像素金属度</td>
+<td>B</td>
+<td><code>NoColorSpace</code></td>
+</tr>
+<tr>
+<td><code>aoMap</code></td>
+<td>环境光遮蔽</td>
+<td>R</td>
+<td><code>NoColorSpace</code></td>
+</tr>
+<tr>
+<td><code>alphaMap</code></td>
+<td>透明度</td>
+<td>G</td>
+<td><code>NoColorSpace</code></td>
+</tr>
+<tr>
+<td><code>displacementMap</code></td>
+<td>顶点位移高度</td>
+<td>R</td>
+<td><code>NoColorSpace</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>roughnessMap</code> 读绿通道、<code>metalnessMap</code> 读蓝通道，是行业约定造成的：建模流程常把 AO、粗糙度、金属度打包进同一张图的 R、G、B 三个通道（俗称 ORM 贴图），三张贴图属性指向同一个 <code>Texture</code> 实例即可，既省显存又省一次纹理采样。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> orm</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> loader.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">load</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/textures/orm.jpg'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// R=AO, G=粗糙度, B=金属度</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> material</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">MeshStandardMaterial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  roughnessMap: orm,   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 读 G 通道</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  metalnessMap: orm,   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 读 B 通道</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  aoMap: orm,          </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 读 R 通道</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  roughness: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 与贴图相乘，给 1 才不削弱贴图</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  metalness: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p>注意最后两行：贴图和数值是<strong>相乘</strong>关系。<code>roughness</code> 保留默认 0.5 时，贴图里最粗糙的地方也只能到 0.5，看起来永远不够哑。要用贴图控制，就把数值拉到 1 当「满档」。</p>
+<p><code>aoMap</code> 历史上要求单独一套 uv（第二套，属性名 <code>uv1</code>）。现在由贴图自身的 <code>channel</code> 控制通道：<code>channel = 0</code> 用 <code>uv</code>，<code>channel = 1</code> 用 <code>uv1</code>。一张 ORM 图同时驱动 <code>aoMap</code>、<code>roughnessMap</code>、<code>metalnessMap</code> 时，三者共用同一个 <code>Texture</code>，也就共用同一套 uv，不需要额外准备第二套坐标。内置几何体只有一套 uv，除非确实要单独给 AO 一套，否则不用管这件事。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="text"><code><span class="line"><span>ORM 打包：R = 环境光遮蔽，G = 粗糙度，B = 金属度</span></span>
+<span class="line"><span>一套 uv 驱动三张贴图属性 → 少两次纹理采样、少两份显存</span></span></code></pre>
+<h2 id="uv-与贴图变换">UV 与贴图变换</h2>
+<p>贴图能贴上去，靠的是几何体上的 <code>uv</code> 属性：每个顶点带一对 (u, v)，取值 0 到 1，对应贴图的左下到右上。贴图拉伸、错位、只显示一角，多半是 uv 的问题，不是贴图本身坏了。</p>
+<p><code>uv</code> 不变的前提下，还能在贴图侧做四件事：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> texture</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> loader.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">load</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/textures/wood.jpg'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">texture.wrapS </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.RepeatWrapping;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 横向平铺</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">texture.wrapT </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.RepeatWrapping;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 纵向平铺</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">texture.repeat.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);               </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 在两个方向各重复 4 次</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">texture.offset.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);             </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 平移贴图起点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">texture.rotation </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">PI</span><span style="color:#D73A49;--shiki-dark:#F97583"> /</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;         </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 绕 center 旋转</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">texture.center.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);           </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 旋转中心放在贴图中心</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">texture.anisotropy </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;                 </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 掠射角下更清晰</span></span></code></pre>
+<p>要点：</p>
+<ul>
+<li><code>repeat</code> 超过 1 时，<strong>必须</strong>把对应的 <code>wrapS</code> / <code>wrapT</code> 切成 <code>RepeatWrapping</code>，否则默认的 <code>ClampToEdgeWrapping</code> 会不断重复边缘最后一个像素，看起来像一条色带；</li>
+<li>改 <code>wrapS</code> / <code>wrapT</code> 之后要设 <code>texture.needsUpdate = true</code>，采样参数才会重新设置；改 <code>repeat</code>、<code>offset</code> 不需要，它们走的是 uv 变换矩阵（uniform）；</li>
+<li><code>anisotropy</code> 建议设为 <code>renderer.capabilities.getMaxAnisotropy()</code>，远处的贴图不容易糊成一片，代价很小；</li>
+<li>地面、墙面这类大平面想要自然的平铺，靠的是「一张无缝贴图 + <code>repeat</code>」，不是「做一张巨大的贴图」。</li>
+</ul>
+<h2 id="颜色空间贴图为什么会发灰">颜色空间：贴图为什么会发灰</h2>
+<p>这是新手最常遇到、也最难自己想到的问题：贴图明明在 PS 里看着正常，放进 three.js 就变暗、发灰、颜色发闷。</p>
+<p>原因是渲染管线在线性空间里算光照，而图片文件是 sRGB 编码的。three.js 默认开启颜色管理，但<strong>不会猜你的贴图是颜色还是数据</strong>——<code>TextureLoader</code> 加载出来的贴图默认不是 sRGB，需要手动声明：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> colorMap</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> loader.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">load</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/textures/wood-diffuse.jpg'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">colorMap.colorSpace </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.SRGBColorSpace;   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 颜色贴图：按 sRGB 解码</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> normalMap</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> loader.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">load</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/textures/wood-normal.jpg'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 数据贴图保持默认的 NoColorSpace，不要设 sRGB</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> material</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">MeshStandardMaterial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  map: colorMap,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  normalMap: normalMap,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p>渲染器这一侧也确认一下输出空间：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.outputColorSpace </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.SRGBColorSpace;  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 默认值，显式写出来便于排查</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.toneMapping </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.ACESFilmicToneMapping; </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 高动态范围场景更耐看</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.toneMappingExposure </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1.0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>判断口诀：<strong>看起来是颜色就设 sRGB，看起来是数值就不动</strong>。分界线也在这里——同一张贴图既当颜色又当遮罩时，需要建两份 <code>Texture</code>（用贴图自带的 <code>clone()</code> 复制一份），分别设不同的 <code>colorSpace</code>。</p>
+<h2 id="透明排序与-depthwrite">透明、排序与 depthWrite</h2>
+<p>透明不是「把 alpha 调小」这么简单，它涉及渲染顺序。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> glass</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">MeshStandardMaterial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  color: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0x88ccff</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  transparent: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,    </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 不写这句，opacity 不起作用</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  opacity: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  roughness: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  depthWrite: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,    </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 不写深度，避免遮住后面本该可见的物体</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p>渲染器分两趟画：先画所有不透明物体，再画透明物体，透明队列按物体到相机的距离从远到近排序。但<strong>深度写入默认还是开着的</strong>，所以一个透明的面片可能把后面更远的透明物体挡掉——这才是需要手动设 <code>depthWrite: false</code> 的原因。几个结论：</p>
+<ul>
+<li>透明物体之间不会互相遮挡出正确的层次，因为排序是按「物体中心距离」做的，一个物体的前后两面不会被单独排序。玻璃杯、树叶堆这类复杂透明体，靠材质参数解决不了，需要拆模型或者用 <code>alphaTest</code>；</li>
+<li><code>depthWrite</code> 手动设 <code>false</code> 适合光晕、粒子、UI 面片这类「叠加型」透明物：它们本不该遮挡后面的东西；</li>
+<li>反过来，如果透明物体看起来像「透过它看不到后面的物体」，先检查是不是 <code>depthWrite</code> 还是 <code>true</code>；</li>
+<li>树叶、栏杆、栅栏这类「要么全透要么全不透」的贴图，用 <code>alphaTest: 0.5</code> 更好——它走的是不透明通道，能正常写深度、正常排序，也不会有透明物件的边缘发黑问题。</li>
+</ul>
+<p>一个额外提醒：<code>transparent: true</code> 会把物体挪进透明队列，等于自动放弃了「先画它挡住的东西」这个优化。不该透明的物体别为了「以后可能调透明度」提前打开。</p>
+<h2 id="贴图内存比想象中贵">贴图内存：比想象中贵</h2>
+<p>贴图占的显存按尺寸算，与文件大小无关。一张 2048×2048 的 RGBA 贴图，解码后是 <code>2048 × 2048 × 4 = 16MB</code>，加上 mipmap 链还要再多三分之一，接近 21MB。十张就是两百多兆——手机浏览器直接崩。</p>
+<p>控制手段按性价比排：</p>
+<ol>
+<li><strong>尺寸对齐屏幕</strong>。物体在屏幕上最多占 800 像素宽，贴图给 2048 就是浪费；手机端 1024 往往已经够；</li>
+<li><strong>复用同一张 <code>Texture</code> 实例</strong>。同一份木纹贴在十个物体上，只占一份显存；每个物体各 <code>loader.load()</code> 一次就是十份；</li>
+<li><strong>打包通道</strong>。ORM 那张图把三张图合成一张，省两次采样和两份显存；</li>
+<li><strong>用压缩纹理</strong>。KTX2 / Basis 是 GPU 原生压缩格式，显存能降到原来的四分之一到六分之一，代价是要接 <code>KTX2Loader</code> 并准备转码后的资源。这条留到优化篇展开。</li>
+</ol>
+<p>查看现状可以用 <code>renderer.info.memory</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(renderer.info.memory);  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// { geometries, textures }</span></span></code></pre>
+<p><code>textures</code> 一直涨不下去，说明有贴图没释放。</p>
+<h2 id="加载是异步的loadingmanager">加载是异步的：LoadingManager</h2>
+<p><code>TextureLoader.load()</code> 立刻返回一个空的 <code>Texture</code> 对象，图片下载完才填进去。所以材质能马上创建、物体能马上入场景，只是头几帧是纯色甚至黑色。想要「全部就绪再显示」，用 <code>LoadingManager</code> 统一收口：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> manager</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">LoadingManager</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">manager.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">onProgress</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#E36209;--shiki-dark:#FFAB70">url</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">loaded</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">total</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">`贴图 ${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">loaded</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}/${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">total</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}`</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, url);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">};</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">manager.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">onLoad</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">log</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'全部贴图加载完成'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  document.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">querySelector</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'#loading'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)?.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">remove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">};</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">manager.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">onError</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#E36209;--shiki-dark:#FFAB70">url</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">error</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'贴图加载失败'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, url);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 路径写错时只有这里会报</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">};</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 同一个 manager 要传给所有加载器</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> textureLoader</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">TextureLoader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(manager);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> map</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> textureLoader.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">load</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/textures/stone.jpg'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p>三个细节：</p>
+<ul>
+<li>每个加载器都要传 <code>manager</code>，漏传的那一个不计入统计，进度条会提前跑到 100%；</li>
+<li><code>onLoad</code> 在最后一个资源完成时触发，不代表所有纹理都已经上传到 GPU，但足以撤掉 loading 遮罩；</li>
+<li>路径错了不会抛异常，只会走 <code>onError</code> 并在控制台留下 404。贴图「加载了但看不见」，先看网络面板。</li>
+</ul>
+<h2 id="常见坑排查表">常见坑排查表</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>最可能的原因</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>物体全黑</td>
+<td>用了 Standard 但场景没有光源</td>
+<td>加环境光或平行光，或临时换 Basic 验证</td>
+</tr>
+<tr>
+<td>贴图偏暗发灰</td>
+<td>颜色贴图没设 <code>SRGBColorSpace</code></td>
+<td>设 <code>map.colorSpace = THREE.SRGBColorSpace</code></td>
+</tr>
+<tr>
+<td>贴图变成一条色带</td>
+<td><code>repeat > 1</code> 但 <code>wrap</code> 还是 <code>ClampToEdgeWrapping</code></td>
+<td>改 <code>wrapS</code> / <code>wrapT</code> 为 <code>RepeatWrapping</code></td>
+</tr>
+<tr>
+<td>改了 <code>wrap</code> 没反应</td>
+<td>采样参数已上传 GPU</td>
+<td>设 <code>texture.needsUpdate = true</code></td>
+</tr>
+<tr>
+<td>模型像塑料，没有金属感</td>
+<td>金属材质缺少环境贴图</td>
+<td>给 <code>scene.environment</code> 挂环境贴图</td>
+</tr>
+<tr>
+<td>贴图拉伸变形</td>
+<td>几何体缺 uv 或 uv 范围异常</td>
+<td>检查 <code>geometry.attributes.uv</code></td>
+</tr>
+<tr>
+<td>透明物体互相穿帮</td>
+<td>透明队列按物体排序，不按面排序</td>
+<td>调 <code>depthWrite</code>、改用 <code>alphaTest</code>、拆模型</td>
+</tr>
+<tr>
+<td>调 <code>opacity</code> 完全无效</td>
+<td>漏了 <code>transparent: true</code></td>
+<td>两个参数一起设</td>
+</tr>
+<tr>
+<td>换贴图后还是旧的</td>
+<td>材质已编译，贴图槽位没更新</td>
+<td>设 <code>material.needsUpdate = true</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="收尾">收尾</h2>
+<p>材质选择的顺序是「先定光照需求，再定写实程度」：不受光用 Basic，写实用 Standard，特殊效果再考虑 Physical、Toon、Matcap 或自己写着色器。贴图记住四件事：颜色贴图设 sRGB、数据贴图不动、重复要靠 <code>wrap</code> 配合、贴图和数值相乘。</p>
+<p>预期效果：桌面上并排三个球，Basic 的那个永远是同一个色块，Standard 的那个有柔和的高光和暗部过渡；木纹贴图在地面上平铺自然、不拉伸也不偏色；换成金属材质时，加了环境贴图的那一版立刻有了反射。</p>
+<p>材质再准，没有光也看不出来。下一篇讲光源怎么摆、阴影怎么真正投出来，以及雾怎么把远景推远。</p>
+<h2 id="参考资料">参考资料</h2>
+<ul>
+<li><a href="https://threejs.org/docs/#api/en/materials/MeshStandardMaterial">MeshStandardMaterial</a></li>
+<li><a href="https://threejs.org/docs/#api/en/loaders/TextureLoader">TextureLoader</a></li>
+<li><a href="https://threejs.org/docs/#manual/en/introduction/Color-management">颜色管理</a></li>
+<li><a href="https://threejs.org/docs/#api/en/materials/MeshPhysicalMaterial">MeshPhysicalMaterial</a></li>
+<li><a href="https://threejs.org/docs/#api/en/materials/MeshBasicMaterial">MeshBasicMaterial</a></li>
+<li><a href="https://threejs.org/docs/#api/en/textures/Texture">Texture</a></li>
+<li><a href="https://threejs.org/docs/#api/en/loaders/managers/LoadingManager">LoadingManager</a></li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>材质与贴图：Basic、Lambert、Phong、Standard 怎么选，纹理怎么贴</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/three-05-materials-textures/">https://zhanzhenguan.github.io/blog/three-05-materials-textures/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-01-overview-setup/">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</a> <p>three.js 把底层 WebGL/WebGPU 的缓冲、矩阵、着色器封装成一套 JS API，让场景、相机、材质、灯光都能用对象组合出来。先分清它站在哪一层、能做什么、不做什么，再用 npm + Vite 或 CDN importmap 把工程搭起来，最后对齐版本、addons 路径、本地服务器这几件容易踩的事。</p> </li><li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-02-first-scene/">第一个 3D 场景：场景、相机、渲染器与渲染循环</a> <p>three.js 出画面只需要三样东西：装物体的 Scene、决定视角的 Camera、把两者投影到画布的 Renderer。用一个旋转立方体串起几何体、材质、网格模型的组合方式，再讲清 setAnimationLoop 的动画循环、Clock 的 delta 推进、画布尺寸与像素比这几块必备的样板代码，最后给出白屏问题的排查表。</p> </li><li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-03-coordinate-scenegraph/">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</a> <p>three.js 使用右手坐标系，X 朝右、Y 朝上、Z 朝向观察者，正旋转遵循右手定则。每个物体继承 Object3D 的 position、rotation、quaternion、scale，本地矩阵按 T·R·S 合成后逐级叠加到世界坐标。用 Group 把物体组织成场景树，父节点变换作用于全部子节点，这是搭复合模型的基础。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/three-04-geometry-mesh/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">几何体与网格模型：内置形状、顶点数据与多实例复用</div> </a> <a class="next" href="/blog/three-06-lights-shadows/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">灯光与阴影：环境光、平行光、点光源、聚光，阴影怎么真正投出来</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"材质与贴图：Basic、Lambert、Phong、Standard 怎么选，纹理怎么贴","description":"材质决定表面怎么表现：Basic 纯色不受光，Lambert/Phong 做漫反射与高光，Standard/Physical 用粗糙度和金属度逼近真实材质，Normal/Matcap/Toon/ShaderMaterial 各有专用场景。贴图通过 TextureLoader 挂到材质属性，颜色贴图设 sRGB、数据贴图保持线性，配合 uv 变换、透明排序和 LoadingManager 才能真正落地。","datePublished":"2026-12-15T00:00:00.000Z","dateModified":"2026-12-15T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/three-05-materials-textures/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

@@ -1,0 +1,405 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="场景变大后，瓶颈集中在绘制调用、重复几何体与材质、贴图尺寸、像素比和无效重绘。先量后调：用 Stats 看帧率，用 renderer.info 看 calls/triangles/geometries/textures，再决定是合批、合并几何、上 InstancedMesh 还是降分辨率。调试阶段用辅助线和包围盒定位问题。WebGPU 渲染器面向新一代图形接口，WebXR 面向 VR/AR 设备，按项目阶段评估接入。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="性能优化、调试排错与 WebGPU/WebXR 方向"><meta property="og:description" content="场景变大后，瓶颈集中在绘制调用、重复几何体与材质、贴图尺寸、像素比和无效重绘。先量后调：用 Stats 看帧率，用 renderer.info 看 calls/triangles/geometries/textures，再决定是合批、合并几何、上 InstancedMesh 还是降分辨率。调试阶段用辅助线和包围盒定位问题。WebGPU 渲染器面向新一代图形接口，WebXR 面向 VR/AR 设备，按项目阶段评估接入。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/three-12-optimization-webgpu/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>性能优化、调试排错与 WebGPU/WebXR 方向</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/three-js/">Three.js</a>  <span class="sep">/</span> <span class="current">性能优化、调试排错与 WebGPU/WebXR 方向</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>性能优化、调试排错与 WebGPU/WebXR 方向</h1> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026年12月15日</time>  <span>· 约 11 分钟</span> <span>· 3820 字</span> <span class="meta-tags"> <a class="tag" href="/tags/three-js/">#Three.js</a><a class="tag" href="/tags/webgl/">#WebGL</a><a class="tag" href="/tags/javascript/">#JavaScript</a><a class="tag" href="/tags/3d/">#3D</a><a class="tag" href="/tags/c2f42bd2/">#性能优化</a><a class="tag" href="/tags/webgpu/">#WebGPU</a><a class="tag" href="/tags/webxr/">#WebXR</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：Three.js 学习笔记 </div> <ol> <li><a href="/blog/three-01-overview-setup/">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</a></li><li><a href="/blog/three-02-first-scene/">第一个 3D 场景：场景、相机、渲染器与渲染循环</a></li><li><a href="/blog/three-03-coordinate-scenegraph/">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</a></li><li><a href="/blog/three-04-geometry-mesh/">几何体与网格模型：内置形状、顶点数据与多实例复用</a></li><li><a href="/blog/three-05-materials-textures/">材质与贴图：Basic、Lambert、Phong、Standard 怎么选，纹理怎么贴</a></li><li><a href="/blog/three-06-lights-shadows/">灯光与阴影：环境光、平行光、点光源、聚光，阴影怎么真正投出来</a></li><li><a href="/blog/three-07-camera-controls/">相机与交互控制器：透视/正交投影、视锥范围与 OrbitControls 拖拽</a></li><li><a href="/blog/three-08-animation-clock/">动画循环与时间：Clock 帧间隔、状态推进与 AnimationMixer</a></li><li><a href="/blog/three-09-vector-picking/">三维向量与射线拾取：Vector3 运算、Raycaster 点中物体</a></li><li><a href="/blog/three-10-model-loader/">加载 3D 模型：GLTF/OBJ、Draco 压缩、背景天空盒与资源释放</a></li><li><a href="/blog/three-11-post-processing/">后期处理与界面叠加：EffectComposer 通道、HTML 对齐 3D、透明排序</a></li><li class="current">性能优化、调试排错与 WebGPU/WebXR 方向（本文）</li> </ol> </div> <p>上一篇补上了后期和叠加层，画面已经能交付。但「能看」和「跑得稳」是两件事：物体一多，帧率会从 60 掉到 20，而且你往往不知道是谁拖慢的。</p>
+<p>这是系列的最后一篇，收束到工程层面：先讲怎么量出瓶颈，再讲对应的五类优化手段，然后是排错清单，最后是 WebGPU、WebXR 这两个方向的判断标准。前面各篇解决「怎么做出来」，这一篇解决「怎么跑得稳、出问题怎么查」。</p>
+<h2 id="先量后调">先量后调</h2>
+<p>优化最常见的失败方式是凭感觉改代码。改了三处，帧率没变，也不知道哪一处是白改的。正确顺序是先定位瓶颈在哪一侧。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["帧率不达标"] --> B["看 CPU 还是 GPU&#x3C;br/>帧间隔 vs 单次渲染耗时"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C["CPU 侧&#x3C;br/>绘制调用过多 / 逻辑开销"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> D["GPU 侧&#x3C;br/>填充率 / 三角形数 / 着色器"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C --> E["合批、合并几何、InstancedMesh、减对象"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> F["降 pixelRatio、缩贴图、简化材质、减光源"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> G["复测帧率"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F --> G</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G -->|"仍不达标"| B</span></span></code></pre>
+<p>先装两个观测工具：帧率面板和渲染统计。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Stats </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/libs/stats.module.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// Stats 不在 THREE 命名空间下，必须从 addons 的 lib 目录单独导入</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> stats</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Stats</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">stats.dom.style.position </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'absolute'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">stats.dom.style.top </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '0'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">stats.dom.style.left </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '0'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">document.body.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">appendChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(stats.dom);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAnimationLoop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  stats.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">begin</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  controls.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">update</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, camera);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  stats.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">end</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 每 2 秒打一次渲染统计</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">setInterval</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">table</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    calls: renderer.info.render.calls,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    triangles: renderer.info.render.triangles,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    geometries: renderer.info.memory.geometries,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    textures: renderer.info.memory.textures,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  });</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2000</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span></code></pre>
+<p><code>renderer.info</code> 是判断方向最快的一把尺子：</p>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th>含义</th>
+<th>变大的意思</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>render.calls</code></td>
+<td>这一帧的绘制调用数</td>
+<td>物体太多或没有合批，CPU 提交开销高</td>
+</tr>
+<tr>
+<td><code>render.triangles</code></td>
+<td>这一帧提交的三角形数</td>
+<td>几何太密，GPU 顶点阶段压力大</td>
+</tr>
+<tr>
+<td><code>memory.geometries</code></td>
+<td>显存里的几何体数量</td>
+<td>重复创建几何，或没 dispose</td>
+</tr>
+<tr>
+<td><code>memory.textures</code></td>
+<td>显存里的贴图数量</td>
+<td>贴图没复用或没释放</td>
+</tr>
+</tbody>
+</table>
+<p>经验阈值：桌面端 <code>calls</code> 控制在 200 以内比较安全，移动端尽量压到 100 以内；<code>triangles</code> 超过两三百万，移动端基本就要掉帧。这两个数字不等于性能，但能立刻告诉你「是对象太多」还是「单个对象太重」。</p>
+<p>用 composer 做后期时要注意：<code>renderer.info</code> 每执行一次渲染就会重置，多个通道会互相覆盖统计。想拿到整个管线的总量，得关掉自动重置：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.info.autoReset </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAnimationLoop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.info.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">reset</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();      </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 每帧手动清一次</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  composer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p>至于 CPU 和 GPU 谁在拖后腿，最土的办法也最有效：把画布缩到 100×100 再测。分辨率一降帧率立刻回来，问题在填充率（GPU）；缩了还是慢，问题在 CPU 的绘制提交或逻辑。</p>
+<h2 id="draw-call-与合批">draw call 与合批</h2>
+<p><code>draw call</code> 是 CPU 向 GPU 提交一次绘制命令。每提交一次，都要经过状态检查、uniform 上传、绑定资源，开销固定且不便宜。<strong>一千个各用独立材质的小方块，比一个十万面的模型慢得多</strong>——前者的瓶颈在提交次数，后者在顶点数量级。</p>
+<p>三个层次的对策，从便宜到贵：</p>
+<table>
+<thead>
+<tr>
+<th>手段</th>
+<th>适用</th>
+<th>代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>复用几何与材质</td>
+<td>相同外观的物体</td>
+<td>无，纯收益</td>
+</tr>
+<tr>
+<td>几何合并</td>
+<td>静态、不单独移动的物体</td>
+<td>合并后整体成为一体，不能再单独操作</td>
+</tr>
+<tr>
+<td><code>InstancedMesh</code></td>
+<td>大量完全相同的几何</td>
+<td>无法单独改几何，只能改变换和颜色</td>
+</tr>
+</tbody>
+</table>
+<p>复用是最该先做的，而且经常是免费的：十个一样的柱子用同一个 <code>BoxGeometry</code> 和同一个 <code>MeshStandardMaterial</code> 实例，显存里只有一份数据。渲染器不会因为材质相同就自动合并成一次调用，但至少省掉了资源创建和状态切换的大部分成本。</p>
+<p>真正减少 <code>calls</code> 的是后两招。</p>
+<h2 id="instancedmesh一次画完所有实例">InstancedMesh：一次画完所有实例</h2>
+<p>阵列、粒子、砖块、树木这类「同一份几何、不同变换」的对象，用 <code>InstancedMesh</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> THREE </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> count</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 800</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 所有实例共享同一份几何与材质</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> geometry</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">BoxGeometry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> material</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">MeshStandardMaterial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ roughness: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.6</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> });</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> instanced</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">InstancedMesh</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(geometry, material, count);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> matrix</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Matrix4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> position</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Vector3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> quaternion</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Quaternion</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> scale</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Vector3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> color</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Color</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> up</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Vector3</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">let</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> i </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">; i </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> count; i</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">random</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 20</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">random</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, (Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">random</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.5</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 20</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  quaternion.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setFromAxisAngle</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(up, Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">random</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#005CC5;--shiki-dark:#79B8FF">PI</span><span style="color:#D73A49;--shiki-dark:#F97583"> *</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  matrix.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">compose</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(position, quaternion, scale);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 位置 + 旋转 + 缩放合成一份矩阵</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  instanced.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setMatrixAt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(i, matrix);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">  // 第一次调用 setColorAt 会自动创建 instanceColor 属性</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  color.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setHSL</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.55</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">random</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.12</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.6</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.35</span><span style="color:#D73A49;--shiki-dark:#F97583"> +</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">random</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">*</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.35</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  instanced.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setColorAt</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(i, color);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">instanced.instanceMatrix.needsUpdate </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (instanced.instanceColor) instanced.instanceColor.needsUpdate </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">instanced.castShadow </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(instanced);</span></span></code></pre>
+<p>八万个方块压成一次绘制调用，这就是它的全部意义。几个必须知道的细节：</p>
+<ul>
+<li><strong>改完矩阵要 <code>needsUpdate = true</code></strong>，否则 GPU 端还是旧数据。每帧都改的话，把 <code>instanceMatrix.setUsage(THREE.DynamicDrawUsage)</code> 设上，告诉驱动数据会频繁变化；</li>
+<li><strong>实例颜色不是自动的</strong>。<code>setColorAt</code> 只有在材质支持顶点色路径（<code>vertexColors</code> 相关的内置逻辑）时才生效，<code>MeshStandardMaterial</code> 默认支持；自定义着色器要自己处理 <code>instanceColor</code>；</li>
+<li><strong>数量可以动态改</strong>。<code>instanced.count = 300</code> 就只画前 300 个，做粒子池比每次重建对象快得多；</li>
+<li><strong>拾取返回 <code>instanceId</code></strong>。第 9 篇的命中记录里有这个字段，可以用 <code>instanceId</code> 反查是哪个实例，再 <code>setColorAt</code> 单独高亮它；</li>
+<li><strong>包围球问题</strong>。实例分布很广时整体包围球几乎覆盖全场景，视锥剔除失去意义；如果实例会移动又没更新包围球，视角边缘的实例可能整批消失。这种情况直接 <code>frustumCulled = false</code>。</li>
+</ul>
+<p>实例颜色也被用于「一次画完但有渐变」的场景，比如按高度着色的地形格子、按数值着色的数据可视化。比给每个格子单独建 Mesh 省两个数量级的开销。</p>
+<h2 id="合并静态几何">合并静态几何</h2>
+<p>不重复、且彼此不动的物体，合批没戏（几何不同），但可以合并成一个大几何体。代价是失去对单个物体的操作能力——所以只对<strong>静态装饰</strong>用。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> THREE </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { mergeGeometries } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/utils/BufferGeometryUtils.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> parts</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [];</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">for</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> mesh</span><span style="color:#D73A49;--shiki-dark:#F97583"> of</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> staticDecorations) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  mesh.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">updateMatrixWorld</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> geo</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mesh.geometry.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">clone</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 克隆，别改共享几何</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  geo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">applyMatrix4</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(mesh.matrixWorld);  </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 把世界变换烘焙进顶点</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  parts.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">push</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(geo);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> merged</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> mergeGeometries</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(parts, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// false：不按材质分组</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">parts.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">forEach</span><span style="color:#24292E;--shiki-dark:#E1E4E8">((</span><span style="color:#E36209;--shiki-dark:#FFAB70">geo</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> geo.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">dispose</span><span style="color:#24292E;--shiki-dark:#E1E4E8">());          </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 合并完，临时几何可以扔掉</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (merged) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  merged.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">computeBoundingSphere</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();               </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 视锥剔除要用</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Mesh</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(merged, sharedMaterial));</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>合并的硬性条件：<strong>所有几何体的属性集合必须一致</strong>。有的带 <code>uv</code>、有的不带，有的带顶点色、有的不带，<code>mergeGeometries</code> 会直接返回 <code>null</code>（不是抛错，很容易被忽略成「什么都没画」）。合并前把属性统一：不需要的属性 <code>deleteAttribute</code>，需要的补一份默认值。</p>
+<p>另一条铁律：<code>applyMatrix4</code> 之后原始几何就被改了，所以必须先 <code>clone()</code>。直接烘焙共享几何会把场景里其他用同一份几何的物体一起挪走。</p>
+<p>合并的收益很直观：三百个装饰小件从三百次调用变成一次。但它是一次性操作，合并后这些物件不能再单独显示/隐藏，也不适合放动画。用之前想清楚：这些物件这辈子是不是都不动。</p>
+<h2 id="lod-与视锥剔除">LOD 与视锥剔除</h2>
+<p><code>frustumCulled</code> 默认是 <code>true</code>，渲染器会自动跳过不在视锥内的物体。它常常被无意识地破坏：给网格设置了过大的几何包围球，或者手写了 <code>frustumCulled = false</code> 却忘了原因。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 几何体被手动改过顶点，包围球还是旧的 → 物体在边缘处突然消失</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">geometry.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">computeBoundingSphere</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">geometry.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">computeBoundingBox</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 确实需要一直画（比如跟随相机的天空盒），再关剔除</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">skyMesh.frustumCulled </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span></code></pre>
+<p>LOD（细节层级）解决的是「远处的东西画太细」。给同一个物体准备几档精度的网格，按距离切换：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> lod</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">LOD</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">lod.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addLevel</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Mesh</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(highGeo, material), </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);     </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 0 ~ 15 单位：高模</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">lod.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addLevel</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Mesh</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(midGeo, material), </span><span style="color:#005CC5;--shiki-dark:#79B8FF">15</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);     </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 15 ~ 40：中模</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">lod.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">addLevel</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#D73A49;--shiki-dark:#F97583">new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Mesh</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(lowGeo, material), </span><span style="color:#005CC5;--shiki-dark:#79B8FF">40</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);     </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 40 以外：低模</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">lod.position.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">set</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(lod);</span></span></code></pre>
+<p>距离是「切换到这一级的最小距离」。渲染器每帧按相机距离自动选择层级；如果自己关掉了 <code>lod.autoUpdate</code>，就得在循环里手动 <code>lod.update(camera)</code>。</p>
+<p>LOD 的真实收益在大场景里：一棵树近处五万面、远处五百面，几十棵树同屏时省下的三角形是数量级的。代价是显存里要多存几份几何，切换瞬间也可能有一帧跳变——档位之间的距离要按实际视觉差异调，别卡在「刚好能看出变糊」的位置。</p>
+<p>还有一条比 LOD 更简单的减法：<strong>远处不重要的物体直接不画</strong>。用 <code>visible = false</code> 关掉，或者在业务层按距离/交互状态整批隐藏。渲染器对不可见对象的开销几乎为零，比任何优化都便宜。</p>
+<h2 id="贴图与填充率">贴图与填充率</h2>
+<p>显存和带宽的大头通常是贴图。三条原则：</p>
+<p><strong>尺寸按屏幕上的实际占用来定</strong>。一个在页面上只占 300×300 像素的物体，给它 4K 贴图是纯浪费。4K RGBA 贴图在显存里是 <code>4096 × 4096 × 4 ≈ 67MB</code>，十张就 670MB，移动端直接崩。</p>
+<p><strong>能用压缩纹理就用</strong>。KTX2 / Basis 让贴图在显存里保持压缩状态，一张 2K 贴图从 16MB 降到 2~4MB。第 10 篇讲过接入方式，这里补一句部署注意：<code>KTX2Loader</code> 必须对渲染器调 <code>detectSupport(renderer)</code>，否则可能选到设备不支持的格式，贴图全黑。</p>
+<p><strong>复用同一张贴图</strong>。同一张砖墙图被十个材质引用，显存里只有一份；复制成十份就是十倍。加载器读出来的 GLTF 天然会复用，手写代码时容易犯错。</p>
+<p>填充率是另一个维度，和三角形数量无关：屏幕上每一个像素都要跑一次片元着色器。<strong>大面积的全屏半透明遮罩、大范围的高光溢出、多层叠加的粒子</strong>，都会让「三角形很少但帧率很低」。遇到这种情况，先降低 <code>pixelRatio</code>，效果立竿见影。</p>
+<h2 id="像素比与自适应分辨率">像素比与自适应分辨率</h2>
+<p>高分屏上 <code>devicePixelRatio</code> 可能是 3，意味着渲染的像素数是最初的九倍。给个上限几乎是必须的：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setPixelRatio</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">min</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(window.devicePixelRatio, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span></code></pre>
+<p>上限 2 是常用的折中：肉眼几乎看不出与 3 的差别，像素数却少了一半多。移动端甚至可以压到 1.5。</p>
+<p>再进一步是自适应：帧率低了就降分辨率，稳了再升回来。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> clock</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Clock</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> maxRatio</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">min</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(window.devicePixelRatio, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">2</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">let</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ratio </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> maxRatio;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">let</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> frames </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">let</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> elapsed </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAnimationLoop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> delta</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> clock.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">getDelta</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  frames</span><span style="color:#D73A49;--shiki-dark:#F97583">++</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  elapsed </span><span style="color:#D73A49;--shiki-dark:#F97583">+=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> delta;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (elapsed </span><span style="color:#D73A49;--shiki-dark:#F97583">>=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {                       </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 每秒采样一次，避免抖动</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> fps</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> frames </span><span style="color:#D73A49;--shiki-dark:#F97583">/</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> elapsed;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    frames </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    elapsed </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (fps </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 45</span><span style="color:#D73A49;--shiki-dark:#F97583"> &#x26;&#x26;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ratio </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      ratio </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">max</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, ratio </span><span style="color:#D73A49;--shiki-dark:#F97583">-</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.25</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);     </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 掉帧：降一档</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setPixelRatio</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ratio);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    } </span><span style="color:#D73A49;--shiki-dark:#F97583">else</span><span style="color:#D73A49;--shiki-dark:#F97583"> if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (fps </span><span style="color:#D73A49;--shiki-dark:#F97583">></span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 58</span><span style="color:#D73A49;--shiki-dark:#F97583"> &#x26;&#x26;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> ratio </span><span style="color:#D73A49;--shiki-dark:#F97583">&#x3C;</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> maxRatio) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      ratio </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Math.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">min</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(maxRatio, ratio </span><span style="color:#D73A49;--shiki-dark:#F97583">+</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> 0.25</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 富余：升回来</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setPixelRatio</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(ratio);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, camera);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p>两个注意点：<strong>滞回区间要留够</strong>，升降阈值直接相邻（比如 59 降、60 升）会导致分辨率反复横跳，画面持续在糊与清之间闪；<strong>改了 pixelRatio 要同步后期管线的 <code>setPixelRatio</code></strong>，否则前后处理的分辨率对不上。</p>
+<h2 id="按需渲染与对象池">按需渲染与对象池</h2>
+<p>静态展示页根本不需要每帧重绘。第 8 篇讲过按需渲染的完整写法，这里只强调它在性能侧的位置：<strong>能少画一帧就少画一帧，这是最彻底的优化</strong>。一个纯展示的产品页，用户不操作时 GPU 占用可以降到接近零。</p>
+<p>对象池解决的是另一类开销：频繁创建和销毁。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> *</span><span style="color:#D73A49;--shiki-dark:#F97583"> as</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> THREE </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> pool</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [];</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> bulletGeo</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">SphereGeometry</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#005CC5;--shiki-dark:#79B8FF">0.05</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">8</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> bulletMat</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">MeshBasicMaterial</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ color: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">0xffcc00</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> });</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> acquire</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> mesh</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> pool.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">pop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() </span><span style="color:#D73A49;--shiki-dark:#F97583">??</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> THREE</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">Mesh</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(bulletGeo, bulletMat);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  mesh.visible </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">add</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(mesh);          </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 复用时重新挂回场景树</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> mesh;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> release</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">mesh</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  mesh.visible </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> false</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  scene.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">remove</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(mesh);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  pool.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">push</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(mesh);          </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 不 dispose，留着下次用</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>池里的对象<strong>绝对不能 dispose</strong>。<code>dispose</code> 释放的是几何体和材质，那是池里所有对象共享的——释放之后取出来的是一个黑块或者直接报错。只有池本身要销毁时，才统一释放共享的几何和材质。</p>
+<p>回收时用 <code>visible = false</code> + 从场景树上摘掉，比留在场景里靠可见性隐藏更省：不可见对象连遍历和排序都不参与。</p>
+<h2 id="调试排错清单">调试排错清单</h2>
+<p>画面出问题时按层级排查，先怀疑数据，再怀疑状态，最后才怀疑引擎：</p>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>先查什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>物体看不到</td>
+<td>相机位置与朝向、视锥 <code>near/far</code>、物体是否在场景内、材质颜色是否与背景同色</td>
+</tr>
+<tr>
+<td>物体发黑</td>
+<td>是否加了光源、材质类型、环境贴图是否挂了、法线方向是否朝内</td>
+</tr>
+<tr>
+<td>阴影不出现</td>
+<td>渲染器阴影开关、光源 <code>castShadow</code>、物体投射/接收标记、阴影相机范围</td>
+</tr>
+<tr>
+<td>物体位置错乱</td>
+<td>坐标是世界坐标还是局部坐标、父子层级变换是否叠加</td>
+</tr>
+<tr>
+<td>透明面穿帮</td>
+<td><code>transparent</code>、<code>depthWrite</code>、<code>renderOrder</code>、是否该改用 <code>alphaTest</code></td>
+</tr>
+<tr>
+<td>切换场景后变卡</td>
+<td>几何体/材质/贴图是否 dispose，<code>info.memory</code> 是否持续增长</td>
+</tr>
+<tr>
+<td>帧率随物体数量线性下降</td>
+<td>draw call 过多，先复用资源，再考虑合并或 InstancedMesh</td>
+</tr>
+<tr>
+<td>三角面不多但很卡</td>
+<td>填充率问题：分辨率、大面积透明、多层泛光</td>
+</tr>
+<tr>
+<td>移动端发热严重</td>
+<td><code>pixelRatio</code> 没设上限，或每帧都在分配对象</td>
+</tr>
+<tr>
+<td>贴图发灰/发亮</td>
+<td><code>colorSpace</code> 没设 <code>SRGBColorSpace</code></td>
+</tr>
+<tr>
+<td>模型边缘闪烁</td>
+<td>深度精度不足（<code>near</code> 设得太小）或 z-fighting</td>
+</tr>
+<tr>
+<td>后期开启后掉帧</td>
+<td>通道过多、分辨率没同步、循环里重复渲染</td>
+</tr>
+<tr>
+<td>控制台报 context lost</td>
+<td>显存超限或驱动重置，先查贴图尺寸和泄漏</td>
+</tr>
+<tr>
+<td>偶发白屏无报错</td>
+<td>加载失败被吞掉了，检查 Promise 的 catch 与 onError 回调</td>
+</tr>
+</tbody>
+</table>
+<p>辅助工具：<code>AxesHelper</code> 看坐标轴，<code>Box3Helper</code> 看包围盒，<code>GridHelper</code> 看地面尺度，<code>Stats</code> 观测帧率。模型加载后先打印包围盒尺寸和子节点数量，落地位置和层级是否符合预期一目了然。</p>
+<h2 id="webgpu-现状">WebGPU 现状</h2>
+<p>WebGPU 是新一代浏览器图形接口，相比 WebGL 提供更直接的 GPU 控制、更低的驱动开销和计算着色器支持。three.js 提供了对应实现：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { WebGPURenderer } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/webgpu'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> renderer</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> WebGPURenderer</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ antialias: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> });</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">await</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">init</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();          </span><span style="color:#6A737D;--shiki-dark:#6A737D">// WebGPU 是异步初始化的，这一步不能省</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setSize</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(window.innerWidth, window.innerHeight);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">document.body.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">appendChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(renderer.domElement);</span></span></code></pre>
+<p>场景、相机、几何体这套结构完全不变，迁移成本主要在材质。WebGPU 路径推的是<strong>节点材质</strong>体系：用 <code>MeshStandardNodeMaterial</code> 这类节点材质，再通过 TSL（Three Shading Language）以函数组合的方式写着色逻辑，而不是手写 GLSL 字符串。这带来更强的可组合性，也意味着自定义着色器要重写。</p>
+<p>现状要说清楚，别被「新接口一定更快」误导：</p>
+<ul>
+<li>WebGPU 渲染器<strong>仍在演进</strong>，部分后期通道、示例和扩展还在补齐，不是 WebGL 能力的一一对应；</li>
+<li>小场景下 WebGPU 不一定更快，优势在绘制调用极多、需要计算着色器、或者需要更细的 GPU 资源控制时；</li>
+<li>浏览器支持已经铺开，但旧设备和部分内嵌浏览器仍有缺口，生产环境要么做特性检测回退，要么限定额度场景使用。</li>
+</ul>
+<p>迁移判断很简单：<strong>已有稳定运行的 WebGL 项目不要动</strong>；新项目如果要跑大规模实例化、GPU 计算（粒子模拟、物理、后处理链），再单独评估 WebGPU 路径。两者共用同一套场景描述，先写 WebGL 版本、后续替换渲染器是可行的渐进路线。</p>
+<h2 id="webxr-适用场景">WebXR 适用场景</h2>
+<p>WebXR 解决的是「把三维内容放进头戴设备或现实空间」：VR 头显里的沉浸浏览、AR 里的实物叠加。接入的关键步骤只有三步：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="javascript"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { VRButton } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'three/addons/webxr/VRButton.js'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.xr.enabled </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;                                   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 1. 打开 XR 支持</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">document.body.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">appendChild</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(VRButton.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">createButton</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(renderer));   </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 2. 放一个进入按钮</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">setAnimationLoop</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {                             </span><span style="color:#6A737D;--shiki-dark:#6A737D">// 3. 循环交给 XR 接管</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  renderer.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(scene, camera);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">});</span></span></code></pre>
+<p>进入会话后，<code>renderer.setAnimationLoop</code> 的回调由头显的刷新率驱动，相机位置和朝向由设备提供，应用不再自己控制相机。手柄对应 <code>renderer.xr.getController(0)</code> 这样的控制器对象，AR 场景则用 <code>ARButton</code> 并处理命中检测与锚点。</p>
+<p>适用判断：VR 看房、设备培训、AR 产品预览、展会互动——这些「必须沉浸在空间里才有意义」的场景值得投入。普通网页展示、数据大屏、产品详情页继续走 WebGL 路径即可，硬上 XR 只会增加适配成本，还排除掉绝大多数没有设备的用户。</p>
+<h2 id="上线前检查清单">上线前检查清单</h2>
+<ul>
+<li>像素比设了上限，移动端有降级策略；</li>
+<li>静态页面用的是按需渲染，滚动出视口时停了循环；</li>
+<li><code>renderer.info.render.calls</code> 在目标机型上处于可接受区间；</li>
+<li>重复物件走了 <code>InstancedMesh</code>，静态装饰做过几何合并；</li>
+<li>贴图尺寸按显示面积定过，压缩纹理的转码器文件已部署；</li>
+<li>所有 <code>loader</code> 的失败分支都有处理，失败时页面不是白屏；</li>
+<li>离开场景时遍历释放几何体、材质、贴图，<code>info.memory</code> 有回落；</li>
+<li>循环里没有 <code>new</code>、没有 <code>console.log</code>、没有同步 DOM 读写；</li>
+<li>后期通道数量与顺序确认过，<code>OutputPass</code> 在最后；</li>
+<li>resize 时渲染器、相机、控制器、后期、标签层全部同步；</li>
+<li>没有依赖 <code>file://</code> 打开，模型和贴图都在同源或已配 CORS；</li>
+<li>真实设备上试过：低端安卓机、高分屏笔记本、iOS Safari。</li>
+</ul>
+<h2 id="系列收尾">系列收尾</h2>
+<p>这套笔记从工程搭建走到场景、几何、材质、灯光、相机、动画、拾取、模型加载、后期与优化，有一条贯穿的主线：<strong>场景图是骨架，变换决定摆放，材质和灯光决定外观，时间驱动动画，射线处理交互，加载器接入外部资源，后期与叠加层补全界面，性能与调试保证稳定落地</strong>。</p>
+<p>回头看，绝大多数「三维效果不对」都能归到三个问题之一：变换没算对（层级、坐标系、矩阵更新）、状态没配对（材质、深度、颜色空间、资源生命周期）、或者性能假设错了（以为能每帧新建对象、以为后期免费）。按这三个方向排查，比在代码里到处试要快得多。</p>
+<h2 id="参考资料">参考资料</h2>
+<ul>
+<li><a href="https://threejs.org/docs/#api/en/objects/InstancedMesh">InstancedMesh</a></li>
+<li><a href="https://threejs.org/docs/#api/en/objects/LOD">LOD</a></li>
+<li><a href="https://threejs.org/docs/#api/en/extras/BufferGeometryUtils">BufferGeometryUtils</a></li>
+<li><a href="https://threejs.org/docs/#api/en/renderers/WebGLRenderer">WebGLRenderer.info</a></li>
+<li><a href="https://threejs.org/docs/#api/en/renderers/WebGPURenderer">WebGPURenderer</a></li>
+<li><a href="https://threejs.org/examples/?q=webxr">WebXR 官方示例</a></li>
+<li><a href="https://github.com/mrdoob/three.js/blob/dev/examples/jsm/libs/stats.module.js">stats.module.js 源码</a></li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>性能优化、调试排错与 WebGPU/WebXR 方向</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/three-12-optimization-webgpu/">https://zhanzhenguan.github.io/blog/three-12-optimization-webgpu/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-01-overview-setup/">Three.js 是什么：浏览器 3D 的入口、版本与两种工程搭建</a> <p>three.js 把底层 WebGL/WebGPU 的缓冲、矩阵、着色器封装成一套 JS API，让场景、相机、材质、灯光都能用对象组合出来。先分清它站在哪一层、能做什么、不做什么，再用 npm + Vite 或 CDN importmap 把工程搭起来，最后对齐版本、addons 路径、本地服务器这几件容易踩的事。</p> </li><li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-02-first-scene/">第一个 3D 场景：场景、相机、渲染器与渲染循环</a> <p>three.js 出画面只需要三样东西：装物体的 Scene、决定视角的 Camera、把两者投影到画布的 Renderer。用一个旋转立方体串起几何体、材质、网格模型的组合方式，再讲清 setAnimationLoop 的动画循环、Clock 的 delta 推进、画布尺寸与像素比这几块必备的样板代码，最后给出白屏问题的排查表。</p> </li><li> <div class="meta"> <time datetime="2026-12-15T00:00:00.000Z">2026-12-15</time> </div> <a class="title" href="/blog/three-03-coordinate-scenegraph/">坐标系、变换与场景图：物体的位置、朝向、缩放与父子层级</a> <p>three.js 使用右手坐标系，X 朝右、Y 朝上、Z 朝向观察者，正旋转遵循右手定则。每个物体继承 Object3D 的 position、rotation、quaternion、scale，本地矩阵按 T·R·S 合成后逐级叠加到世界坐标。用 Group 把物体组织成场景树，父节点变换作用于全部子节点，这是搭复合模型的基础。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/three-11-post-processing/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">后期处理与界面叠加：EffectComposer 通道、HTML 对齐 3D、透明排序</div> </a> <a class="next" href="/blog/data-ai-async-task-retry-dlq/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">异步任务队列：消费幂等、重试退避与死信兜底</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"性能优化、调试排错与 WebGPU/WebXR 方向","description":"场景变大后，瓶颈集中在绘制调用、重复几何体与材质、贴图尺寸、像素比和无效重绘。先量后调：用 Stats 看帧率，用 renderer.info 看 calls/triangles/geometries/textures，再决定是合批、合并几何、上 InstancedMesh 还是降分辨率。调试阶段用辅助线和包围盒定位问题。WebGPU 渲染器面向新一代图形接口，WebXR 面向 VR/AR 设备，按项目阶段评估接入。","datePublished":"2026-12-15T00:00:00.000Z","dateModified":"2026-12-15T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/three-12-optimization-webgpu/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>

@@ -1,0 +1,415 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="React Router v7 用 createBrowserRouter 注册路由表，用 RouterProvider 挂到根部。路由表里的 element、children、index、loader、errorElement、lazy 分别负责渲染、嵌套、默认页、预取数据、错误兜底和代码分割。参数从 useParams 与 useSearchParams 读，跳转用 Link、NavLink 与 useNavigate。loader 让数据在渲染前就绪，errorElement 加 useRouteError 做路由级兜底，但事件与异步里的异常仍要自己 try/catch。"><meta name="theme-color" content="#f5f6f8"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="alternate" type="application/rss+xml" title="zane 的博客" href="/rss.xml"><!-- Open Graph / SEO --><meta property="og:type" content="website"><meta property="og:title" content="路由、loader 与错误边界：React Router v7 的数据模式"><meta property="og:description" content="React Router v7 用 createBrowserRouter 注册路由表，用 RouterProvider 挂到根部。路由表里的 element、children、index、loader、errorElement、lazy 分别负责渲染、嵌套、默认页、预取数据、错误兜底和代码分割。参数从 useParams 与 useSearchParams 读，跳转用 Link、NavLink 与 useNavigate。loader 让数据在渲染前就绪，errorElement 加 useRouteError 做路由级兜底，但事件与异步里的异常仍要自己 try/catch。"><meta property="og:url" content="https://zhanzhenguan.github.io/blog/react-09-router-data-error/"><meta name="twitter:card" content="summary"><!-- 主题初始化：在渲染前读取，避免浅色/暗色闪烁 --><script>
+      (function () {
+        var t;
+        try { t = localStorage.getItem('theme'); } catch (e) {}
+        if (!t) {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
+        }
+        document.documentElement.dataset.theme = t;
+      })();
+    </script><!-- Pagefind 搜索组件 UI --><link rel="stylesheet" href="/pagefind/pagefind-component-ui.css"><script src="/pagefind/pagefind-component-ui.js" type="module"></script><title>路由、loader 与错误边界：React Router v7 的数据模式</title><link rel="stylesheet" href="/_astro/about.tSPselGt.css"></head> <body> <canvas id="bg-canvas" class="scene-bg" aria-hidden="true"></canvas> <script type="module" src="/_astro/SceneBackground.astro_astro_type_script_index_0_lang.CKXTKpcg.js"></script> <div class="progress-bar" id="progress-bar"></div> <div class="cursor-glow" id="cursor-glow" aria-hidden="true"></div> <header class="site-header"> <nav class="site-nav" data-pagefind-ignore> <a class="brand" href="/"> <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"> <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"></path> </svg>
+zane
+</a> <div class="nav-links" id="nav-links"> <a href="/">首页</a> <a href="/categories/">分类</a> <a href="/archive/">归档</a> <a href="/tags/">标签</a> <a href="/about/">关于</a> </div> <div class="nav-right"> <span class="nav-search"> <pagefind-modal-trigger></pagefind-modal-trigger> </span> <button class="theme-toggle" id="theme-toggle" type="button" aria-label="切换浅色/暗色主题" title="切换主题" data-astro-cid-x3pjskd3> <svg class="icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-astro-cid-x3pjskd3> <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" data-astro-cid-x3pjskd3></path> </svg> <svg class="icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" data-astro-cid-x3pjskd3> <circle cx="12" cy="12" r="4" data-astro-cid-x3pjskd3></circle> <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" data-astro-cid-x3pjskd3></path> </svg> </button> <script type="module">const t=document.getElementById("theme-toggle"),n=document.documentElement;function o(e){t&&(t.querySelector(".icon-dark").style.display=e==="dark"?"none":"inline",t.querySelector(".icon-light").style.display=e==="dark"?"inline":"none")}o(n.dataset.theme||"light");t?.addEventListener("click",()=>{const e=n.dataset.theme==="dark"?"light":"dark";n.dataset.theme=e;try{localStorage.setItem("theme",e)}catch{}o(e)});</script>  <button class="nav-toggle" id="nav-toggle" type="button" aria-label="打开菜单" aria-expanded="false"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg> </button> </div> </nav> </header> <main>  <nav class="breadcrumb" aria-label="面包屑"> <a href="/">首页</a>  <span class="sep">/</span> <a href="/categories/react/">React</a>  <span class="sep">/</span> <span class="current">路由、loader 与错误边界：React Router v7 的数据模式</span> </nav> <div class="post-layout"> <article class="post-article" data-pagefind-body> <header class="post-header"> <h1>路由、loader 与错误边界：React Router v7 的数据模式</h1> <div class="meta"> <time datetime="2023-10-20T00:00:00.000Z">2023年10月20日</time>  <span>· 约 10 分钟</span> <span>· 3468 字</span> <span class="meta-tags"> <a class="tag" href="/tags/react/">#React</a><a class="tag" href="/tags/javascript/">#JavaScript</a><a class="tag" href="/tags/9abfe4a0/">#前端</a><a class="tag" href="/tags/75fc7de7/">#路由</a><a class="tag" href="/tags/8fdd968c/">#数据请求</a><a class="tag" href="/tags/8d4cf05d/">#错误边界</a> </span> </div> </header>  <div class="series-box"> <div class="series-name"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>
+系列：React 学习笔记 </div> <ol> <li><a href="/blog/react-01-overview-setup/">React 是什么：组件模型、React 19 与 Vite 工程搭建</a></li><li><a href="/blog/react-02-jsx-rendering/">JSX 标记：表达式嵌入、样式绑定、条件与列表渲染</a></li><li><a href="/blog/react-03-props/">Props：向下传数据、只读约定、默认值与 children</a></li><li><a href="/blog/react-04-state-usestate/">状态与 useState：不可变更新、状态提升与受控组件</a></li><li><a href="/blog/react-05-event-handlers/">事件处理：合成事件、传参与表单提交</a></li><li><a href="/blog/react-06-effect-useeffect/">useEffect 副作用：依赖数组、清理函数与请求竞态</a></li><li><a href="/blog/react-07-ref-context/">ref 与 Context：引用 DOM、持久值与跨层传值</a></li><li><a href="/blog/react-08-custom-hooks/">自定义 Hook 与 Hooks 规则：逻辑复用、返回值设计与组合</a></li><li class="current">路由、loader 与错误边界：React Router v7 的数据模式（本文）</li><li><a href="/blog/react-10-performance-build/">渲染性能、样式方案与构建部署：React 工程化收尾</a></li> </ol> </div> <p>前面八篇都在解决「一个组件怎么写得对」。但用户打开的是页面，不是组件：地址要能收藏、刷新不能白屏、数据要在渲染前就位、某一页崩了不能拖垮整个应用。这些属于应用层能力。</p>
+<p>先破一个错觉：单页应用的”页面切换”其实是一层假象。浏览器里只有一个 HTML 文档，所谓的换页，是改了地址、再让 React 渲染另一棵子树。要让它表现得跟多页站点一样，必须自己补上三件事——<strong>地址与组件树的映射、浏览器前进后退的响应、刷新时仍能落到正确页面</strong>。这三件事合起来就是路由。</p>
+<p>这一篇按 React Router v7 的数据模式展开：路由表怎么配、参数与导航怎么读、loader 怎么预取数据、错误边界与路由级 <code>errorElement</code> 的分工、三种数据组织方式的取舍，以及用 <code>Suspense</code> 和 <code>lazy</code> 做代码分割。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="mermaid"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">flowchart TD</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    A["浏览器地址变化"] --> B["路由表匹配"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    B --> C{"该路由有 loader 吗"}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C -->|有| D["先执行 loader 取数"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    C -->|没有| E["直接渲染组件"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> F["渲染路由组件 + Outlet 出口"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    E --> F</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    D --> G{"loader 或渲染抛错"}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    F --> G</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G -->|有异常| H["就近渲染 errorElement 或错误边界"]</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    G -->|正常| I["页面呈现"]</span></span></code></pre>
+<h2 id="数据模式路由表就是配置">数据模式：路由表就是配置</h2>
+<p>React Router v7 推荐用<strong>数据模式</strong>：不写 <code>&#x3C;Routes></code> 和 <code>&#x3C;Route></code> 组件树，而是用一个普通数组描述路由表，交给 <code>createBrowserRouter</code>，再用 <code>RouterProvider</code> 挂到根部。好处是路由表可以被代码直接读取——权限过滤、菜单生成、预加载都变得可行。</p>
+<p>包名有个变化值得说明：v7 起官方推荐从 <code>react-router</code> 导入，<code>react-router-dom</code> 作为兼容包继续保留。两者导出的 API 一致，老项目不用改，新项目按官方推荐从 <code>react-router</code> 导入即可。下面示例仍用 <code>react-router-dom</code>，你按项目里的实际依赖调整。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { createBrowserRouter, RouterProvider } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'react-router-dom'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> RootLayout </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> './views/RootLayout'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Home </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> './views/Home'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> Detail, { detailLoader } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> './views/Detail'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> NotFound </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> './views/NotFound'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> router</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> createBrowserRouter</span><span style="color:#24292E;--shiki-dark:#E1E4E8">([</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    path: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    element: &#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF">RootLayout</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> />,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    errorElement: &#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF">NotFound</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> />,</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    children: [</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      { index: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, element: &#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF">Home</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> /> },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      { path: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'detail/:id'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, element: &#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF">Detail</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> />, loader: detailLoader },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        path: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'setting'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">        lazy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#D73A49;--shiki-dark:#F97583">async</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">          const</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { </span><span style="color:#E36209;--shiki-dark:#FFAB70">default</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">Component</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> } </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> await</span><span style="color:#D73A49;--shiki-dark:#F97583"> import</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'./views/UserSetting'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">          return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { Component };</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    ],</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">]);</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> default</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> App</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> &#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF">RouterProvider</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> router</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{router} />;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>各字段的职责：</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>path</code></td>
+<td>匹配的路径片段，<code>/:id</code> 是动态段</td>
+</tr>
+<tr>
+<td><code>index</code></td>
+<td>索引路由：父路径下不带子路径时的默认页面</td>
+</tr>
+<tr>
+<td><code>element</code></td>
+<td>匹配成功后渲染的 React 元素</td>
+</tr>
+<tr>
+<td><code>children</code></td>
+<td>嵌套子路由，渲染位置由父级的 <code>&#x3C;Outlet /></code> 决定</td>
+</tr>
+<tr>
+<td><code>loader</code></td>
+<td>渲染前执行的数据函数，返回值交给 <code>useLoaderData</code></td>
+</tr>
+<tr>
+<td><code>errorElement</code></td>
+<td>该路由子树出错时渲染的兜底元素</td>
+</tr>
+<tr>
+<td><code>lazy</code></td>
+<td>路由模块按需加载，自动切出一个独立 chunk</td>
+</tr>
+</tbody>
+</table>
+<p>把路由表写成纯数据的另一个好处是<strong>可被程序读取</strong>：侧边菜单可以直接由它生成，权限过滤只需遍历一遍数组，测试也不必渲染组件就能断言路径是否齐全。组件树形态的路由做不到这些，因为它一旦写进 JSX 就只剩渲染意义。</p>
+<p>最常见的一个空白页原因：配了 <code>children</code>，父组件的 JSX 里却忘了写 <code>&#x3C;Outlet /></code>。父路由渲染出来了，子路由无处可放。</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { Outlet } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'react-router-dom'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> default</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> RootLayout</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">div</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> className</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"layout"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">header</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>我的应用&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">header</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">main</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        &#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF">Outlet</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> /></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">main</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">div</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  );</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>嵌套的价值在<strong>布局复用</strong>：导航、页脚、侧边栏只渲染一次，切换子路由时只有 <code>&#x3C;Outlet /></code> 那块内容被替换，滚动容器和已加载的数据都不会重建。再往下一层还有个小能力：父路由可以写 <code>&#x3C;Outlet context={data} /></code> 把数据交给子路由，子路由用 <code>useOutletContext()</code> 读取——比 Context 更轻，作用范围严格限制在这棵子树内。</p>
+<p>路由表末尾还该有一条通配兜底：<code>{ path: '*', element: &#x3C;NotFound /> }</code>。少了它，打错的地址会渲染成一片空白，用户只会以为站点坏了。</p>
+<h2 id="参数读取与导航">参数读取与导航</h2>
+<p>三类地址信息，各有对应的读取方式：</p>
+<ul>
+<li><strong>路径参数</strong>：<code>/detail/:id</code> 里的 <code>id</code> → <code>useParams()</code>；</li>
+<li><strong>查询参数</strong>：<code>?tab=comment</code> → <code>useSearchParams()</code>；</li>
+<li><strong>完整地址对象</strong>：<code>useLocation()</code>，给出 <code>pathname</code>、<code>search</code>、<code>hash</code>、<code>state</code>。</li>
+</ul>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { Link, NavLink, useNavigate, useParams, useSearchParams } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'react-router-dom'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> default</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> DetailPage</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { </span><span style="color:#005CC5;--shiki-dark:#79B8FF">id</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> } </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useParams</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> [</span><span style="color:#005CC5;--shiki-dark:#79B8FF">searchParams</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#005CC5;--shiki-dark:#79B8FF">setSearchParams</span><span style="color:#24292E;--shiki-dark:#E1E4E8">] </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useSearchParams</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> navigate</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useNavigate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> tab</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> searchParams.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">get</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'tab'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) </span><span style="color:#D73A49;--shiki-dark:#F97583">??</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'intro'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> backToList</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // replace：当前记录被替换，浏览器后退不会再回来</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    navigate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'/list'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, { replace: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> });</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> openEdit</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">    // state：带一份不进入 URL 的数据给下一个页面</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">    navigate</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">`/edit/${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">id</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}`</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, { state: { from: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'detail'</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> } });</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">div</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF">NavLink</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> to</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/list"</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> end</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> className</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{({ </span><span style="color:#E36209;--shiki-dark:#FFAB70">isActive</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> }) </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (isActive </span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'active'</span><span style="color:#D73A49;--shiki-dark:#F97583"> :</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> ''</span><span style="color:#24292E;--shiki-dark:#E1E4E8">)}></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        返回列表</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;/</span><span style="color:#005CC5;--shiki-dark:#79B8FF">NavLink</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        详情 {id}，当前标签 {tab}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">button</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> onClick</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#6F42C1;--shiki-dark:#B392F0"> setSearchParams</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ tab: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'comment'</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> })}>看评论&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">button</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">button</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> onClick</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{backToList}>回列表&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">button</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">button</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> onClick</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{openEdit}>编辑&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">button</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF">Link</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> to</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#032F62;--shiki-dark:#9ECBFF">"/"</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>首页&#x3C;/</span><span style="color:#005CC5;--shiki-dark:#79B8FF">Link</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">div</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  );</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>几个判断点：</p>
+<ul>
+<li><code>useParams</code> 的返回值来自 URL 匹配，<strong>类型永远是字符串</strong>，且理论上可能为空，渲染前做兜底；</li>
+<li><code>searchParams.get()</code> 在参数不存在时返回 <code>null</code>，一定给默认值，否则 <code>tab</code> 会变成字符串 <code>"null"</code>；</li>
+<li>用 <code>setSearchParams</code> 改查询参数会把这次改动推入历史，筛选、分页、Tab 这类”可分享状态”应该放 URL，而不是 <code>useState</code>；</li>
+<li><code>NavLink</code> 默认是前缀匹配，<code>/list</code> 在 <code>/list/123</code> 上也算激活，需要精确匹配就加 <code>end</code>；</li>
+<li><code>replace: true</code> 用在”重定向”和”提交完成后跳转”上，避免用户按返回键又回到表单页；</li>
+<li><code>state</code> 适合传临时上下文（从哪来的、滚动位置），<strong>不要用它传大对象</strong>，刷新后它会消失。</li>
+</ul>
+<p>这些细节背后有一条设计原则：<strong>能被分享、能被收藏、刷新后还要保留的东西，放 URL；只对当前这次会话有意义的，放 state 或内存。</strong> 页码、筛选条件、排序方式属于前者；“从哪一页点进来的""上次滚动到哪”属于后者。放错位置的表现很典型——用户把链接发给同事，对方打开却看到完全不同的筛选结果。</p>
+<h2 id="loader渲染前把数据准备好">loader：渲染前把数据准备好</h2>
+<p>组件内请求和路由级取数最大的差别不是写法，而是<strong>顺序</strong>。前者注定先渲染空壳，再请求、再填充，页面要经历”空—半空—完成”三个阶段；后者把取数提前到导航阶段，页面第一次出现时数据已经在手里，只需要处理”取不到”这一种异常。</p>
+<p>代码上，loader 就是一个普通函数，返回什么，页面就拿到什么：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { useLoaderData, useNavigation } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'react-router-dom'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> async</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> detailLoader</span><span style="color:#24292E;--shiki-dark:#E1E4E8">({ </span><span style="color:#E36209;--shiki-dark:#FFAB70">params</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> }) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> res</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#D73A49;--shiki-dark:#F97583"> await</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> fetch</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">`/api/articles/${</span><span style="color:#24292E;--shiki-dark:#E1E4E8">params</span><span style="color:#032F62;--shiki-dark:#9ECBFF">.</span><span style="color:#24292E;--shiki-dark:#E1E4E8">id</span><span style="color:#032F62;--shiki-dark:#9ECBFF">}`</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#D73A49;--shiki-dark:#F97583">!</span><span style="color:#24292E;--shiki-dark:#E1E4E8">res.ok) </span><span style="color:#D73A49;--shiki-dark:#F97583">throw</span><span style="color:#D73A49;--shiki-dark:#F97583"> new</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Response</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'文章不存在'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, { status: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">404</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> });</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> res.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">json</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> default</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Detail</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> article</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useLoaderData</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> navigation</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useNavigation</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">  // 从 A 页跳到 B 页时，navigation.state 为 "loading"</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> switching</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> navigation.state </span><span style="color:#D73A49;--shiki-dark:#F97583">===</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'loading'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">article</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      {switching </span><span style="color:#D73A49;--shiki-dark:#F97583">?</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>正在切换…&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">> </span><span style="color:#D73A49;--shiki-dark:#F97583">:</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> null</span><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">h1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>{article.title}&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">h1</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>{article.body}&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">article</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  );</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>三个关键认识：</p>
+<p><strong>1. loader 在组件之外执行。</strong> 它拿到的是路由信息（<code>params</code>、<code>request</code>），不能调 Hook，也不该依赖组件状态。它返回什么，<code>useLoaderData</code> 就拿到什么。</p>
+<p><strong>2. 抛出的异常会被路由接住。</strong> <code>throw new Response(...)</code> 是 React Router 的约定，比 <code>throw new Error()</code> 多带一个状态码，方便错误页区分 404 与 500。</p>
+<p><strong>3. <code>useNavigation</code> 提供”导航正在进行”的信号。</strong> 因为 loader 期间旧页面还在屏幕上，这个信号正好用来做加载条、按钮禁用，比 loading 骨架更贴近真实体验。</p>
+<p>loader 还有两个容易忽略的性质。一是<strong>嵌套路由的 loader 并行执行</strong>，父子同时取数，不用等父级返回再发子请求；同一个 loader 里要取多个资源，也用 <code>Promise.all</code> 并发，别写成串行的 <code>await</code>。二是 <strong>loader 里只做取数</strong>，别顺手做埋点、写缓存、改全局变量——它可能因为重试或导航被重复执行，带副作用就会算错。</p>
+<p>顺带回答一个常见疑问：既然 loader 在渲染前取数，切页时用户看到的是什么？是<strong>旧页面</strong>。React Router 会等新路由的 loader 完成后才切换，所以”正在加载”的反馈应该做成顶部的全局进度条或旧页面上的 pending 提示，而不是新页面里的骨架屏——后者根本来不及出现。</p>
+<p>loader 还天生免疫竞态：导航到新路由时，旧 loader 的结果不会被写进新页面——每次导航都是一次全新的渲染，不存在”两个请求抢同一个 state”的问题。</p>
+<h2 id="错误兜底errorelement-与错误边界">错误兜底：errorElement 与错误边界</h2>
+<p>错误其实分两大类：一类会让人看到错误界面（渲染崩了），一类让人根本看不到反馈（请求失败、事件没生效）。前者需要边界兜住，后者需要状态表达。混淆这两类，就会出现”接口 500 但页面一片祥和”，或者”一个空值让整页白屏”。</p>
+<p>两个层次，作用范围完全不同。</p>
+<p><strong>路由级：<code>errorElement</code>。</strong> 它挂在路由表上，捕获该路由子树里 loader、action、渲染阶段抛出的异常，用 <code>useRouteError</code> 取详情：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { isRouteErrorResponse, useRouteError } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'react-router-dom'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> default</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> RouteError</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> error</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> useRouteError</span><span style="color:#24292E;--shiki-dark:#E1E4E8">();</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#6F42C1;--shiki-dark:#B392F0">isRouteErrorResponse</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(error)) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">        请求出错：{error.status} {error.statusText}</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    );</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>页面出了点问题：{error?.message </span><span style="color:#D73A49;--shiki-dark:#F97583">??</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> '未知错误'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">}&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p><strong>组件级：错误边界。</strong> 它是一个类组件，用 <code>static getDerivedStateFromError</code> 标记出错，用 <code>componentDidCatch</code> 上报，然后渲染兜底界面，让异常不再向上冒泡到整棵组件树：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { Component } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'react'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> class</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> ErrorBoundary</span><span style="color:#D73A49;--shiki-dark:#F97583"> extends</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Component</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#E36209;--shiki-dark:#FFAB70">  state</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { hasError: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">false</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> };</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  static</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> getDerivedStateFromError</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { hasError: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">true</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> };</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  componentDidCatch</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#E36209;--shiki-dark:#FFAB70">error</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, </span><span style="color:#E36209;--shiki-dark:#FFAB70">info</span><span style="color:#24292E;--shiki-dark:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    console.</span><span style="color:#6F42C1;--shiki-dark:#B392F0">error</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'子树异常'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">, error, info.componentStack);</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  render</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    if</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span><span style="color:#005CC5;--shiki-dark:#79B8FF">this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.state.hasError) {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">      return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> &#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>这块区域加载失败，请稍后重试。&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> this</span><span style="color:#24292E;--shiki-dark:#E1E4E8">.props.children;</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  }</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>用法是把它包在需要隔离的模块外层，粒度决定降级范围：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF">ErrorBoundary</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  &#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF">Dashboard</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> /></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">&#x3C;/</span><span style="color:#005CC5;--shiki-dark:#79B8FF">ErrorBoundary</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span></code></pre>
+<p>两者的捕获范围都<strong>不包含</strong>这些东西，这一点最容易误判：</p>
+<table>
+<thead>
+<tr>
+<th>抛出位置</th>
+<th>是否被捕获</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>组件渲染期间</td>
+<td>是</td>
+</tr>
+<tr>
+<td>生命周期方法（如 <code>componentDidMount</code>）</td>
+<td>是</td>
+</tr>
+<tr>
+<td>构造函数</td>
+<td>是</td>
+</tr>
+<tr>
+<td>事件处理函数</td>
+<td>否</td>
+</tr>
+<tr>
+<td><code>useEffect</code>、<code>setTimeout</code>、<code>Promise</code> 里的异步错误</td>
+<td>否</td>
+</tr>
+<tr>
+<td>边界组件自身抛出的错误</td>
+<td>否</td>
+</tr>
+</tbody>
+</table>
+<p>所以事件处理函数里要自己 <code>try/catch</code>，异步请求失败要写进状态再渲染错误提示。判断口诀：<strong>错误边界管”渲染不出来”，不管”动作失败了”。</strong></p>
+<p>两者怎么配合？通常根路由挂一个 <code>errorElement</code> 兜全局，业务模块内部用 <code>ErrorBoundary</code> 做局部降级——推荐区、图表、第三方挂件崩了，页面其余部分还能用。</p>
+<p>顺便解释一个老问题：为什么错误边界只能是类组件？因为捕获子树的渲染异常，需要 React 在渲染过程中调用一个”位于组件之外”的钩子，而 Hook 绑在组件自身的渲染流程上，拦不住子树的抛出。React 至今没有提供 Hook 版本，社区的函数式封装内部也都是包一个类。既然如此，自己写十几行就够，不必为此引入依赖。</p>
+<h2 id="数据请求的三种组织方式">数据请求的三种组织方式</h2>
+<table>
+<thead>
+<tr>
+<th>方式</th>
+<th>数据在何时就绪</th>
+<th>优点</th>
+<th>代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>组件内 <code>useEffect</code></td>
+<td>渲染之后</td>
+<td>写法最直观，适合局部数据</td>
+<td>瀑布请求、自己处理加载态与竞态</td>
+</tr>
+<tr>
+<td>路由 <code>loader</code></td>
+<td>渲染之前</td>
+<td>无瀑布、天然防竞态、页面一次成型</td>
+<td>数据与路由强绑定，跨页缓存要自己做</td>
+</tr>
+<tr>
+<td>数据请求库（如 TanStack Query）</td>
+<td>组件挂载后，但带缓存</td>
+<td>缓存、去重、重试、失效、后台刷新</td>
+<td>多一层依赖与心智模型</td>
+</tr>
+</tbody>
+</table>
+<p>选择顺序建议是：<strong>首屏/页面级数据用 loader，局部交互数据用组件内请求，需要缓存与后台刷新的列表用请求库。</strong> 三种可以共存，不必二选一。</p>
+<p>请求库为什么值得单独一类？因为它解决的问题不在”发请求”，而在”请求之后”：同一份数据被三个组件同时需要，只该发一次；用户从列表点进详情再返回，列表应该立刻复原而不是重新加载；网络恢复或窗口重新聚焦时，数据应该悄悄刷新。这些都需要一个独立于组件生命周期的缓存层，TanStack Query 的定位就在这里。本文不展开它的 API，只需要记住一个信号：<strong>当你开始手写缓存、“这份数据过期了没有”这类判断时，就该引入它了。</strong></p>
+<p>组件内请求的写法在第 06 篇已经完整给过，核心只有两条：依赖写全、卸载与参数变化时 <code>AbortController.abort()</code>。别在 loader 和组件内请求之间反复横跳——同一个数据源用同一种方式取，团队才不至于每次都要翻代码确认加载态存在哪。</p>
+<h2 id="代码分割suspense-与-lazy">代码分割：Suspense 与 lazy</h2>
+<p>首屏只需要首页的代码。路由级分割是最划算的优化：用户点进设置页，才去下载设置页的 chunk。</p>
+<p>代码分割的本质是把”下载”和”执行”解耦：主包只带首屏必需的代码，其余按需加载。它优化的是首屏时间，对已经进入应用后的页面切换影响很小——所以切得太碎，反而让每次跳转都多一次往返。</p>
+<p>组件级用 <code>React.lazy</code> 配合 <code>Suspense</code>：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">import</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { lazy, Suspense } </span><span style="color:#D73A49;--shiki-dark:#F97583">from</span><span style="color:#032F62;--shiki-dark:#9ECBFF"> 'react'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">;</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D;--shiki-dark:#6A737D">// 目标模块必须有默认导出</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">const</span><span style="color:#005CC5;--shiki-dark:#79B8FF"> Chart</span><span style="color:#D73A49;--shiki-dark:#F97583"> =</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> lazy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(() </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#D73A49;--shiki-dark:#F97583"> import</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'./Chart'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">));</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">export</span><span style="color:#D73A49;--shiki-dark:#F97583"> default</span><span style="color:#D73A49;--shiki-dark:#F97583"> function</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> Dashboard</span><span style="color:#24292E;--shiki-dark:#E1E4E8">() {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">  return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> (</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF">Suspense</span><span style="color:#6F42C1;--shiki-dark:#B392F0"> fallback</span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#24292E;--shiki-dark:#E1E4E8">{&#x3C;</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>图表加载中…&#x3C;/</span><span style="color:#22863A;--shiki-dark:#85E89D">p</span><span style="color:#24292E;--shiki-dark:#E1E4E8">>}></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">      &#x3C;</span><span style="color:#005CC5;--shiki-dark:#79B8FF">Chart</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> /></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">    &#x3C;/</span><span style="color:#005CC5;--shiki-dark:#79B8FF">Suspense</span><span style="color:#24292E;--shiki-dark:#E1E4E8">></span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  );</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>路由级更省事，直接用路由表的 <code>lazy</code> 字段：React Router 在匹配到该路由时才执行这个函数，把返回的 <code>Component</code>、<code>loader</code> 等成员一起装上。前面路由表里已经出现过一次，等价的显式写法是：</p>
+<pre class="astro-code astro-code-themes github-light github-dark" style="background-color:#fff;--shiki-dark-bg:#24292e;color:#24292e;--shiki-dark:#e1e4e8; overflow-x: auto; white-space: pre-wrap; word-wrap: break-word;" tabindex="0" data-language="jsx"><code><span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">{</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  path</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#032F62;--shiki-dark:#9ECBFF">'setting'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">,</span></span>
+<span class="line"><span style="color:#6F42C1;--shiki-dark:#B392F0">  lazy</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#D73A49;--shiki-dark:#F97583">async</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> () </span><span style="color:#D73A49;--shiki-dark:#F97583">=></span><span style="color:#24292E;--shiki-dark:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    const</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { </span><span style="color:#E36209;--shiki-dark:#FFAB70">default</span><span style="color:#24292E;--shiki-dark:#E1E4E8">: </span><span style="color:#005CC5;--shiki-dark:#79B8FF">Component</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> } </span><span style="color:#D73A49;--shiki-dark:#F97583">=</span><span style="color:#D73A49;--shiki-dark:#F97583"> await</span><span style="color:#D73A49;--shiki-dark:#F97583"> import</span><span style="color:#24292E;--shiki-dark:#E1E4E8">(</span><span style="color:#032F62;--shiki-dark:#9ECBFF">'./views/UserSetting'</span><span style="color:#24292E;--shiki-dark:#E1E4E8">);</span></span>
+<span class="line"><span style="color:#D73A49;--shiki-dark:#F97583">    return</span><span style="color:#24292E;--shiki-dark:#E1E4E8"> { Component };</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">  },</span></span>
+<span class="line"><span style="color:#24292E;--shiki-dark:#E1E4E8">}</span></span></code></pre>
+<p>两个注意点：<code>lazy</code> 里的 <code>import()</code> 必须是<strong>动态导入</strong>，如果文件顶部已经有静态 <code>import UserSetting from './views/UserSetting'</code>，模块早就被打进主包，分割就白做了；<code>fallback</code> 要小而稳，别在加载态里再套一层懒加载组件。</p>
+<p>分割的粒度也要控制。每个 chunk 都意味着一次额外请求，把页面切成十几个小文件，首屏没省下多少、往返次数却上去了。实用的切法是<strong>按路由切，再按”重且不一定用到”的模块切</strong>——图表库、富文本编辑器、地图、导出功能，这些动辄几百 KB 而且常常只在某个操作后才需要。</p>
+<h2 id="常见坑">常见坑</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>原因</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>子路由页面完全不显示</td>
+<td>父路由组件里没有 <code>&#x3C;Outlet /></code></td>
+<td>布局组件补上出口</td>
+</tr>
+<tr>
+<td>刷新子路径 404</td>
+<td>history 模式，服务端没回退到 <code>index.html</code></td>
+<td>配 <code>try_files</code> 或平台 rewrites</td>
+</tr>
+<tr>
+<td><code>useLoaderData</code> 返回 <code>undefined</code></td>
+<td>该路由没配 loader</td>
+<td>补 loader，或改用组件内请求</td>
+</tr>
+<tr>
+<td>查询参数拿到字符串 <code>"null"</code></td>
+<td><code>searchParams.get()</code> 返回 <code>null</code> 没兜底</td>
+<td><code>??</code> 给默认值</td>
+</tr>
+<tr>
+<td>导航栏某一项一直高亮</td>
+<td><code>NavLink</code> 默认前缀匹配</td>
+<td>需要精确匹配时加 <code>end</code></td>
+</tr>
+<tr>
+<td>返回键回不到上一页</td>
+<td>用了 <code>replace: true</code></td>
+<td>常规跳转不要 replace</td>
+</tr>
+<tr>
+<td>事件回调里的异常整页白屏</td>
+<td>错误边界不捕获事件</td>
+<td>处理函数内 <code>try/catch</code></td>
+</tr>
+<tr>
+<td>报错页面一片空白</td>
+<td>路由没配 <code>errorElement</code></td>
+<td>根路由至少配一个</td>
+</tr>
+<tr>
+<td>切页后旧数据闪一下覆盖新数据</td>
+<td>组件内请求没防竞态</td>
+<td><code>AbortController</code></td>
+</tr>
+<tr>
+<td><code>lazy</code> 分割后体积没变化</td>
+<td>模块还被静态 import 引用</td>
+<td>去掉静态导入，只留动态导入</td>
+</tr>
+</tbody>
+</table>
+<h2 id="收尾">收尾</h2>
+<p>应用层的三件事收成三句话：<strong>路由表把地址映射到组件，别忘了 <code>&#x3C;Outlet /></code>；能预取的数据交给 loader，页面一次就绪；<code>errorElement</code> 管路由级兜底，<code>ErrorBoundary</code> 管局部隔离，事件与异步里的异常仍要自己接。</strong></p>
+<p>这三样是一套组合。配齐之后你会发现，原本散落在各处的 loading 分支、错误提示、“数据还没回来先别渲染”的判断会一起消失——因为它们本来就属于路由层，被错放进了组件里。</p>
+<p>到这里，界面、状态、交互、数据、路由、兜底都齐了，剩下的问题是它跑得快不快、样式怎么写、打包部署怎么落地。最后一篇收束到性能优化、样式方案、Vite 构建与 SSR/RSC 的选型。</p>
+<h2 id="参考资料">参考资料</h2>
+<ul>
+<li>React Router 路由配置：<a href="https://reactrouter.com/start/data/routing">https://reactrouter.com/start/data/routing</a></li>
+<li>React Router loader 与数据：<a href="https://reactrouter.com/start/data/data-loading">https://reactrouter.com/start/data/data-loading</a></li>
+<li>React Router API 参考：<a href="https://reactrouter.com/api/route/Route">https://reactrouter.com/api/route/Route</a></li>
+<li>lazy 与 Suspense：<a href="https://react.dev/reference/react/lazy">https://react.dev/reference/react/lazy</a></li>
+<li>错误边界：<a href="https://react.dev/reference/react/Component#catching-rendering-errors-with-an-error-boundary">https://react.dev/reference/react/Component#catching-rendering-errors-with-an-error-boundary</a></li>
+</ul> <div class="post-copyright"> <p><strong>本文标题：</strong>路由、loader 与错误边界：React Router v7 的数据模式</p> <p><strong>本文链接：</strong><a href="https://zhanzhenguan.github.io/blog/react-09-router-data-error/">https://zhanzhenguan.github.io/blog/react-09-router-data-error/</a></p> <p><strong>作者：</strong>zane · 许可：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a>，转载请注明出处。</p> </div> </article> <aside class="toc" id="toc"> <h4>目录</h4> </aside> </div> <section class="related"> <h2 class="section-title"> <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="8" r="3"></circle><path d="M6 9v6M8.5 7.5 15.5 9.5"></path></svg>
+相关文章
+</h2> <ul class="post-list"> <li> <div class="meta"> <time datetime="2023-10-20T00:00:00.000Z">2023-10-20</time> </div> <a class="title" href="/blog/react-01-overview-setup/">React 是什么：组件模型、React 19 与 Vite 工程搭建</a> <p>React 是一套用于构建界面的 JavaScript 库，核心思路是把 UI 拆成返回标记的组件函数，由状态驱动界面更新。当前主线版本为 React 19，react 与 react-dom 必须同版本，浏览器挂载由 react-dom 渲染器完成。工程用 Vite 的 React 模板生成，入口通过 createRoot 建立根并渲染根组件，StrictMode 只在开发期开启额外检查，生产构建不会重复执行。</p> </li><li> <div class="meta"> <time datetime="2023-10-20T00:00:00.000Z">2023-10-20</time> </div> <a class="title" href="/blog/react-02-jsx-rendering/">JSX 标记：表达式嵌入、样式绑定、条件与列表渲染</a> <p>JSX 是写在 JavaScript 里的类 HTML 标记，编译后只是一次 jsx() 函数调用，产物是普通对象而不是 DOM。花括号里只能放表达式，不能写语句；标签必须闭合，多个片段要包进父节点或空标签。属性走驼峰，类名用 className，内联样式传对象。条件渲染用提前 return、三元或逻辑与组合，注意 0 &amp;&amp; 会渲染出 0；列表用 map 生成元素，并给每项稳定且唯一的 key。</p> </li><li> <div class="meta"> <time datetime="2023-10-20T00:00:00.000Z">2023-10-20</time> </div> <a class="title" href="/blog/react-03-props/">Props：向下传数据、只读约定、默认值与 children</a> <p>组件通过 props 接收父组件传入的数据和回调，props 是一次渲染的只读快照，子组件不直接修改，变更通过回调上交。默认值写在解构参数里，React 19 已不支持函数组件上的 defaultProps；children 接住夹在标签之间的内容，组合可以替代层层透传。能用 props 算出来的值不要再存成 state。</p> </li> </ul> </section><nav class="post-nav"> <a href="/blog/react-10-performance-build/"> <div class="nav-label">← 较新一篇</div> <div class="nav-title">渲染性能、样式方案与构建部署：React 工程化收尾</div> </a> <a class="next" href="/blog/vue-02-template-syntax/"> <div class="nav-label">较早一篇 →</div> <div class="nav-title">模板语法：插值、属性绑定、事件绑定与双向绑定</div> </a> </nav> <section class="comments"><script src="https://giscus.app/client.js" data-repo="zhanzhenguan/zhanzhenguan.github.io" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTAzNzQ3ODU=" data-category="Announcements" data-category-id="DIC_kwDOEU7Egc4DL7G1" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="bottom" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></section> <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"路由、loader 与错误边界：React Router v7 的数据模式","description":"React Router v7 用 createBrowserRouter 注册路由表，用 RouterProvider 挂到根部。路由表里的 element、children、index、loader、errorElement、lazy 分别负责渲染、嵌套、默认页、预取数据、错误兜底和代码分割。参数从 useParams 与 useSearchParams 读，跳转用 Link、NavLink 与 useNavigate。loader 让数据在渲染前就绪，errorElement 加 useRouteError 做路由级兜底，但事件与异步里的异常仍要自己 try/catch。","datePublished":"2023-10-20T00:00:00.000Z","dateModified":"2023-10-20T00:00:00.000Z","url":"https://zhanzhenguan.github.io/blog/react-09-router-data-error/","author":{"@type":"Person","name":"zane"}}</script>  </main> <footer class="site-footer"> <span>© 2026 zane · Powered by Astro &amp; GitHub Pages</span> <span><a href="/rss.xml">RSS 订阅</a></span> <span><a href="https://github.com/zhanzhenguan" target="_blank" rel="noopener noreferrer">GitHub</a></span> </footer> <button class="back-top" id="back-top" type="button" aria-label="回到顶部">↑</button> <!-- Pagefind 搜索弹窗 --> <pagefind-modal data-pagefind-ignore="true"></pagefind-modal> <script type="module" src="/_astro/BaseLayout.astro_astro_type_script_index_0_lang.DI3BoP4V.js"></script> </body> </html>
